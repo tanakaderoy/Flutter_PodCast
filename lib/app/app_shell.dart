@@ -1,14 +1,13 @@
-import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
-import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
-import 'package:pod_cast_app/features/player/presentation/mini_player.dart';
+import 'package:pod_cast_app/features/player/presentation/player_panel.dart';
+import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 
-/// Hosts the destinations, the mini-player slot and the navigation bar/rail.
+/// Hosts the destinations, the navigation bar/rail and the player panel.
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key, required this.navigationShell});
 
@@ -19,10 +18,11 @@ class AppShell extends ConsumerStatefulWidget {
 }
 
 class _AppShellState extends ConsumerState<AppShell> {
-  double _miniPlayerHeight = 0;
-
   void _onSelect(int index) {
     final navigationShell = widget.navigationShell;
+    // A destination tap (rail layouts keep the rail usable) collapses the
+    // player panel.
+    ref.read(playerPanelProvider.notifier).collapse();
     if (index == navigationShell.currentIndex) {
       ref.read(tabReselectProvider.notifier).reselect(index);
     }
@@ -32,11 +32,6 @@ class _AppShellState extends ConsumerState<AppShell> {
     );
   }
 
-  void _onMiniPlayerHeight(double height) {
-    if (!mounted || height == _miniPlayerHeight) return;
-    setState(() => _miniPlayerHeight = height);
-  }
-
   @override
   Widget build(BuildContext context) {
     final navigationShell = widget.navigationShell;
@@ -44,11 +39,10 @@ class _AppShellState extends ConsumerState<AppShell> {
     // multi-window). One tree for both layouts: the branch navigators keep
     // their state because the content subtree is keyed and never re-parented.
     final wide = MediaQuery.sizeOf(context).width >= Breakpoints.medium;
-    return Scaffold(
-      body: Row(
-        children: [
-          if (wide)
-            NavigationRail(
+    return PlayerPanelHost(
+      content: navigationShell,
+      rail: wide
+          ? NavigationRail(
               key: const ValueKey('rail'),
               selectedIndex: navigationShell.currentIndex,
               onDestinationSelected: _onSelect,
@@ -60,27 +54,9 @@ class _AppShellState extends ConsumerState<AppShell> {
                     label: Text(d.label(context.l10n)),
                   ),
               ],
-            ),
-          Expanded(
-            key: const ValueKey('content'),
-            child: Column(
-              children: [
-                Expanded(
-                  child: AppSnackBarScope(
-                    bottomOffset: _miniPlayerHeight,
-                    child: navigationShell,
-                  ),
-                ),
-                _HeightObserver(
-                  onHeightChanged: _onMiniPlayerHeight,
-                  child: const MiniPlayerSlot(),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: wide
+            )
+          : null,
+      navigationBar: wide
           ? null
           : NavigationBar(
               selectedIndex: navigationShell.currentIndex,
@@ -96,52 +72,6 @@ class _AppShellState extends ConsumerState<AppShell> {
             ),
     );
   }
-}
-
-/// Reports layout height changes without clipping or forcing a `GlobalKey`.
-class _HeightObserver extends SingleChildRenderObjectWidget {
-  const _HeightObserver({required this.onHeightChanged, super.child});
-
-  final ValueChanged<double> onHeightChanged;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderHeightObserver(onHeightChanged);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderHeightObserver renderObject,
-  ) {
-    renderObject.onHeightChanged = onHeightChanged;
-  }
-}
-
-class _RenderHeightObserver extends RenderProxyBox {
-  _RenderHeightObserver(this.onHeightChanged);
-
-  ValueChanged<double> onHeightChanged;
-  double? _lastHeight;
-
-  @override
-  void performLayout() {
-    super.performLayout();
-    final height = size.height;
-    if (height != _lastHeight) {
-      _lastHeight = height;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        onHeightChanged(height);
-      });
-    }
-  }
-}
-
-/// Where the mini-player lives.
-class MiniPlayerSlot extends StatelessWidget {
-  const MiniPlayerSlot({super.key});
-
-  @override
-  Widget build(BuildContext context) => const MiniPlayer();
 }
 
 /// Keeps every branch alive (Offstage + TickerMode) and fades/scales the
