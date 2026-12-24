@@ -121,15 +121,17 @@ void main() {
         ),
       );
       expect(linked(tester), ['1:30', 'www.example.com/ep/5:00']);
-      final owner = tester.binding.rootPipelineOwner.semanticsOwner!;
-      final link = tester.getSemantics(
-        find.bySemanticsLabel('Open link www.example.com'),
+      final linkFinder = find.semantics.byLabel('Open link www.example.com');
+      expect(linkFinder, findsOne);
+      expect(
+        linkFinder.evaluate().single.getSemanticsData().hasAction(
+          SemanticsAction.tap,
+        ),
+        isTrue,
       );
-      expect(link.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
-      owner.performAction(link.id, SemanticsAction.tap);
+      tester.semantics.tap(linkFinder);
       expect(tappedLink, Uri.parse('https://www.example.com/ep/5:00'));
-      final time = tester.getSemantics(find.bySemanticsLabel('Play from 1:30'));
-      owner.performAction(time.id, SemanticsAction.tap);
+      tester.semantics.tap(find.semantics.byLabel('Play from 1:30'));
       expect(tappedTime, const Duration(minutes: 1, seconds: 30));
       handle.dispose();
     });
