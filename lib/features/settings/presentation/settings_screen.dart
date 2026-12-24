@@ -5,6 +5,7 @@ import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:pod_cast_app/features/library/presentation/opml_settings_section.dart';
 
 /// Settings (#12). Foundation: account entry and theme mode.
 class SettingsScreen extends ConsumerWidget {
@@ -90,6 +91,7 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                   ),
           ),
+          const OpmlSettingsSection(),
           AboutListTile(
             icon: const Icon(Icons.info_outline_rounded),
             applicationName: l10n.appTitle,
