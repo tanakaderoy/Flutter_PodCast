@@ -1,6 +1,3 @@
-import 'dart:ui' show FakeAccessibilityFeatures;
-
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/l10n/gen/app_localizations.dart';
