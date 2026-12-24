@@ -63,7 +63,12 @@ class PlayerPanelHost extends ConsumerStatefulWidget {
 class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
     with TickerProviderStateMixin, WidgetsBindingObserver
     implements PlayerPanelHandle {
-  late final AnimationController _t = AnimationController(vsync: this);
+  /// Reduced motion already picks its own short durations (DESIGN_SYSTEM
+  /// 9.8), so the controller must not shorten them further.
+  late final AnimationController _t = AnimationController(
+    vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
+  );
   late final AnimationController _appear = AnimationController(
     vsync: this,
     duration: Durations.medium2,

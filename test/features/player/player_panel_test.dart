@@ -358,6 +358,7 @@ void main() {
 
     engine.unload();
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
     await tester.pump(const Duration(milliseconds: 50));
     final mid = panelRect(tester);
     expect(mid.height, lessThan(914));
