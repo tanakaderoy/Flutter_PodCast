@@ -115,19 +115,7 @@ class _SubscribeButtonState extends State<SubscribeButton>
                         children: [
                           _icon(t),
                           const SizedBox(width: Space.sm),
-                          AnimatedCrossFade(
-                            duration: context.reduceMotion
-                                ? Duration.zero
-                                : Durations.short4,
-                            sizeCurve: Easing.standard,
-                            firstCurve: Easing.standard,
-                            secondCurve: Easing.standard,
-                            crossFadeState: widget.subscribed
-                                ? CrossFadeState.showSecond
-                                : CrossFadeState.showFirst,
-                            firstChild: Text(follow),
-                            secondChild: Text(following),
-                          ),
+                          _label(follow, following, t),
                         ],
                       ),
                     ),
@@ -137,6 +125,36 @@ class _SubscribeButtonState extends State<SubscribeButton>
             ),
           );
         },
+      ),
+    );
+  }
+
+  /// Sized by the target label only, so the width animates once (via
+  /// [AnimatedSize]) while the outgoing label fades out in place.
+  Widget _label(String follow, String following, double t) {
+    final target = widget.subscribed;
+    final fadeIn = target ? t : 1 - t;
+    return AnimatedSize(
+      duration: context.reduceMotion ? Duration.zero : Durations.short4,
+      curve: Easing.standard,
+      alignment: Alignment.centerLeft,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Opacity(
+            opacity: fadeIn,
+            child: Text(target ? following : follow, softWrap: false),
+          ),
+          if (fadeIn < 1)
+            Positioned(
+              left: 0,
+              top: 0,
+              child: Opacity(
+                opacity: 1 - fadeIn,
+                child: Text(target ? follow : following, softWrap: false),
+              ),
+            ),
+        ],
       ),
     );
   }
