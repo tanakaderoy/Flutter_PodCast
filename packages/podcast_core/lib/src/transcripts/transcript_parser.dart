@@ -15,6 +15,9 @@ final class TranscriptParser {
   /// Maximum character length retained for static (`html`, `plainText`) bodies.
   static const maxPlainTextLength = 2000000;
 
+  /// Cue times beyond this are treated as garbage.
+  static const _maxTime = Duration(days: 36500);
+
   static final _timestampPattern = RegExp(
     r'^(?:(\d+):)?(\d{1,2}):(\d{2})(?:[.,](\d+))?$',
   );
@@ -79,6 +82,9 @@ final class TranscriptParser {
         TranscriptCue(start: start, end: end, text: body, speaker: speaker),
       );
     }
+    if (cues.isEmpty) {
+      return const Err(ParseFailure('No valid JSON cues found'));
+    }
     return Ok(
       Transcript(
         format: TranscriptFormat.json,
@@ -117,6 +123,9 @@ final class TranscriptParser {
           speaker: parsed.speaker,
         ),
       );
+    }
+    if (cues.isEmpty) {
+      return const Err(ParseFailure('No valid VTT cues found'));
     }
     return Ok(
       Transcript(
@@ -196,10 +205,15 @@ final class TranscriptParser {
   }
 
   static Duration? _secondsToDuration(Object? raw) {
-    if (raw is! num || !raw.isFinite || raw < 0) return null;
-    final millis = raw * 1000;
-    if (!millis.isFinite) return null;
-    return Duration(milliseconds: millis.round());
+    final seconds = raw is String ? double.tryParse(raw.trim()) : raw;
+    // Bounded before multiplying: huge values would overflow Duration.
+    if (seconds is! num ||
+        !seconds.isFinite ||
+        seconds < 0 ||
+        seconds > _maxTime.inSeconds) {
+      return null;
+    }
+    return Duration(milliseconds: (seconds * 1000).round());
   }
 
   static bool _isValidVttHeader(String firstLine) {
@@ -262,6 +276,7 @@ final class TranscriptParser {
     final minutes = int.tryParse(match.group(2)!);
     final seconds = int.tryParse(match.group(3)!);
     if (hours == null || minutes == null || seconds == null) return null;
+    if (hours > _maxTime.inHours) return null;
     if (minutes >= 60 || seconds >= 60) return null;
     final fraction = match.group(4);
     var millis = 0;
