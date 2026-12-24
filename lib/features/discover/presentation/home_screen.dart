@@ -34,7 +34,11 @@ class HomeScreen extends ConsumerWidget {
       body: (context, controller) => RefreshIndicator(
         onRefresh: () async {
           unawaited(AppHaptics.lightImpact());
-          return ref.refresh(topChartsProvider.future);
+          try {
+            final _ = await ref.refresh(topChartsProvider.future);
+          } catch (_) {
+            // Rendered by the topChartsProvider error state below.
+          }
         },
         child: LayoutBuilder(
           builder: (context, c) => CustomScrollView(
@@ -54,17 +58,75 @@ class HomeScreen extends ConsumerWidget {
                   child: _YourShowsRow(shows: recentShows),
                 ),
               ],
-              ..._chartSlivers(
-                context,
-                ref,
-                charts: charts,
-                maxWidth: c.maxWidth,
-                hasRecent: hasRecent,
+              _ChartsFadeSliver(
+                phase: _chartPhase(charts),
+                slivers: _chartSlivers(
+                  context,
+                  ref,
+                  charts: charts,
+                  maxWidth: c.maxWidth,
+                  hasRecent: hasRecent,
+                ),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+enum _ChartPhase { loading, data, error }
+
+_ChartPhase _chartPhase(AsyncValue<List<ChartEntry>> charts) =>
+    switch (charts) {
+      AsyncValue<List<ChartEntry>>(hasValue: true) => _ChartPhase.data,
+      AsyncValue<List<ChartEntry>>(hasError: true) => _ChartPhase.error,
+      _ => _ChartPhase.loading,
+    };
+
+class _ChartsFadeSliver extends StatefulWidget {
+  const _ChartsFadeSliver({required this.phase, required this.slivers});
+
+  final _ChartPhase phase;
+  final List<Widget> slivers;
+
+  @override
+  State<_ChartsFadeSliver> createState() => _ChartsFadeSliverState();
+}
+
+class _ChartsFadeSliverState extends State<_ChartsFadeSliver>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    value: 1.0,
+  );
+  late final CurvedAnimation _opacity = CurvedAnimation(
+    parent: _controller,
+    curve: Easing.standard,
+  );
+
+  @override
+  void didUpdateWidget(covariant _ChartsFadeSliver oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.phase != oldWidget.phase) {
+      _controller.duration = context.motion(Durations.medium1);
+      unawaited(_controller.forward(from: 0));
+    }
+  }
+
+  @override
+  void dispose() {
+    _opacity.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverFadeTransition(
+      opacity: _opacity,
+      sliver: SliverMainAxisGroup(slivers: widget.slivers),
     );
   }
 }

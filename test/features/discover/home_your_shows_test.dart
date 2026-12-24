@@ -319,4 +319,89 @@ void main() {
       handle.dispose();
     }
   });
+
+  testWidgets('pull to refresh on error screen does not throw NetworkFailure', (
+    tester,
+  ) async {
+    final library = FakeLibraryRepository();
+    await library.subscribe(_show(1));
+    final api = FakeItunesApi(charts: const Err(NetworkFailure('down')));
+
+    await pumpApp(tester, library: library, itunes: api);
+    await settle(tester);
+    expect(find.text("You're offline"), findsOneWidget);
+
+    await tester.fling(
+      find.byType(CustomScrollView),
+      const Offset(0, 300),
+      1000,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Your shows'), findsOneWidget);
+    expect(find.text("You're offline"), findsOneWidget);
+  });
+
+  testWidgets('charts fade from skeleton to content and error', (tester) async {
+    final library = FakeLibraryRepository();
+    await library.subscribe(_show(1));
+    final dataGate = Completer<Result<List<ChartEntry>>>();
+
+    await pumpApp(tester, library: library, itunes: _GatedItunesApi(dataGate));
+    await tester.pump();
+
+    dataGate.complete(Ok([chartEntry(1)]));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final fade = find.byType(SliverFadeTransition);
+    expect(fade, findsOneWidget);
+    expect(
+      tester.widget<SliverFadeTransition>(fade).opacity.value,
+      lessThan(1.0),
+    );
+    await settle(tester);
+    expect(tester.widget<SliverFadeTransition>(fade).opacity.value, 1.0);
+
+    // Loading -> error also fades.
+    final errorGate = Completer<Result<List<ChartEntry>>>();
+    await pumpApp(tester, library: library, itunes: _GatedItunesApi(errorGate));
+    await tester.pump();
+
+    errorGate.complete(const Err(NetworkFailure('down')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(
+      tester.widget<SliverFadeTransition>(fade).opacity.value,
+      lessThan(1.0),
+    );
+    await settle(tester);
+    expect(tester.widget<SliverFadeTransition>(fade).opacity.value, 1.0);
+  });
+
+  testWidgets('charts fade uses short3 duration under reduced motion', (
+    tester,
+  ) async {
+    final library = FakeLibraryRepository();
+    await library.subscribe(_show(1));
+    final gate = Completer<Result<List<ChartEntry>>>();
+
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+
+    await pumpApp(tester, library: library, itunes: _GatedItunesApi(gate));
+    await tester.pump();
+
+    gate.complete(Ok([chartEntry(1)]));
+    await tester.pump();
+    await tester.pump(Durations.short3);
+
+    final fade = find.byType(SliverFadeTransition);
+    expect(tester.widget<SliverFadeTransition>(fade).opacity.value, 1.0);
+  });
 }
