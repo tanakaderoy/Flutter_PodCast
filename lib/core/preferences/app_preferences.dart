@@ -14,6 +14,7 @@ final class AppPreferences {
   static const _skipForward = 'skip_forward_seconds';
   static const _skipBack = 'skip_back_seconds';
   static const _speed = 'playback_speed';
+  static const _downloadWifiOnly = 'download_wifi_only';
   static const _lastPushedAt = 'sync_last_pushed_at';
   static const _lastPulledAt = 'sync_last_pulled_at';
 
@@ -42,6 +43,11 @@ final class AppPreferences {
   double get playbackSpeed => _store.getDouble(_speed) ?? 1.0;
   Future<void> setPlaybackSpeed(double value) =>
       _store.setDouble(_speed, value);
+
+  /// Downloads wait for an unmetered connection (default on).
+  bool get downloadWifiOnly => _store.getBool(_downloadWifiOnly) ?? true;
+  Future<void> setDownloadWifiOnly(bool value) =>
+      _store.setBool(_downloadWifiOnly, value);
 
   /// Sync cursors, keyed by user id (ticket #19).
   int lastPushedAt(String uid) => _store.getInt('$_lastPushedAt.$uid') ?? 0;

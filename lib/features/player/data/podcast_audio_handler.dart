@@ -97,11 +97,12 @@ class PodcastAudioHandler extends BaseAudioHandler
   }) async {
     await saveProgress();
     final local = await _localFiles?.call(episode.id);
+    final streamUri = SafeUrl.parseHttps(episode.audioUrl);
     final AudioSource source;
     if (local != null) {
       source = AudioSource.file(local);
     } else {
-      final uri = SafeUrl.parseHttps(episode.audioUrl);
+      final uri = streamUri;
       if (uri == null) {
         _log.warning('Refusing unsupported audio URL for ${episode.id}');
         throw ArgumentError.value(
@@ -115,28 +116,44 @@ class PodcastAudioHandler extends BaseAudioHandler
     try {
       await _player.setAudioSource(source, initialPosition: startAt);
     } on Object catch (e) {
-      _log.warning('Could not load episode audio', e);
-      _sourceLoaded = false;
-      _completed = false;
-      if (_current != null) {
-        _current = null;
-        _nowPlaying.add(null);
-        mediaItem.add(null);
+      var recovered = false;
+      if (local != null && streamUri != null) {
+        // The downloaded file is unreadable: stream instead.
+        _log.warning('Local file failed, streaming ${episode.id}', e);
+        try {
+          await _player.setAudioSource(
+            AudioSource.uri(streamUri),
+            initialPosition: startAt,
+          );
+          recovered = true;
+        } on Object catch (streamError) {
+          _log.warning('Streaming fallback failed', streamError);
+        }
       }
-      try {
-        await _player.stop();
-      } on Object catch (stopError) {
-        _log.fine('Stopping player after load failure failed', stopError);
+      if (!recovered) {
+        _log.warning('Could not load episode audio', e);
+        _sourceLoaded = false;
+        _completed = false;
+        if (_current != null) {
+          _current = null;
+          _nowPlaying.add(null);
+          mediaItem.add(null);
+        }
+        try {
+          await _player.stop();
+        } on Object catch (stopError) {
+          _log.fine('Stopping player after load failure failed', stopError);
+        }
+        _snapshot = PlayerSnapshot.idle;
+        _snapshots.add(_snapshot);
+        playbackState.add(
+          playbackState.value.copyWith(
+            playing: false,
+            processingState: AudioProcessingState.idle,
+          ),
+        );
+        rethrow;
       }
-      _snapshot = PlayerSnapshot.idle;
-      _snapshots.add(_snapshot);
-      playbackState.add(
-        playbackState.value.copyWith(
-          playing: false,
-          processingState: AudioProcessingState.idle,
-        ),
-      );
-      rethrow;
     }
     _current = NowPlaying(episode: episode, podcast: podcast);
     _sourceLoaded = true;
