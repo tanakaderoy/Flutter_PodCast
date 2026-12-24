@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<pod:chapters version="1.2" xmlns:pod="http://podlove.org/simple-chapters">
+  <pod:chapter start="00:05:12.500" title="Wrap up" href="https://example.com/wrap" image="http://cdn.example.com/wrap.jpg" />
+  <pod:chapter start="0:00" title="Opening" href="javascript:alert(1)" image="file:///tmp/bad.png" />
+  <pod:chapter start="1:30" title="  Middle segment  " href="http://example.com/mid" image="https://cdn.example.com/mid.png" />
+  <pod:chapter start="not-a-time" title="Skipped" />
+</pod:chapters>
