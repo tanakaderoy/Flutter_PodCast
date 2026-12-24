@@ -11,6 +11,13 @@ abstract interface class LibraryRepository {
 
   Stream<bool> watchIsSubscribed(String feedUrl);
 
+  /// Unplayed episodes per followed feed URL; shows with none are absent.
+  ///
+  /// Counts from the newest episode already out when the show was followed, so
+  /// a new follow starts at one rather than the whole back catalogue. Undated
+  /// episodes are never counted.
+  Stream<Map<String, int>> watchUnplayedCounts();
+
   /// Follows [podcast]; inserts a minimal row if it is not stored yet.
   Future<void> subscribe(Podcast podcast);
   Future<void> unsubscribe(String feedUrl);

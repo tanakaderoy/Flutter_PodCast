@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pod_cast_app/core/database/table_change_bus.dart';
 import 'package:pod_cast_app/features/library/data/sqflite_library_repository.dart';
+import 'package:pod_cast_app/features/player/data/sqflite_progress_store.dart';
+import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 import 'package:podcast_core/podcast_core.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -87,6 +89,88 @@ void main() {
     await repo.unsubscribe('http://show.test/f');
     expect(await db.query('podcasts'), hasLength(1));
     expect(await repo.watchIsSubscribed('https://show.test/f').first, isFalse);
+  });
+
+  group('watchUnplayedCounts', () {
+    var seq = 0;
+
+    Future<String> episode(String feedUrl, DateTime? published) async {
+      final id = 'e${++seq}';
+      await db.insert('episodes', {
+        'id': id,
+        'feed_url': feedUrl,
+        'title': id,
+        'audio_url': 'https://audio/$id',
+        'published_at': published?.millisecondsSinceEpoch,
+        'first_seen_at': now.millisecondsSinceEpoch,
+      });
+      bus.notify(const {'episodes'});
+      return id;
+    }
+
+    Future<void> progress(String id, String feedUrl, {required bool played}) =>
+        SqfliteProgressStore(db, bus).save(
+          EpisodeState(
+            episodeId: id,
+            feedUrl: feedUrl,
+            position: const Duration(minutes: 1),
+            played: played,
+            updatedAt: now,
+          ),
+        );
+
+    final before = DateTime.utc(2025, 12, 1);
+    final latest = DateTime.utc(2025, 12, 20);
+    final after = DateTime.utc(2026, 1, 5);
+
+    test('a new follow counts only the newest episode, not the back '
+        'catalogue', () async {
+      await repo.subscribe(a);
+      // Stored after following, as with an OPML import.
+      for (var day = 1; day <= 30; day++) {
+        await episode(a.feedUrl, DateTime.utc(2025, 10, day));
+      }
+      await episode(a.feedUrl, latest);
+      await episode(a.feedUrl, null);
+      expect(await repo.watchUnplayedCounts().first, {a.feedUrl: 1});
+    });
+
+    test(
+      'counts later episodes per followed show, without the played ones',
+      () async {
+        await repo.subscribe(a);
+        await repo.subscribe(b);
+        await episode(a.feedUrl, before);
+        final newest = await episode(a.feedUrl, latest);
+        final added = await episode(a.feedUrl, after);
+        await episode(b.feedUrl, after);
+        await db.insert('podcasts', {'feed_url': 'https://c', 'title': 'C'});
+        await episode('https://c', after);
+
+        final emitted = <Map<String, int>>[];
+        final sub = repo.watchUnplayedCounts().listen(emitted.add);
+        await pumpEventQueue();
+        expect(emitted.last, {a.feedUrl: 2, b.feedUrl: 1});
+
+        // Partly played still counts, and does not re-emit.
+        await progress(added, a.feedUrl, played: false);
+        await pumpEventQueue();
+        expect(emitted, hasLength(1));
+
+        await progress(added, a.feedUrl, played: true);
+        await pumpEventQueue();
+        expect(emitted.last, {a.feedUrl: 1, b.feedUrl: 1});
+
+        await progress(newest, a.feedUrl, played: true);
+        await pumpEventQueue();
+        expect(emitted.last, {b.feedUrl: 1});
+
+        await repo.unsubscribe(b.feedUrl);
+        await pumpEventQueue();
+        expect(emitted.last, isEmpty);
+        await sub.cancel();
+      },
+    );
   });
 
   group('watchRecentShows', () {

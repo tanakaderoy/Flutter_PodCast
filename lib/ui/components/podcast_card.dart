@@ -17,6 +17,7 @@ class PodcastCard extends StatelessWidget {
     this.width = Sizes.artCardCompact,
     this.rank,
     this.subscribed = false,
+    this.unplayedCount = 0,
   });
 
   final String title;
@@ -26,6 +27,9 @@ class PodcastCard extends StatelessWidget {
   final double width;
   final int? rank;
   final bool subscribed;
+
+  /// Shown as a count badge in place of the following check when above zero.
+  final int unplayedCount;
 
   /// Computes a grid cell height that fits the square artwork plus scaled text
   /// without overflowing up to 200% text scale.
@@ -83,9 +87,12 @@ class PodcastCard extends StatelessWidget {
     final baseLabel = rank != null
         ? l10n.podcastCardRanked(rank!, title, author)
         : l10n.podcastCardLabel(title, author);
-    final semanticLabel = subscribed
+    final followLabel = subscribed
         ? l10n.podcastSubscribedSemantic(baseLabel)
         : baseLabel;
+    final semanticLabel = unplayedCount > 0
+        ? l10n.podcastUnplayedSemantic(followLabel, unplayedCount)
+        : followLabel;
     final textColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -133,7 +140,13 @@ class PodcastCard extends StatelessWidget {
                 Stack(
                   children: [
                     ArtworkImage(url: artworkUrl, size: width),
-                    if (subscribed)
+                    if (unplayedCount > 0)
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: Badge.count(count: unplayedCount, maxCount: 99),
+                      )
+                    else if (subscribed)
                       Positioned(
                         top: 6,
                         right: 6,

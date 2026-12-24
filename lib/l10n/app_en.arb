@@ -1023,6 +1023,18 @@
       }
     }
   },
+  "podcastUnplayedSemantic": "{label}, {count, plural, =1{1 unplayed episode} other{{count} unplayed episodes}}",
+  "@podcastUnplayedSemantic": {
+    "description": "Appends the unplayed episode count to a podcast card screen reader label.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "podcastSubscribedSemantic": "{label}, following",
   "@podcastSubscribedSemantic": {
     "description": "Appends following status to a podcast card screen reader label.",

@@ -19,6 +19,33 @@ void main() {
     );
   });
 
+  testWidgets('shows a live unplayed count badge per show', (tester) async {
+    const feed = 'https://feeds.test/x.xml';
+    final library = FakeLibraryRepository()
+      ..subscribed[feed] = const Podcast(
+        feedUrl: feed,
+        title: 'Busy Show',
+        author: 'Ada',
+      )
+      ..unplayed[feed] = 3;
+    await pumpApp(tester, library: library, initialLocation: Routes.library);
+    await settle(tester);
+    expect(find.widgetWithText(Badge, '3'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Busy Show, Ada, following, 3 unplayed episodes'),
+      findsOneWidget,
+    );
+
+    library.setUnplayed(feed, 120);
+    await settle(tester);
+    expect(find.widgetWithText(Badge, '99+'), findsOneWidget);
+
+    library.setUnplayed(feed, 0);
+    await settle(tester);
+    expect(find.byType(Badge), findsNothing);
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+  });
+
   testWidgets('following from Podcast detail shows the show in Library', (
     tester,
   ) async {

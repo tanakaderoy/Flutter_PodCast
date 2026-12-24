@@ -20,6 +20,7 @@ class LibraryScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final subs = ref.watch(subscriptionsProvider);
+    final unplayed = ref.watch(unplayedCountsProvider).value ?? const {};
     return TopLevelScaffold(
       branch: 3,
       title: context.l10n.libraryTitle,
@@ -74,6 +75,7 @@ class LibraryScreen extends ConsumerWidget {
                         author: p.author,
                         artworkUrl: p.artworkUrl,
                         subscribed: true,
+                        unplayedCount: unplayed[p.feedUrl] ?? 0,
                         onTap: () => context.push(
                           Routes.podcast(
                             p.feedUrl,
