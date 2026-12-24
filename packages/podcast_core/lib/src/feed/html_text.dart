@@ -35,33 +35,40 @@ final class RichNotes {
   factory RichNotes.fromHtml(String? html) {
     if (html == null || html.trim().isEmpty) return const RichNotes('');
     final buffer = StringBuffer();
-    final hrefs = <String?>[];
-    _write(parseFragment(html), buffer, hrefs);
+    final anchorOf = <({Object id, String? href})>[];
+    _write(parseFragment(html), buffer, anchorOf, null);
     final marked = _normalize(buffer.toString());
 
     final text = StringBuffer();
-    final anchors = <LinkMatch>[];
+    final anchors = <({Object id, LinkMatch link})>[];
     var next = 0;
     int? open;
     for (final unit in marked.codeUnits) {
       if (unit == _anchorStart) {
         open = text.length;
       } else if (unit == _anchorEnd) {
-        final href = next < hrefs.length ? hrefs[next] : null;
+        final a = next < anchorOf.length ? anchorOf[next] : null;
         next++;
         final start = open;
         open = null;
-        final uri = normalizeLink(href);
-        if (start != null && uri != null) {
-          anchors.add(LinkMatch(start: start, end: text.length, uri: uri));
+        final uri = normalizeLink(a?.href);
+        if (a != null && start != null && uri != null) {
+          anchors.add((
+            id: a.id,
+            link: LinkMatch(start: start, end: text.length, uri: uri),
+          ));
         }
       } else {
         text.writeCharCode(unit);
       }
     }
     final plain = text.toString();
+    // Each text node of an anchor is its own range; trim whitespace off them
+    // and join the ranges of one anchor that sit on the same line.
     final links = <LinkMatch>[];
-    for (final a in anchors) {
+    Object? lastId;
+    for (final entry in anchors) {
+      final a = entry.link;
       var s = a.start;
       var e = a.end;
       while (s < e && plain[s].trim().isEmpty) {
@@ -70,13 +77,18 @@ final class RichNotes {
       while (e > s && plain[e - 1].trim().isEmpty) {
         e--;
       }
-      if (s < e) links.add(LinkMatch(start: s, end: e, uri: a.uri));
+      if (s >= e) continue;
+      if (lastId == entry.id &&
+          links.isNotEmpty &&
+          !plain.substring(links.last.end, s).contains('\n')) {
+        final prev = links.removeLast();
+        links.add(LinkMatch(start: prev.start, end: e, uri: prev.uri));
+      } else {
+        links.add(LinkMatch(start: s, end: e, uri: a.uri));
+      }
+      lastId = entry.id;
     }
-    for (final b in findLinks(plain)) {
-      if (!links.any((a) => b.start < a.end && a.start < b.end)) links.add(b);
-    }
-    links.sort((a, b) => a.start.compareTo(b.start));
-    return RichNotes(plain, links);
+    return RichNotes(plain, mergeLinks(links, findLinks(plain)));
   }
 
   /// The plain text (same as [htmlToPlainText]).
@@ -95,10 +107,26 @@ final _markers = RegExp('[\u0002\u0003]');
 /// collapsed, block elements separated by blank lines, `<br>` kept as newline.
 String htmlToPlainText(String? html) => RichNotes.fromHtml(html).text;
 
-void _write(Node node, StringBuffer out, List<String?> hrefs) {
+void _write(
+  Node node,
+  StringBuffer out,
+  List<({Object id, String? href})> anchors,
+  ({Object id, String? href})? anchor,
+) {
   for (final child in node.nodes) {
     if (child is Text) {
-      out.write(child.text.replaceAll(_markers, ''));
+      final text = child.text.replaceAll(_markers, '');
+      // Markers wrap each text node, never an element, so they can't end up
+      // alone in a paragraph produced by a block element inside an anchor.
+      if (anchor != null && text.trim().isNotEmpty) {
+        anchors.add(anchor);
+        out
+          ..writeCharCode(_anchorStart)
+          ..write(text)
+          ..writeCharCode(_anchorEnd);
+      } else {
+        out.write(text);
+      }
     } else if (child is Element) {
       final tag = child.localName;
       if (tag == 'br') {
@@ -107,15 +135,15 @@ void _write(Node node, StringBuffer out, List<String?> hrefs) {
         continue;
       } else if (_blockTags.contains(tag)) {
         out.write('\u0001');
-        _write(child, out, hrefs);
+        _write(child, out, anchors, anchor);
         out.write('\u0001');
-      } else if (tag == 'a' && child.text.trim().isNotEmpty) {
-        hrefs.add(child.attributes['href']);
-        out.writeCharCode(_anchorStart);
-        _write(child, out, hrefs);
-        out.writeCharCode(_anchorEnd);
+      } else if (tag == 'a') {
+        _write(child, out, anchors, (
+          id: child,
+          href: child.attributes['href'],
+        ));
       } else {
-        _write(child, out, hrefs);
+        _write(child, out, anchors, anchor);
       }
     }
   }
