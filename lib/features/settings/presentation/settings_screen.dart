@@ -1,103 +1,153 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
-import 'package:pod_cast_app/core/preferences/app_preferences.dart';
+import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/library/presentation/opml_settings_section.dart';
+import 'package:pod_cast_app/features/settings/presentation/about_section.dart';
+import 'package:pod_cast_app/features/settings/presentation/accessibility_section.dart';
+import 'package:pod_cast_app/features/settings/presentation/account_section.dart';
+import 'package:pod_cast_app/features/settings/presentation/appearance_section.dart';
+import 'package:pod_cast_app/features/settings/presentation/downloads_storage_section.dart';
+import 'package:pod_cast_app/features/settings/presentation/playback_section.dart';
 
-/// Settings (#12). Foundation: account entry and theme mode.
-class SettingsScreen extends ConsumerWidget {
+/// Categories shown in the wide list-detail Settings layout.
+enum SettingsCategory {
+  account,
+  appearance,
+  playback,
+  downloads,
+  library,
+  accessibility,
+  about,
+}
+
+/// Settings screen (#12) with adaptive compact list and wide list-detail
+/// layouts (DESIGN_SYSTEM 11.10).
+///
+/// Future tickets extend this screen cleanly:
+/// - #7 / #10 / #11 extend [PlaybackSection]
+/// - #9 adds a Notifications section
+/// - #13 extends [DownloadsStorageSection]
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final appearance = ref.watch(appearanceProvider);
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  SettingsCategory _selected = SettingsCategory.account;
+
+  Widget _buildSection(SettingsCategory category, {required bool compact}) =>
+      switch (category) {
+        SettingsCategory.account => AccountSection(compact: compact),
+        SettingsCategory.appearance => AppearanceSection(compact: compact),
+        SettingsCategory.playback => PlaybackSection(compact: compact),
+        SettingsCategory.downloads => DownloadsStorageSection(compact: compact),
+        SettingsCategory.library => OpmlSettingsSection(compact: compact),
+        SettingsCategory.accessibility => AccessibilitySection(
+          compact: compact,
+        ),
+        SettingsCategory.about => AboutSection(compact: compact),
+      };
+
+  String _categoryLabel(AppLocalizations l10n, SettingsCategory category) =>
+      switch (category) {
+        SettingsCategory.account => l10n.settingsAccountTitle,
+        SettingsCategory.appearance => l10n.settingsSectionAppearance,
+        SettingsCategory.playback => l10n.settingsSectionPlayback,
+        SettingsCategory.downloads => l10n.settingsSectionDownloads,
+        SettingsCategory.library => l10n.navLibrary,
+        SettingsCategory.accessibility => l10n.settingsSectionAccessibility,
+        SettingsCategory.about => l10n.settingsSectionAbout,
+      };
+
+  IconData _categoryIcon(SettingsCategory category) => switch (category) {
+    SettingsCategory.account => Icons.account_circle_outlined,
+    SettingsCategory.appearance => Icons.palette_outlined,
+    SettingsCategory.playback => Icons.play_circle_outline_rounded,
+    SettingsCategory.downloads => Icons.download_for_offline_outlined,
+    SettingsCategory.library => Icons.library_music_outlined,
+    SettingsCategory.accessibility => Icons.accessibility_new_rounded,
+    SettingsCategory.about => Icons.info_outline_rounded,
+  };
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final largeText = MediaQuery.textScalerOf(context).scale(1.0) > 1.3;
-    final setTheme = ref.read(appearanceProvider.notifier).setThemeMode;
+    final wide = MediaQuery.sizeOf(context).width >= Breakpoints.medium;
+
     return Scaffold(
       appBar: AppBar(title: Text(l10n.settingsTitle)),
-      body: ListView(
-        children: [
-          ListTile(
-            leading: const Icon(Icons.account_circle_outlined),
-            title: Text(l10n.settingsAccountTitle),
-            subtitle: Text(l10n.settingsAccountSubtitle),
-            onTap: () => context.push(Routes.account),
-          ),
-          ListTile(
-            leading: const Icon(Icons.dark_mode_outlined),
-            title: Semantics(
-              header: true,
-              child: Text(l10n.settingsThemeTitle),
+      body: SafeArea(
+        top: false,
+        child: wide ? _buildWideBody(context, l10n) : _buildCompactBody(),
+      ),
+    );
+  }
+
+  Widget _buildCompactBody() => ListView(
+    padding: const EdgeInsets.only(bottom: Space.xxl),
+    children: [
+      for (final category in SettingsCategory.values)
+        _buildSection(category, compact: true),
+    ],
+  );
+
+  Widget _buildWideBody(BuildContext context, AppLocalizations l10n) {
+    final colors = context.colors;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          width: 240,
+          child: ListView(
+            padding: const EdgeInsets.symmetric(
+              horizontal: Space.md,
+              vertical: Space.sm,
             ),
-          ),
-          Semantics(
-            container: true,
-            label: l10n.settingsThemeTitle,
-            child: largeText
-                ? RadioGroup<ThemeMode>(
-                    groupValue: appearance.themeMode,
-                    onChanged: (mode) {
-                      if (mode != null) setTheme(mode);
-                    },
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        RadioListTile<ThemeMode>(
-                          value: ThemeMode.system,
-                          title: Text(l10n.settingsThemeSystem),
-                        ),
-                        RadioListTile<ThemeMode>(
-                          value: ThemeMode.light,
-                          title: Text(l10n.settingsThemeLight),
-                        ),
-                        RadioListTile<ThemeMode>(
-                          value: ThemeMode.dark,
-                          title: Text(l10n.settingsThemeDark),
-                        ),
-                      ],
-                    ),
-                  )
-                : Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      Space.lg,
-                      0,
-                      Space.lg,
-                      Space.md,
-                    ),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: SegmentedButton<ThemeMode>(
-                        segments: [
-                          ButtonSegment(
-                            value: ThemeMode.system,
-                            label: Text(l10n.settingsThemeSystem),
-                          ),
-                          ButtonSegment(
-                            value: ThemeMode.light,
-                            label: Text(l10n.settingsThemeLight),
-                          ),
-                          ButtonSegment(
-                            value: ThemeMode.dark,
-                            label: Text(l10n.settingsThemeDark),
-                          ),
-                        ],
-                        selected: {appearance.themeMode},
-                        onSelectionChanged: (s) => setTheme(s.first),
-                      ),
+            children: [
+              for (final category in SettingsCategory.values)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: Space.xs),
+                  child: Semantics(
+                    selected: category == _selected,
+                    child: ListTile(
+                      selected: category == _selected,
+                      selectedTileColor: colors.secondaryContainer,
+                      selectedColor: colors.onSecondaryContainer,
+                      shape: const StadiumBorder(),
+                      leading: Icon(_categoryIcon(category)),
+                      title: Text(_categoryLabel(l10n, category)),
+                      onTap: () => setState(() => _selected = category),
                     ),
                   ),
+                ),
+            ],
           ),
-          const OpmlSettingsSection(),
-          AboutListTile(
-            icon: const Icon(Icons.info_outline_rounded),
-            applicationName: l10n.appTitle,
+        ),
+        const VerticalDivider(width: 1),
+        Expanded(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: Sizes.maxContentWidth,
+              ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(Space.xl),
+                child: AnimatedSwitcher(
+                  duration: context.motion(Durations.short4),
+                  child: KeyedSubtree(
+                    key: ValueKey(_selected),
+                    child: _buildSection(_selected, compact: false),
+                  ),
+                ),
+              ),
+            ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

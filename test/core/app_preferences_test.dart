@@ -14,15 +14,36 @@ void main() {
     expect(p.skipForwardSeconds, 30);
     expect(p.skipBackSeconds, 10);
     expect(p.playbackSpeed, 1.0);
+    expect(p.downloadWifiOnly, isTrue);
+    expect(p.reduceAnimations, isFalse);
+    expect(p.hapticFeedback, isTrue);
     expect(p.lastPushedAt('u'), 0);
   });
 
   test('round trips and per-uid cursors', () async {
-    final p = AppPreferences(InMemoryKeyValueStore());
+    final store = InMemoryKeyValueStore();
+    final p = AppPreferences(store);
     await p.setThemeMode(ThemeMode.dark);
+    await p.setUseWallpaperColors(true);
+    await p.setSkipBackSeconds(15);
+    await p.setSkipForwardSeconds(45);
+    await p.setPlaybackSpeed(1.25);
+    await p.setDownloadWifiOnly(false);
+    await p.setReduceAnimations(true);
+    await p.setHapticFeedback(false);
     await p.setLastPushedAt('a', 5);
     await p.setLastPulledAt('a', 6);
     expect(p.themeMode, ThemeMode.dark);
+    expect(p.useWallpaperColors, isTrue);
+    expect(p.skipBackSeconds, 15);
+    expect(p.skipForwardSeconds, 45);
+    expect(p.playbackSpeed, 1.25);
+    expect(p.downloadWifiOnly, isFalse);
+    expect(p.reduceAnimations, isTrue);
+    expect(p.hapticFeedback, isFalse);
+    expect(store.getBool('download_wifi_only'), isFalse);
+    expect(store.getBool('reduce_animations'), isTrue);
+    expect(store.getBool('haptic_feedback'), isFalse);
     expect(p.lastPushedAt('a'), 5);
     expect(p.lastPushedAt('b'), 0);
     await p.clearSyncCursors('a');

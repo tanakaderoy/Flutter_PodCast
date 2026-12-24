@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
@@ -9,6 +8,7 @@ import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/theme/app_theme.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
+import 'package:pod_cast_app/features/settings/data/settings_providers.dart';
 
 /// App root: theme (brand or wallpaper colors), router.
 class PodcastApp extends ConsumerStatefulWidget {
@@ -30,7 +30,21 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
     // independent of whether playback continues.
     _lifecycle = AppLifecycleListener(
       onPause: _saveProgress,
+      // The wallpaper may have changed while the app was away.
+      onResume: () => ref.invalidate(wallpaperSeedsProvider),
       onDetach: _saveProgress,
+    );
+    // Applies the default speed at launch and whenever the setting changes.
+    ref.listenManual(
+      playbackSettingsProvider.select((s) => s.playbackSpeed),
+      (_, speed) => unawaited(ref.read(playbackEngineProvider).setSpeed(speed)),
+      fireImmediately: true,
+    );
+    ref.listenManual(
+      playbackSettingsProvider.select(
+        (s) => (s.skipBackSeconds, s.skipForwardSeconds),
+      ),
+      (_, _) => ref.read(playbackEngineProvider).refreshControls(),
     );
   }
 
@@ -54,19 +68,31 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
   Widget build(BuildContext context) {
     // Restores the last episode (paused) on launch.
     ref.watch(playerControllerProvider);
+    // Keeps AppHaptics.enabled synced with stored preference.
+    ref.watch(appBehaviorSettingsProvider);
     final appearance = ref.watch(appearanceProvider);
     final router = ref.watch(routerProvider);
-    final reduceMotion = WidgetsBinding
+    final osDisableAnimations = WidgetsBinding
         .instance
         .platformDispatcher
         .accessibilityFeatures
         .disableAnimations;
+    final reduceMotion = osDisableAnimations || appearance.reduceAnimations;
 
     ThemeData themed(ThemeData t) => reduceMotion
         ? t.copyWith(pageTransitionsTheme: reducedMotionPageTransitions)
         : t;
 
-    Widget app(Color? lightSeed, Color? darkSeed) => MaterialApp.router(
+    // Only touch the dynamic color plugin when the user opted in. Brand colors
+    // apply until it answers, and when it has no palette. The tree is the same
+    // either way, so the toggle only swaps the theme.
+    final seeds = appearance.useWallpaperColors
+        ? ref.watch(wallpaperSeedsProvider).value
+        : null;
+    final lightSeed = seeds?.light;
+    final darkSeed = seeds?.dark;
+
+    return MaterialApp.router(
       onGenerateTitle: (context) => context.l10n.appTitle,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
@@ -81,14 +107,19 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
       highContrastDarkTheme: themed(
         AppTheme.dark(dynamicPrimary: darkSeed, highContrast: true),
       ),
+      // Always present, so toggling the setting never changes the tree shape
+      // above the router (which would rebuild it).
+      builder: (context, child) {
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(
+            disableAnimations:
+                media.disableAnimations || appearance.reduceAnimations,
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       routerConfig: router,
-    );
-
-    // Only touch the dynamic color plugin when the user opted in.
-    if (!appearance.useWallpaperColors) return app(null, null);
-    return DynamicColorBuilder(
-      builder: (lightDynamic, darkDynamic) =>
-          app(lightDynamic?.primary, darkDynamic?.primary),
     );
   }
 }

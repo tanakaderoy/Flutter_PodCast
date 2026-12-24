@@ -134,18 +134,28 @@ final class DownloadEntry {
   final Podcast? podcast;
 }
 
+/// Outcome of a bulk removal: complete downloads removed, and downloads whose
+/// file could not be deleted.
+typedef DownloadRemoval = ({int removed, int failed});
+
 /// Complete downloads: how many and how much space they use.
 @immutable
 final class DownloadUsage {
-  const DownloadUsage({this.count = 0, this.bytes = 0});
+  const DownloadUsage({this.count = 0, this.bytes = 0, this.playedCount = 0});
 
   final int count;
   final int bytes;
 
-  @override
-  bool operator ==(Object other) =>
-      other is DownloadUsage && other.count == count && other.bytes == bytes;
+  /// How many of the [count] episodes are marked played.
+  final int playedCount;
 
   @override
-  int get hashCode => Object.hash(count, bytes);
+  bool operator ==(Object other) =>
+      other is DownloadUsage &&
+      other.count == count &&
+      other.bytes == bytes &&
+      other.playedCount == playedCount;
+
+  @override
+  int get hashCode => Object.hash(count, bytes, playedCount);
 }

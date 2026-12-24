@@ -8,7 +8,7 @@ abstract interface class DownloadRepository {
   /// Downloads joined with their episodes, newest first.
   Stream<List<DownloadEntry>> watchEntries();
 
-  /// Count and size of complete downloads.
+  /// Count, size and played count of complete downloads.
   Stream<DownloadUsage> watchUsage();
 
   Future<DownloadInfo?> get(String episodeId);
@@ -19,6 +19,9 @@ abstract interface class DownloadRepository {
 
   /// Ids of episodes of [feedUrl] that have a download row.
   Future<List<String>> episodeIdsForFeed(String feedUrl);
+
+  /// Ids of complete downloads whose episode is marked played.
+  Future<List<String>> playedEpisodeIds();
 
   /// Complete downloads of [feedUrl].
   Future<int> completeCountForFeed(String feedUrl);

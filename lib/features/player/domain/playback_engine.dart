@@ -31,6 +31,10 @@ abstract interface class PlaybackEngine {
   /// Persists the current position now (app going to background).
   Future<void> saveProgress();
 
+  /// Republishes the system media controls, whose labels include the skip
+  /// intervals.
+  void refreshControls();
+
   Future<void> setSpeed(double speed); // #10
   Future<void> setSkipSilence(bool enabled); // #10
   Future<void> setVolumeBoost(bool enabled); // #10
