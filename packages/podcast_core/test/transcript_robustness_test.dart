@@ -142,6 +142,39 @@ void main() {
     });
   });
 
+  group('oversized markup tokens', () {
+    test('are rejected before the slow HTML parser sees them', () {
+      final sw = Stopwatch()..start();
+      final long = 'a' * 1000000;
+      expect(parser.parseHtml('<$long>Hi').isOk, isFalse);
+      expect(parser.parseHtml('Hi</$long>').isOk, isFalse);
+      expect(parser.parseHtml('<!DOCTYPE $long>Hi').isOk, isFalse);
+      expect(sw.elapsed, lessThan(const Duration(seconds: 5)));
+    });
+
+    test('a voice tag with endless classes loses only its own line', () {
+      final sw = Stopwatch()..start();
+      final cue = parser
+          .parseVtt('WEBVTT\n\n$_timing\n<v${'.a' * 500000}\nHi\n')
+          .valueOrNull!
+          .cues
+          .single;
+      expect(cue.text, 'Hi');
+      expect(sw.elapsed, lessThan(const Duration(seconds: 5)));
+    });
+
+    test('ordinary doctypes and custom elements still parse', () {
+      final transcript = parser
+          .parseHtml(
+            '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" '
+            '"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">'
+            '<my-transcript-element>Hi</my-transcript-element>',
+          )
+          .valueOrNull!;
+      expect(transcript.plainText, 'Hi');
+    });
+  });
+
   group('cue boundaries', () {
     test('cues without blank lines do not merge', () {
       const vtt =

@@ -3,6 +3,7 @@
 library;
 
 final _tagStart = RegExp(r'<(/?)([a-zA-Z][^\s/>]*)');
+final _doctype = RegExp('<!doctype', caseSensitive: false);
 final _heading = RegExp(r'^h[1-6]$');
 
 const _voidTags = {
@@ -77,7 +78,13 @@ const _closesParagraph = {
 const _tableSections = {'tbody', 'thead', 'tfoot'};
 const _cellBoundaries = {'table', 'td', 'th', 'caption', 'template'};
 
-/// Whether parsing [html] would nest elements more than [maxDepth] deep.
+/// Longest tag name and doctype let through. `package:html` takes quadratic
+/// time to read either; real ones are far shorter.
+const _maxTagName = 100;
+const _maxDoctype = 2000;
+
+/// Whether parsing [html] would nest elements more than [maxDepth] deep, or
+/// meet a tag name or doctype too long to read quickly.
 ///
 /// A linear approximation of the HTML tree builder that knows about void
 /// elements and implied end tags, so ordinary unclosed `<p>`, `<li>` or table
@@ -92,7 +99,11 @@ bool exceedsHtmlDepth(String html, {int maxDepth = 500}) {
       next = _after(html, '-->', i + 2);
     } else if (html.startsWith('<!', i) || html.startsWith('<?', i)) {
       next = _after(html, '>', i + 2);
+      if (next - i > _maxDoctype && _doctype.matchAsPrefix(html, i) != null) {
+        return true;
+      }
     } else if (match != null) {
+      if (match[2]!.length > _maxTagName) return true;
       next = _tagEnd(html, match.end);
       final name = match[2]!.toLowerCase();
       if (match[1] == '/') {
