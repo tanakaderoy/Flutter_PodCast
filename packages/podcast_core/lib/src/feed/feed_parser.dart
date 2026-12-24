@@ -205,19 +205,24 @@ bool _explicit(XmlElement? e) {
   return v == 'yes' || v == 'true' || v == 'explicit';
 }
 
+/// The JSON chapters link, else the first untyped one. Links declaring another
+/// type (XML and so on) are skipped, as only JSON can be read.
 String? _chaptersUrl(XmlElement item) {
-  String? firstValid;
+  String? untyped;
   for (final el in item.findElements(
     'chapters',
     namespaceUri: FeedNamespaces.podcast,
   )) {
     final url = SafeUrl.httpsString(_attr(el, 'url'));
     if (url == null) continue;
-    firstValid ??= url;
     final type = _attr(el, 'type')?.toLowerCase();
-    if (type != null && type.contains('json')) return url;
+    if (type == null) {
+      untyped ??= url;
+    } else if (type.contains('json')) {
+      return url;
+    }
   }
-  return firstValid;
+  return untyped;
 }
 
 String? _cap(String? s, int max) =>

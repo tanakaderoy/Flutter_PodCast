@@ -574,7 +574,13 @@ void main() {
     <item>
       <guid>g2</guid>
       <enclosure url="https://example.com/2.mp3"/>
-      <podcast:chapters url="http://example.com/fallback.psc" type="application/xml"/>
+      <podcast:chapters url="https://example.com/only.psc" type="application/xml"/>
+    </item>
+    <item>
+      <guid>g3</guid>
+      <enclosure url="https://example.com/3.mp3"/>
+      <podcast:chapters url="https://example.com/ch.xml" type="text/xml"/>
+      <podcast:chapters url="http://example.com/untyped"/>
     </item>
   </channel>
 </rss>''';
@@ -582,7 +588,8 @@ void main() {
           .parse(xml, feedUrl: 'https://example.com/feed.xml')
           .valueOrNull!;
       expect(feed.episodes[0].chaptersUrl, 'https://example.com/ch.json');
-      expect(feed.episodes[1].chaptersUrl, 'https://example.com/fallback.psc');
+      expect(feed.episodes[1].chaptersUrl, isNull);
+      expect(feed.episodes[2].chaptersUrl, 'https://example.com/untyped');
     });
   });
 }
