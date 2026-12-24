@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 
 /// "+ Follow" / "✓ Following" toggle (DESIGN_SYSTEM 11.4, 9.5 morph).
@@ -20,13 +21,13 @@ class SubscribeButton extends StatelessWidget {
             key: const ValueKey('following'),
             onPressed: onPressed,
             icon: const Icon(Icons.check_rounded),
-            label: const Text('Following'),
+            label: Text(context.l10n.podcastFollowingButton),
           )
         : FilledButton.icon(
             key: const ValueKey('follow'),
             onPressed: onPressed,
             icon: const Icon(Icons.add_rounded),
-            label: const Text('Follow'),
+            label: Text(context.l10n.podcastFollowButton),
           );
     return AnimatedSize(
       duration: duration,

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 
 /// A screen whose feature ticket has not landed yet.
@@ -15,7 +16,7 @@ class PlaceholderScreen extends StatelessWidget {
       body: EmptyState(
         icon: Icons.construction_rounded,
         title: title,
-        message: message ?? 'Coming soon.',
+        message: message ?? context.l10n.placeholderComingSoon,
       ),
     );
   }

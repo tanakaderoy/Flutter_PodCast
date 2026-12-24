@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
@@ -97,7 +98,7 @@ class _MiniPlayerCard extends ConsumerWidget {
                         ),
                         const PlayPauseButton(size: 48),
                         IconButton(
-                          tooltip: 'Skip forward $skip seconds',
+                          tooltip: context.l10n.playerSkipForwardTooltip(skip),
                           icon: const Icon(Icons.forward_30_rounded),
                           onPressed: () => ref
                               .read(playerControllerProvider.notifier)

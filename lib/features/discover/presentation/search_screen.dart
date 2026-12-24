@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/widgets/async_value_view.dart';
@@ -69,7 +70,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ),
               child: SearchBar(
                 controller: _text,
-                hintText: 'Search podcasts',
+                hintText: context.l10n.searchHint,
                 leading: const Icon(Icons.search_rounded),
                 textInputAction: TextInputAction.search,
                 onChanged: (v) {
@@ -80,7 +81,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 trailing: [
                   if (_text.text.isNotEmpty)
                     IconButton(
-                      tooltip: 'Clear',
+                      tooltip: context.l10n.commonClear,
                       icon: const Icon(Icons.close_rounded),
                       onPressed: () {
                         _text.clear();
@@ -97,10 +98,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
             Expanded(
               child: search.term.isEmpty
-                  ? const EmptyState(
+                  ? EmptyState(
                       icon: Icons.search_rounded,
-                      title: 'Find a podcast',
-                      message: 'Search by show name or topic.',
+                      title: context.l10n.searchPromptTitle,
+                      message: context.l10n.searchPromptMessage,
                     )
                   : AsyncValueView(
                       value: search.results,
@@ -108,8 +109,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       data: (results) => results.isEmpty
                           ? EmptyState(
                               icon: Icons.search_off_rounded,
-                              title: 'No results',
-                              message: 'Nothing found for "${search.term}".',
+                              title: context.l10n.searchNoResultsTitle,
+                              message: context.l10n.searchNoResultsMessage(
+                                search.term,
+                              ),
                             )
                           : ListView.builder(
                               controller: _scroll,

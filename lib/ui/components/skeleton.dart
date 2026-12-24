@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 
@@ -81,7 +82,7 @@ class _LoadingSkeletonState extends State<LoadingSkeleton>
   Widget build(BuildContext context) {
     final child = widget.child ?? const _RowSkeletons();
     return Semantics(
-      label: 'Loading',
+      label: context.l10n.commonLoading,
       container: true,
       child: ExcludeSemantics(
         child: AnimatedOpacity(

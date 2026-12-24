@@ -9,6 +9,7 @@ import 'package:pod_cast_app/app/app.dart';
 import 'package:pod_cast_app/core/database/app_database.dart';
 import 'package:pod_cast_app/core/database/database_providers.dart';
 import 'package:pod_cast_app/core/database/table_change_bus.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/logging/log.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
@@ -68,10 +69,10 @@ Future<PodcastAudioHandler> _initAudio(
   try {
     return await AudioService.init(
       builder: create,
-      config: const AudioServiceConfig(
+      config: AudioServiceConfig(
         androidNotificationChannelId:
             'com.mazivanhanga.tanaka.pod_cast_app.playback',
-        androidNotificationChannelName: 'Playback',
+        androidNotificationChannelName: deviceL10n().notificationChannelName,
         androidNotificationIcon: 'mipmap/ic_launcher',
         androidNotificationOngoing: true,
         androidStopForegroundOnPause: true,

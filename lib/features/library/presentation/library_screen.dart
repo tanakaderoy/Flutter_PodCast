@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/widgets/async_value_view.dart';
 import 'package:pod_cast_app/core/widgets/top_level_scaffold.dart';
@@ -18,16 +19,16 @@ class LibraryScreen extends ConsumerWidget {
     final subs = ref.watch(subscriptionsProvider);
     return TopLevelScaffold(
       branch: 3,
-      title: 'Library',
+      title: context.l10n.libraryTitle,
       body: (context, controller) => AsyncValueView(
         value: subs,
         onRetry: () => ref.invalidate(subscriptionsProvider),
         data: (podcasts) => podcasts.isEmpty
             ? EmptyState(
                 icon: Icons.library_music_rounded,
-                title: 'No shows yet',
-                message: 'Follow a podcast and it will show up here.',
-                actionLabel: 'Discover podcasts',
+                title: context.l10n.libraryEmptyTitle,
+                message: context.l10n.libraryEmptyMessage,
+                actionLabel: context.l10n.libraryEmptyAction,
                 onAction: () => context.go(Routes.home),
               )
             : GridView.builder(

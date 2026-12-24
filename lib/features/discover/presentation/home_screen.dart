@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/widgets/async_value_view.dart';
@@ -22,7 +23,7 @@ class HomeScreen extends ConsumerWidget {
     final charts = ref.watch(topChartsProvider);
     return TopLevelScaffold(
       branch: 0,
-      title: 'Home',
+      title: context.l10n.homeTitle,
       body: (context, controller) => AsyncValueView(
         value: charts,
         onRetry: () => ref.invalidate(topChartsProvider),
@@ -54,7 +55,9 @@ class _ChartsView extends ConsumerWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         if (featured.isNotEmpty) ...[
-          const SliverToBoxAdapter(child: SectionHeader(title: 'Featured')),
+          SliverToBoxAdapter(
+            child: SectionHeader(title: context.l10n.homeFeatured),
+          ),
           SliverToBoxAdapter(
             child: SizedBox(
               height: wide ? 280 : 220,
@@ -69,7 +72,9 @@ class _ChartsView extends ConsumerWidget {
           ),
         ],
         if (rest.isNotEmpty) ...[
-          const SliverToBoxAdapter(child: SectionHeader(title: 'Top charts')),
+          SliverToBoxAdapter(
+            child: SectionHeader(title: context.l10n.homeTopCharts),
+          ),
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: Space.lg),
             sliver: SliverGrid.builder(
@@ -114,7 +119,7 @@ class _FeaturedItem extends StatelessWidget {
             url: entry.artworkUrl,
             size: c.maxHeight,
             radius: 0,
-            semanticLabel: '${entry.title} artwork',
+            semanticLabel: context.l10n.artworkSemanticLabel(entry.title),
           ),
           if (c.maxWidth >= 120)
             DecoratedBox(

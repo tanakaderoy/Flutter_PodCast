@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
+import 'package:pod_cast_app/core/l10n/failure_l10n.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
@@ -61,8 +63,9 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
         .refresh(widget.feedUrl);
     if (!mounted) return;
     if (result case Err(:final failure)) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(failure.message)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(failureMessage(context.l10n, failure))),
+      );
     }
   }
 
@@ -97,12 +100,12 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
         child: SizedBox(height: 480, child: LoadingSkeleton()),
       );
     } else {
-      body = const SliverFillRemaining(
+      body = SliverFillRemaining(
         hasScrollBody: false,
         child: EmptyState(
           icon: Icons.podcasts_rounded,
-          title: 'No episodes',
-          message: 'This feed has no playable episodes yet.',
+          title: context.l10n.podcastNoEpisodesTitle,
+          message: context.l10n.podcastNoEpisodesMessage,
         ),
       );
     }
@@ -171,6 +174,7 @@ class _Header extends ConsumerWidget {
   ) async {
     final library = ref.read(libraryControllerProvider);
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
     if (subscribed) {
       unawaited(AppHaptics.lightImpact());
       await library.unsubscribe(feedUrl);
@@ -178,7 +182,7 @@ class _Header extends ConsumerWidget {
       unawaited(AppHaptics.mediumImpact());
       await library.subscribe(podcast);
       messenger.showSnackBar(
-        SnackBar(content: Text('Following ${podcast.title}')),
+        SnackBar(content: Text(l10n.podcastFollowingSnack(podcast.title))),
       );
     }
   }
@@ -197,7 +201,7 @@ class _Header extends ConsumerWidget {
               ArtworkImage(
                 url: artworkUrl,
                 size: Sizes.artDetail,
-                semanticLabel: '$title artwork',
+                semanticLabel: context.l10n.artworkSemanticLabel(title),
               ),
               const SizedBox(width: Space.lg),
               Expanded(
@@ -237,7 +241,7 @@ class _Header extends ConsumerWidget {
             TextButton.icon(
               onPressed: () => openExternalLink(context, url),
               icon: const Icon(Icons.open_in_new_rounded),
-              label: const Text('Website'),
+              label: Text(context.l10n.podcastWebsite),
             ),
         ],
       ),

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 
@@ -31,7 +32,7 @@ class SectionHeader extends StatelessWidget {
               onPressed: onSeeAll,
               iconAlignment: IconAlignment.end,
               icon: const Icon(Icons.chevron_right_rounded),
-              label: const Text('See all'),
+              label: Text(context.l10n.commonSeeAll),
             ),
         ],
       ),

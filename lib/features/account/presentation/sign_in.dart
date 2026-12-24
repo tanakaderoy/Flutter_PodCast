@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/features/account/data/auth_providers.dart';
 import 'package:podcast_core/podcast_core.dart';
 
@@ -7,6 +8,7 @@ import 'package:podcast_core/podcast_core.dart';
 /// Returns true when signed in.
 Future<bool> signInWithGoogle(BuildContext context, WidgetRef ref) async {
   final messenger = ScaffoldMessenger.of(context);
+  final l10n = context.l10n;
   final result = await ref.read(authRepositoryProvider).signInWithGoogle();
   switch (result) {
     case Ok():
@@ -14,9 +16,7 @@ Future<bool> signInWithGoogle(BuildContext context, WidgetRef ref) async {
     case Err(failure: CanceledFailure()):
       return false;
     case Err():
-      messenger.showSnackBar(
-        const SnackBar(content: Text("Couldn't sign in. Try again later.")),
-      );
+      messenger.showSnackBar(SnackBar(content: Text(l10n.accountSignInFailed)));
       return false;
   }
 }
@@ -31,6 +31,6 @@ class GoogleSignInButton extends StatelessWidget {
   Widget build(BuildContext context) => OutlinedButton.icon(
     onPressed: onPressed,
     icon: const Icon(Icons.login_rounded),
-    label: const Text('Sign in with Google'),
+    label: Text(context.l10n.accountSignInWithGoogle),
   );
 }

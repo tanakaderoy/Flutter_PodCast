@@ -81,4 +81,6 @@ Details: [docs/ci/CI.md](docs/ci/CI.md).
 ## Contributing
 
 Issues and pull requests are welcome. Keep changes focused, run the checks above, and follow the
-architecture and design docs.
+architecture and design docs. User-facing text goes in `lib/l10n/app_en.arb` and is read via
+`context.l10n` (no bare string literals in widgets; see "Strings & localization" in
+[docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md)).

@@ -4,6 +4,7 @@ import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/theme/app_theme.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
@@ -58,7 +59,9 @@ class _PodcastAppState extends ConsumerState<PodcastApp> {
         : t;
 
     Widget app(Color? lightSeed, Color? darkSeed) => MaterialApp.router(
-      title: 'Podcasts',
+      onGenerateTitle: (context) => context.l10n.appTitle,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       debugShowCheckedModeBanner: false,
       themeMode: appearance.themeMode,
       themeAnimationDuration: Durations.medium4,

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/widgets/async_value_view.dart';
@@ -35,7 +36,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     final available = ref.watch(firebaseAvailableProvider);
     final user = ref.watch(authStateProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Account')),
+      appBar: AppBar(title: Text(context.l10n.accountTitle)),
       body: AsyncValueView(
         value: user,
         data: (user) => ListView(
@@ -49,14 +50,12 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   }
 
   List<Widget> _signedOut(BuildContext context, bool available) => [
-    Text('Back up your library', style: context.text.titleLarge),
+    Text(context.l10n.accountBackUpTitle, style: context.text.titleLarge),
     const SizedBox(height: Space.md),
     Text(
       available
-          ? 'Sign in to keep your subscriptions and listening progress in '
-                'sync across devices. Everything works without an account.'
-          : 'Sign-in is not available right now. Everything else works '
-                'without an account.',
+          ? context.l10n.accountSignInAvailableBody
+          : context.l10n.accountSignInUnavailableBody,
       style: context.text.bodyMedium,
     ),
     const SizedBox(height: Space.xl),
@@ -77,7 +76,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                user.displayName ?? 'Signed in',
+                user.displayName ?? context.l10n.accountSignedIn,
                 style: context.text.titleMedium,
               ),
               if (user.email case final email?)
@@ -88,11 +87,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       ],
     ),
     const SizedBox(height: Space.xl),
-    Text(
-      'Sync arrives in a later update. Signing out keeps everything on this '
-      'device.',
-      style: context.text.bodyMedium,
-    ),
+    Text(context.l10n.accountSyncNote, style: context.text.bodyMedium),
     const SizedBox(height: Space.xl),
     OutlinedButton(
       onPressed: _busy
@@ -100,7 +95,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           : () => unawaited(
               _run(() => ref.read(authRepositoryProvider).signOut()),
             ),
-      child: const Text('Sign out'),
+      child: Text(context.l10n.accountSignOut),
     ),
   ];
 }

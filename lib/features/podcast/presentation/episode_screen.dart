@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/utils/format_duration.dart';
@@ -28,9 +28,9 @@ class EpisodeScreen extends ConsumerWidget {
         value: episode,
         onRetry: () => ref.invalidate(episodeProvider(episodeId)),
         data: (e) => e == null
-            ? const EmptyState(
+            ? EmptyState(
                 icon: Icons.search_off_rounded,
-                title: 'Episode not found',
+                title: context.l10n.episodeNotFoundTitle,
               )
             : _EpisodeBody(episode: e),
       ),
@@ -50,8 +50,8 @@ class _EpisodeBody extends ConsumerWidget {
     final status = ref.watch(episodePlayStatusProvider(e.id));
     final notes = htmlToPlainText(e.contentHtml ?? e.description);
     final meta = [
-      if (e.publishedAt case final d?) DateFormat.yMMMd().format(d.toLocal()),
-      if (e.duration case final d?) formatMinutes(d),
+      if (e.publishedAt case final d?) context.formatDate(d),
+      if (e.duration case final d?) formatMinutes(context.l10n, d),
     ].join(' · ');
     return ListView(
       padding: const EdgeInsets.all(Space.lg),
@@ -95,7 +95,11 @@ class _EpisodeBody extends ConsumerWidget {
                   ? Icons.pause_rounded
                   : Icons.play_arrow_rounded,
             ),
-            label: Text(status == EpisodePlayStatus.playing ? 'Pause' : 'Play'),
+            label: Text(
+              status == EpisodePlayStatus.playing
+                  ? context.l10n.episodePause
+                  : context.l10n.episodePlay,
+            ),
           ),
         ),
         const SizedBox(height: Space.xl),
@@ -107,7 +111,7 @@ class _EpisodeBody extends ConsumerWidget {
             child: TextButton.icon(
               onPressed: () => openExternalLink(context, link),
               icon: const Icon(Icons.open_in_new_rounded),
-              label: const Text('Episode page'),
+              label: Text(context.l10n.episodePage),
             ),
           ),
         ],

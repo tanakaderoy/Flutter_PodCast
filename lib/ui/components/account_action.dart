@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/features/account/data/auth_providers.dart';
 import 'package:pod_cast_app/ui/components/user_avatar.dart';
 
@@ -13,7 +14,7 @@ class AccountAction extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authStateProvider).value;
     return IconButton(
-      tooltip: 'Settings and account',
+      tooltip: context.l10n.accountActionTooltip,
       icon: user == null
           ? const Icon(Icons.account_circle_outlined)
           : UserAvatar(user: user),

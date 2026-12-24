@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/app_shell.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/features/account/presentation/account_screen.dart';
 import 'package:pod_cast_app/features/discover/presentation/home_screen.dart';
@@ -54,33 +55,33 @@ final class ShellDestination {
     required this.path,
   });
 
-  final String label;
+  final String Function(AppLocalizations l10n) label;
   final IconData icon;
   final IconData selectedIcon;
   final String path;
 }
 
-const shellDestinations = [
+final shellDestinations = [
   ShellDestination(
-    label: 'Home',
+    label: (l10n) => l10n.navHome,
     icon: Icons.home_outlined,
     selectedIcon: Icons.home_rounded,
     path: Routes.home,
   ),
   ShellDestination(
-    label: 'Search',
+    label: (l10n) => l10n.navSearch,
     icon: Icons.search_rounded,
     selectedIcon: Icons.saved_search_rounded,
     path: Routes.search,
   ),
   ShellDestination(
-    label: 'Inbox',
+    label: (l10n) => l10n.navInbox,
     icon: Icons.inbox_outlined,
     selectedIcon: Icons.inbox_rounded,
     path: Routes.inbox,
   ),
   ShellDestination(
-    label: 'Library',
+    label: (l10n) => l10n.navLibrary,
     icon: Icons.library_music_outlined,
     selectedIcon: Icons.library_music_rounded,
     path: Routes.library,
@@ -131,12 +132,14 @@ List<RouteBase> _rootRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
   GoRoute(
     path: Routes.queue,
     parentNavigatorKey: rootNavigatorKey,
-    builder: (context, state) => const PlaceholderScreen(title: 'Up next'),
+    builder: (context, state) =>
+        PlaceholderScreen(title: context.l10n.placeholderUpNext),
   ),
   GoRoute(
     path: Routes.downloads,
     parentNavigatorKey: rootNavigatorKey,
-    builder: (context, state) => const PlaceholderScreen(title: 'Downloads'),
+    builder: (context, state) =>
+        PlaceholderScreen(title: context.l10n.placeholderDownloads),
   ),
 ];
 

@@ -1,5 +1,5 @@
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/utils/format_duration.dart';
@@ -37,27 +37,27 @@ class EpisodeRow extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onPlay;
 
-  String get _metadata {
+  String _metadata(BuildContext context) {
     final parts = <String>[
-      if (publishedAt case final d?)
-        DateFormat.yMMMd().format(d.toLocal()).toUpperCase(),
-      if (duration case final d?) formatMinutes(d).toUpperCase(),
+      if (publishedAt case final d?) context.formatDate(d).toUpperCase(),
+      if (duration case final d?) formatMinutes(context.l10n, d).toUpperCase(),
     ];
     return parts.join(' · ');
   }
 
-  String get _chipLabel {
+  String _chipLabel(AppLocalizations l10n) {
     final d = duration;
     final p = position;
     return switch (status) {
-      EpisodePlayStatus.playing => 'Playing',
+      EpisodePlayStatus.playing => l10n.episodeStatusPlaying,
       EpisodePlayStatus.paused when p != null && d != null =>
-        '${formatMinutes(d - p)} left',
-      EpisodePlayStatus.paused => 'Paused',
-      EpisodePlayStatus.played => 'Played',
+        l10n.episodeTimeLeft(formatMinutes(l10n, d - p)),
+      EpisodePlayStatus.paused => l10n.episodeStatusPaused,
+      EpisodePlayStatus.played => l10n.episodeStatusPlayed,
       EpisodePlayStatus.idle when p != null && d != null && p > Duration.zero =>
-        '${formatMinutes(d - p)} left',
-      EpisodePlayStatus.idle => d == null ? 'Play' : formatMinutes(d),
+        l10n.episodeTimeLeft(formatMinutes(l10n, d - p)),
+      EpisodePlayStatus.idle =>
+        d == null ? l10n.episodeStatusPlay : formatMinutes(l10n, d),
     };
   }
 
@@ -100,9 +100,9 @@ class EpisodeRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (_metadata.isNotEmpty)
+                    if (_metadata(context).isNotEmpty)
                       Text(
-                        _metadata,
+                        _metadata(context),
                         style: context.text.labelSmall?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
@@ -134,12 +134,12 @@ class EpisodeRow extends StatelessWidget {
                             ? TextButton.icon(
                                 onPressed: onPlay,
                                 icon: Icon(icon),
-                                label: Text(_chipLabel),
+                                label: Text(_chipLabel(context.l10n)),
                               )
                             : FilledButton.tonalIcon(
                                 onPressed: onPlay,
                                 icon: Icon(icon),
-                                label: Text(_chipLabel),
+                                label: Text(_chipLabel(context.l10n)),
                               ),
                         if (progress != null) ...[
                           const SizedBox(width: Space.md),

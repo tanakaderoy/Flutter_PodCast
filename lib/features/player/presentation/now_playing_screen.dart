@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
@@ -25,16 +26,16 @@ class NowPlayingScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          tooltip: 'Close player',
+          tooltip: context.l10n.playerCloseTooltip,
           icon: const Icon(Icons.keyboard_arrow_down_rounded),
           onPressed: () => Navigator.of(context).maybePop(),
         ),
       ),
       body: now == null
-          ? const EmptyState(
+          ? EmptyState(
               icon: Icons.headphones_rounded,
-              title: 'Nothing playing',
-              message: 'Pick an episode to start listening.',
+              title: context.l10n.playerNothingPlayingTitle,
+              message: context.l10n.playerNothingPlayingMessage,
             )
           : SafeArea(
               child: LayoutBuilder(
@@ -52,7 +53,9 @@ class NowPlayingScreen extends ConsumerWidget {
                             url: now.artworkUrl,
                             size: art,
                             radius: Radii.xl,
-                            semanticLabel: '${now.subtitle} artwork',
+                            semanticLabel: context.l10n.artworkSemanticLabel(
+                              now.subtitle,
+                            ),
                           ),
                         ),
                         const SizedBox(height: Space.xl),
@@ -78,8 +81,9 @@ class NowPlayingScreen extends ConsumerWidget {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             IconButton(
-                              tooltip:
-                                  'Skip back ${prefs.skipBackSeconds} seconds',
+                              tooltip: context.l10n.playerSkipBackTooltip(
+                                prefs.skipBackSeconds,
+                              ),
                               iconSize: 32,
                               icon: const Icon(Icons.replay_10_rounded),
                               onPressed: () {
@@ -98,9 +102,9 @@ class NowPlayingScreen extends ConsumerWidget {
                             ),
                             const SizedBox(width: Space.xl),
                             IconButton(
-                              tooltip:
-                                  'Skip forward ${prefs.skipForwardSeconds} '
-                                  'seconds',
+                              tooltip: context.l10n.playerSkipForwardTooltip(
+                                prefs.skipForwardSeconds,
+                              ),
                               iconSize: 32,
                               icon: const Icon(Icons.forward_30_rounded),
                               onPressed: () {
@@ -174,8 +178,15 @@ class _ScrubberState extends ConsumerState<_Scrubber> {
                     );
                   },
             semanticFormatterCallback: (v) =>
-                '${formatMinutes(Duration(milliseconds: v.round()))} of '
-                '${duration == null ? 'unknown' : formatMinutes(duration)}',
+                context.l10n.playerPositionSemantics(
+                  formatMinutes(
+                    context.l10n,
+                    Duration(milliseconds: v.round()),
+                  ),
+                  duration == null
+                      ? context.l10n.playerDurationUnknown
+                      : formatMinutes(context.l10n, duration),
+                ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.lg),

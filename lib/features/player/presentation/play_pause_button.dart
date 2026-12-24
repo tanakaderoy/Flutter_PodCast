@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/ui/components/press_scale.dart';
@@ -68,7 +69,9 @@ class _PlayPauseButtonState extends ConsumerState<PlayPauseButton>
 
     final button = widget.large
         ? IconButton.filled(
-            tooltip: playing ? 'Pause' : 'Play',
+            tooltip: playing
+                ? context.l10n.playerPauseTooltip
+                : context.l10n.playerPlayTooltip,
             iconSize: widget.size * 0.45,
             style: IconButton.styleFrom(
               minimumSize: Size.square(widget.size),
@@ -78,7 +81,9 @@ class _PlayPauseButtonState extends ConsumerState<PlayPauseButton>
             icon: icon,
           )
         : IconButton.filledTonal(
-            tooltip: playing ? 'Pause' : 'Play',
+            tooltip: playing
+                ? context.l10n.playerPauseTooltip
+                : context.l10n.playerPlayTooltip,
             style: IconButton.styleFrom(minimumSize: Size.square(widget.size)),
             onPressed: onPressed,
             icon: icon,

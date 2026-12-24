@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
 import 'package:pod_cast_app/core/utils/format_duration.dart';
+import 'package:pod_cast_app/l10n/gen/app_localizations.dart';
 
 void main() {
   test('defaults', () {
@@ -29,14 +30,18 @@ void main() {
   });
 
   test('duration formatting', () {
+    final l10n = lookupAppLocalizations(const Locale('en'));
     expect(
       formatClock(const Duration(hours: 1, minutes: 2, seconds: 3)),
       '1:02:03',
     );
     expect(formatClock(const Duration(minutes: 2, seconds: 3)), '2:03');
     expect(formatClock(const Duration(seconds: -5)), '-0:05');
-    expect(formatMinutes(const Duration(minutes: 52)), '52 min');
-    expect(formatMinutes(const Duration(hours: 1, minutes: 5)), '1 hr 5 min');
-    expect(formatMinutes(const Duration(seconds: 40)), '40 sec');
+    expect(formatMinutes(l10n, const Duration(minutes: 52)), '52 min');
+    expect(
+      formatMinutes(l10n, const Duration(hours: 1, minutes: 5)),
+      '1 hr 5 min',
+    );
+    expect(formatMinutes(l10n, const Duration(seconds: 40)), '40 sec');
   });
 }

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
@@ -30,12 +31,10 @@ class WelcomeScreen extends ConsumerWidget {
               const Spacer(),
               Icon(Icons.podcasts_rounded, size: 64, color: colors.primary),
               const SizedBox(height: Space.xl),
-              Text('Podcasts', style: context.text.displaySmall),
+              Text(context.l10n.appTitle, style: context.text.displaySmall),
               const SizedBox(height: Space.md),
               Text(
-                'Follow shows, play episodes in the background and pick up '
-                'right where you left off. No account needed; sign in only '
-                'if you want a backup.',
+                context.l10n.welcomeBody,
                 style: context.text.bodyLarge?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),
@@ -45,7 +44,7 @@ class WelcomeScreen extends ConsumerWidget {
                 width: double.infinity,
                 child: FilledButton(
                   onPressed: () => _continue(context, ref),
-                  child: const Text('Continue'),
+                  child: Text(context.l10n.welcomeContinue),
                 ),
               ),
               if (ref.watch(firebaseAvailableProvider)) ...[

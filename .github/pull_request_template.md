@@ -15,6 +15,7 @@
 - [ ] Playback still works (play / pause / seek, background audio, lock-screen controls)
 - [ ] Rotated / resized / dark mode checked if UI changed
 - [ ] Tests added or updated for new logic
+- [ ] No bare user-facing strings; added to `app_en.arb`
 - [ ] Docs updated if behaviour or setup changed
 
 ## Notes for reviewer
