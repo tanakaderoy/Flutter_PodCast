@@ -61,6 +61,11 @@ class _EpisodeBody extends ConsumerWidget {
     final e = episode;
     final podcast = ref.watch(podcastProvider(e.feedUrl)).value;
     final status = ref.watch(episodePlayStatusProvider(e.id));
+    // The real audio length beats the feed's when this episode is loaded.
+    final isLoaded = ref.watch(nowPlayingProvider).value?.episode.id == e.id;
+    final loadedDuration = isLoaded
+        ? ref.watch(playerSnapshotProvider.select((s) => s.value?.duration))
+        : null;
     final notes = htmlToPlainText(e.contentHtml ?? e.description);
     final meta = [
       if (e.publishedAt case final d?) context.formatDate(d),
@@ -127,7 +132,7 @@ class _EpisodeBody extends ConsumerWidget {
             child: TimestampText(
               text: notes,
               style: context.text.bodyLarge,
-              maxPosition: e.duration,
+              maxPosition: loadedDuration ?? e.duration,
               onTimestamp: (position) {
                 unawaited(AppHaptics.selectionClick());
                 unawaited(playAtPosition(context, ref, e.id, position));

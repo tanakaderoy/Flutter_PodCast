@@ -61,4 +61,38 @@ void main() {
     expect(tapped, const Duration(minutes: 12, seconds: 34));
     handle.dispose();
   });
+
+  List<String> linked(WidgetTester tester) {
+    final out = <String>[];
+    spanOf(tester).visitChildren((s) {
+      if (s is TextSpan && s.recognizer != null) out.add(s.text!);
+      return true;
+    });
+    return out;
+  }
+
+  testWidgets('maxPosition allows a grace margin for inserted ads', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(
+        TimestampText(
+          text: 'End 1:36:42',
+          maxPosition: const Duration(minutes: 90),
+          onTimestamp: (_) {},
+        ),
+      ),
+    );
+    expect(linked(tester), ['1:36:42']);
+    await tester.pumpWidget(
+      host(
+        TimestampText(
+          text: 'End 3:00:00',
+          maxPosition: const Duration(hours: 1),
+          onTimestamp: (_) {},
+        ),
+      ),
+    );
+    expect(linked(tester), isEmpty);
+  });
 }

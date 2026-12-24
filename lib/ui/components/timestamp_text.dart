@@ -7,7 +7,8 @@ import 'package:podcast_core/podcast_core.dart';
 
 /// Selectable text whose timestamps ("12:34") are highlighted and tappable.
 ///
-/// Timestamps past [maxPosition] (the episode length, when known) stay plain.
+/// Timestamps well past [maxPosition] (the episode length, when known; a
+/// grace margin covers feed durations that omit inserted ads) stay plain.
 class TimestampText extends StatefulWidget {
   const TimestampText({
     super.key,
@@ -62,14 +63,22 @@ class _TimestampTextState extends State<TimestampText> {
     _recognizers.clear();
   }
 
+  static Duration _withGrace(Duration d) {
+    final scaled = d * 1.25;
+    final padded = d + const Duration(minutes: 15);
+    return scaled > padded ? scaled : padded;
+  }
+
   TextSpan _buildSpan(BuildContext context) {
     _disposeRecognizers();
     final max = widget.maxPosition;
-    // A feed duration shorter than the real audio hides later timestamps; that
-    // is by design, a link past the end could not be played anyway.
+    // Feeds with dynamically inserted ads often report a duration shorter than
+    // the real audio, so allow a grace margin (25% or 15 minutes, whichever is
+    // larger). Timestamps well past that could not be played and stay plain.
+    final limit = max == null ? null : _withGrace(max);
     final matches = [
       for (final m in findTimestamps(widget.text))
-        if (max == null || m.position <= max) m,
+        if (limit == null || m.position <= limit) m,
     ];
     final base = widget.style ?? DefaultTextStyle.of(context).style;
     final link = base.copyWith(

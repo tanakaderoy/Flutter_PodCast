@@ -105,4 +105,38 @@ void main() {
       test('"$s"', () => expect(findTimestamps(s), isEmpty));
     }
   });
+
+  test('real show notes fixture', () {
+    const text =
+        'PLEASE be aware time-codes below may shift due to any inserted ads. '
+        'Maybe skip a few extra minutes for spoiler sections.\n\n'
+        '00:00 The Start\n\n'
+        '05:44 New Star Trek HBO Series\n\n'
+        '11:33 Attack on Titan Movie Details\n\n'
+        '15:03 Warcraft Series Announced\n\n'
+        '18:39 Halo Movie Happening\n\n'
+        "21:21 Narnia: The Magician's Nephew Trailer\n\n"
+        '24:50 LOTR: The Hunt for Gollum Trailer\n\n'
+        '31:11 Rogue Trooper Movie Trailer\n\n'
+        '33:24 Avengers: Doomsday Movie Review\n\n'
+        '01:06:55 Avengers: Doomsday Spoiler Segment\n\n'
+        '01:36:42 Dune Part Three Movie Review';
+    final ms = findTimestamps(text);
+    expect(ms.map((m) => m.position), [
+      Duration.zero,
+      const Duration(minutes: 5, seconds: 44),
+      const Duration(minutes: 11, seconds: 33),
+      const Duration(minutes: 15, seconds: 3),
+      const Duration(minutes: 18, seconds: 39),
+      const Duration(minutes: 21, seconds: 21),
+      const Duration(minutes: 24, seconds: 50),
+      const Duration(minutes: 31, seconds: 11),
+      const Duration(minutes: 33, seconds: 24),
+      const Duration(hours: 1, minutes: 6, seconds: 55),
+      const Duration(hours: 1, minutes: 36, seconds: 42),
+    ]);
+    for (final m in ms) {
+      expect(text.substring(m.start, m.end), matches(r'^[\d:]+$'));
+    }
+  });
 }
