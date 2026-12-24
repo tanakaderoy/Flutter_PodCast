@@ -715,13 +715,15 @@ Mapped to the PM tickets (GitHub issues #2 to #17). Each screen lists layout, st
 ```
 - Shown once (flag in shared preferences). It never blocks: "Not now" goes straight to Home. Sign-in errors show a snackbar and stay on this screen.
 
-### 11.2 Home / Discover (#2)
+### 11.2 Home / Discover (#2, #32)
 ```
 ┌───────────────────────────────┐
 │ Discover                  (●) │  large top app bar (headlineMedium), collapses on scroll
 │ ╭─────────────────────────╮   │
 │ │ ⌕ Search podcasts       │   │  SearchBar; tapping it switches to the Search tab (focused)
 │ ╰─────────────────────────╯   │
+│ Your shows          See all › │  only if at least one show is followed (#32): horizontal
+│ [card][card][card][card] →    │  PodcastCards (compact width, up to 12), See all → Library
 │ ┌─────────────┐┌───┐┌─┐       │  FeaturedCarousel (7:2:1)
 │ │  featured   ││   ││ │       │
 │ └─────────────┘└───┘└─┘       │
@@ -735,6 +737,7 @@ Mapped to the PM tickets (GitHub issues #2 to #17). Each screen lists layout, st
 │ From your subscriptions       │  if signed in/subscribed: latest 3 EpisodeRows → "Inbox ›"
 └───────────────────────────────┘
 ```
+- **Your shows (#32):** plain horizontal scrolling row (not a second `CarouselView`), above Featured. Contains followed shows only, up to 12, ordered by the later of follow time and last listen time (newest first; ties by title). Hidden completely when no shows are followed (no header, placeholder, skeleton or extra spacing). Independent of charts: remains visible while charts load or fail. Tapping a show opens its detail inside the Home tab; **See all** switches to the Library tab. Row height scales with text size. Stays a single scrolling row below and above 600dp, with no auto-scrolling or entrance animation.
 - Data: iTunes top podcasts (overall + per genre). Skeleton: carousel block + 2 rows of card skeletons. Error: `ErrorState` replaces the sections that failed; the sections that loaded stay.
 - **Top charts (See all):** `CustomScrollView` with genre `ChoiceChip`s pinned under the app bar; a list of ranked rows (rank `titleLarge` w800 primary · 64dp art · title/author · Subscribe `IconButton` `add`/`check`). On medium+ it becomes a 3 to 4 column ranked grid.
 

@@ -1355,6 +1355,10 @@
   "@unfollowDownloadsKeep": {
     "description": "Button that keeps the show's downloads."
   },
+  "homeYourShows": "Your shows",
+  "@homeYourShows": {
+    "description": "Home section header for recently followed or played podcasts."
+  },
   "placeholderDownloads": "Downloads",
   "@placeholderDownloads": {
     "description": "Title of the downloads placeholder screen."
