@@ -187,6 +187,69 @@ void main() {
     });
   });
 
+  group('activeCueIndexAt', () {
+    TranscriptCue cue(int start, int? end) => TranscriptCue(
+      start: Duration(seconds: start),
+      end: end == null ? null : Duration(seconds: end),
+      text: '$start',
+    );
+    int at(List<TranscriptCue> cues, int seconds) => Transcript(
+      format: TranscriptFormat.vtt,
+      cues: cues,
+    ).activeCueIndexAt(Duration(seconds: seconds));
+
+    test('falls back to an earlier cue that still covers the position', () {
+      final cues = [cue(0, 10), cue(2, 3)];
+      expect(at(cues, 2), 1);
+      expect(at(cues, 5), 0);
+      expect(at(cues, 10), -1);
+    });
+
+    test('returns the first of an equal-start group', () {
+      final cues = [cue(0, 9), cue(1, 3), cue(1, 3), cue(1, 3)];
+      expect(at(cues, 2), 1);
+      expect(at(cues, 4), 0);
+    });
+
+    test('a cue without an end lasts until the next later start', () {
+      final cues = [cue(0, null), cue(2, 3), cue(5, null), cue(5, null)];
+      expect(at(cues, 1), 0);
+      expect(at(cues, 4), -1);
+      expect(at(cues, 99), 2);
+    });
+
+    test('matches a linear scan over overlapping cues', () {
+      final cues = [
+        for (var i = 0; i < 37; i++) cue(i ~/ 2, i ~/ 2 + (i * 7) % 11),
+      ];
+      for (var second = 0; second < 35; second++) {
+        var expected = -1;
+        for (var i = 0; i < cues.length; i++) {
+          final covers =
+              cues[i].start.inSeconds <= second &&
+              cues[i].end!.inSeconds > second;
+          if (covers &&
+              (expected == -1 || cues[i].start > cues[expected].start)) {
+            expected = i;
+          }
+        }
+        expect(at(cues, second), expected, reason: 'at $second');
+      }
+    });
+
+    test('stays fast when one long cue spans tens of thousands', () {
+      final transcript = Transcript(
+        format: TranscriptFormat.vtt,
+        cues: [cue(0, 1000000), for (var i = 1; i < 50000; i++) cue(i, i)],
+      );
+      final sw = Stopwatch()..start();
+      for (var i = 1; i < 50000; i++) {
+        expect(transcript.activeCueIndexAt(Duration(seconds: i)), 0);
+      }
+      expect(sw.elapsed, lessThan(const Duration(seconds: 5)));
+    });
+  });
+
   group('voice tags', () {
     test('hostile voice tags do not backtrack catastrophically', () {
       final sw = Stopwatch()..start();

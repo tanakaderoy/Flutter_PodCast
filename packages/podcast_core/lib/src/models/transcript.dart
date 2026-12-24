@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:meta/meta.dart';
 
 import 'transcript_ref.dart';
@@ -183,30 +185,77 @@ final class Transcript {
 
   bool get isEmpty => cues.isEmpty && (plainText == null || plainText!.isEmpty);
 
-  /// Returns the index of the active cue at [position] using binary search on
-  /// sorted [cues], or `-1` when no cue covers [position].
+  /// Returns the index of the latest-started cue covering [position], or `-1`
+  /// when none does. Of several covering cues with that same start, the first
+  /// wins. A cue without an end lasts until the next later start.
   ///
-  /// Finds the rightmost cue with `start <= position` and rejects it when
-  /// `cue.end != null && position >= cue.end!`.
+  /// Cues may overlap. Takes logarithmic time after the first call.
   int activeCueIndexAt(Duration position) {
-    if (cues.isEmpty || position < cues.first.start) return -1;
+    final started = _countStartingBefore(position, inclusive: true);
+    if (started == 0) return -1;
+    final ends = _endTrees[this] ??= _buildEndTree();
+    final leaves = ends.length ~/ 2;
+    final at = position.inMicroseconds;
+
+    // Find the rightmost started cue ending after `at`: climb until a subtree
+    // to the left holds one, then descend to it.
+    var node = leaves + started - 1;
+    while (ends[node] <= at) {
+      while (node.isEven) {
+        node >>= 1;
+      }
+      if (node == 1) return -1;
+      node--;
+    }
+    while (node < leaves) {
+      node = 2 * node + 1;
+      if (ends[node] <= at) node--;
+    }
+
+    final found = node - leaves;
+    final first = _countStartingBefore(cues[found].start, inclusive: false);
+    return ends[leaves + first] > at ? first : found;
+  }
+
+  int _countStartingBefore(Duration position, {required bool inclusive}) {
     var low = 0;
-    var high = cues.length - 1;
-    var candidate = -1;
-    while (low <= high) {
+    var high = cues.length;
+    while (low < high) {
       final mid = low + ((high - low) >> 1);
-      if (cues[mid].start <= position) {
-        candidate = mid;
+      final order = cues[mid].start.compareTo(position);
+      if (order < 0 || (inclusive && order == 0)) {
         low = mid + 1;
       } else {
-        high = mid - 1;
+        high = mid;
       }
     }
-    if (candidate == -1) return -1;
-    final end = cues[candidate].end;
-    if (end != null && position >= end) return -1;
-    return candidate;
+    return low;
   }
+
+  /// A max segment tree over cue end times, in microseconds.
+  List<int> _buildEndTree() {
+    var leaves = 1;
+    while (leaves < cues.length) {
+      leaves *= 2;
+    }
+    final tree = List<int>.filled(2 * leaves, 0);
+    var nextStart = _openEnd;
+    for (var i = cues.length - 1; i >= 0; i--) {
+      if (i + 1 < cues.length && cues[i + 1].start > cues[i].start) {
+        nextStart = cues[i + 1].start.inMicroseconds;
+      }
+      tree[leaves + i] = cues[i].end?.inMicroseconds ?? nextStart;
+    }
+    for (var i = leaves - 1; i > 0; i--) {
+      tree[i] = max(tree[2 * i], tree[2 * i + 1]);
+    }
+    return tree;
+  }
+
+  static const _openEnd = 0x1FFFFFFFFFFFFF;
+
+  // Cached outside the instance so the constructor can stay const.
+  static final _endTrees = Expando<List<int>>();
 
   /// Returns the active cue at [position], or `null` if none covers it.
   TranscriptCue? activeCueAt(Duration position) {
