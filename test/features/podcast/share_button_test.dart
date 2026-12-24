@@ -70,7 +70,7 @@ void main() {
       startAt: startAt,
       autoplay: false,
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
   }
 
   testWidgets('not loaded: plain share button shares the episode', (
