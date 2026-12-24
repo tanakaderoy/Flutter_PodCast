@@ -15,6 +15,7 @@ import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/logging/log.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
+import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/account/data/auth_providers.dart';
 import 'package:pod_cast_app/features/downloads/data/background_download_engine.dart';
 import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
@@ -39,6 +40,7 @@ Future<void> bootstrap() async {
   final db = await AppDatabase.open();
   final bus = TableChangeBus();
   final appPrefs = AppPreferences(SharedPrefsKeyValueStore(prefs));
+  AppHaptics.enabled = appPrefs.hapticFeedback;
   final downloads = DownloadManager(
     repo: SqfliteDownloadRepository(db, bus),
     engine: BackgroundDownloadEngine(),
@@ -81,6 +83,8 @@ Future<PodcastAudioHandler> _initAudio(
     localFiles: downloads.localFile,
     skipForward: () => Duration(seconds: prefs.skipForwardSeconds),
     skipBack: () => Duration(seconds: prefs.skipBackSeconds),
+    skipForwardLabel: (s) => deviceL10n().playerSkipForwardTooltip(s),
+    skipBackLabel: (s) => deviceL10n().playerSkipBackTooltip(s),
   );
   try {
     final session = await AudioSession.instance;
@@ -98,8 +102,11 @@ Future<PodcastAudioHandler> _initAudio(
         androidNotificationIcon: 'mipmap/ic_launcher',
         androidNotificationOngoing: true,
         androidStopForegroundOnPause: true,
-        fastForwardInterval: Duration(seconds: 30),
-        rewindInterval: Duration(seconds: 10),
+        // Fixed for the life of the process: the iOS lock screen shows these
+        // numbers, so a changed setting appears there after a restart (the
+        // skip itself already uses the new value).
+        fastForwardInterval: Duration(seconds: prefs.skipForwardSeconds),
+        rewindInterval: Duration(seconds: prefs.skipBackSeconds),
       ),
     );
   } on Object catch (e) {

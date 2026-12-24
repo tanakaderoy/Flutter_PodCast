@@ -83,17 +83,33 @@ final class SqfliteDownloadRepository implements DownloadRepository {
   }
 
   @override
-  Stream<DownloadUsage> watchUsage() => _bus.watch({'downloads'}, () async {
+  Stream<DownloadUsage> watchUsage() =>
+      _bus.watch({'downloads', 'episode_state'}, () async {
+        final rows = await _db.rawQuery(
+          'SELECT COUNT(*) AS n, COALESCE(SUM(d.bytes_done), 0) AS bytes, '
+          'COALESCE(SUM(s.played = 1), 0) AS played '
+          'FROM downloads d '
+          'LEFT JOIN episode_state s ON s.episode_id = d.episode_id '
+          'WHERE d.status = ?',
+          [DownloadStatus.complete.index],
+        );
+        return DownloadUsage(
+          count: rows.first['n']! as int,
+          bytes: rows.first['bytes']! as int,
+          playedCount: rows.first['played']! as int,
+        );
+      });
+
+  @override
+  Future<List<String>> playedEpisodeIds() async {
     final rows = await _db.rawQuery(
-      'SELECT COUNT(*) AS n, COALESCE(SUM(bytes_done), 0) AS bytes '
-      'FROM downloads WHERE status = ?',
+      'SELECT d.episode_id FROM downloads d '
+      'JOIN episode_state s ON s.episode_id = d.episode_id '
+      'WHERE d.status = ? AND s.played = 1',
       [DownloadStatus.complete.index],
     );
-    return DownloadUsage(
-      count: rows.first['n']! as int,
-      bytes: rows.first['bytes']! as int,
-    );
-  });
+    return [for (final r in rows) r['episode_id']! as String];
+  }
 
   @override
   Future<DownloadInfo?> get(String episodeId) async {

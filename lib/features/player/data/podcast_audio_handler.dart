@@ -27,6 +27,8 @@ class PodcastAudioHandler extends BaseAudioHandler
     required ProgressStore progressStore,
     required this._skipForward,
     required this._skipBack,
+    this._skipForwardLabel,
+    this._skipBackLabel,
     this._localFiles,
     this._nextInQueue,
     DateTime Function()? clock,
@@ -55,6 +57,10 @@ class PodcastAudioHandler extends BaseAudioHandler
   final ProgressStore _store;
   final Duration Function() _skipForward;
   final Duration Function() _skipBack;
+
+  /// Localized notification control labels for an interval in seconds.
+  final String Function(int seconds)? _skipForwardLabel;
+  final String Function(int seconds)? _skipBackLabel;
   final LocalFileResolver? _localFiles;
   final NextInQueue? _nextInQueue;
   final DateTime Function() _clock;
@@ -217,6 +223,9 @@ class PodcastAudioHandler extends BaseAudioHandler
   Future<void> rewind() => seekBy(-_skipBack());
 
   @override
+  void refreshControls() => _onEvent(null);
+
+  @override
   Future<void> setSpeed(double speed) => _player.setSpeed(speed);
 
   @override
@@ -331,9 +340,9 @@ class PodcastAudioHandler extends BaseAudioHandler
     playbackState.add(
       playbackState.value.copyWith(
         controls: [
-          MediaControl.rewind,
+          _labelled(MediaControl.rewind, _skipBackLabel, _skipBack),
           if (playing) MediaControl.pause else MediaControl.play,
-          MediaControl.fastForward,
+          _labelled(MediaControl.fastForward, _skipForwardLabel, _skipForward),
         ],
         systemActions: const {
           MediaAction.seek,
@@ -355,6 +364,18 @@ class PodcastAudioHandler extends BaseAudioHandler
       ),
     );
   }
+
+  static MediaControl _labelled(
+    MediaControl control,
+    String Function(int seconds)? label,
+    Duration Function() interval,
+  ) => label == null
+      ? control
+      : MediaControl(
+          androidIcon: control.androidIcon,
+          label: label(interval().inSeconds),
+          action: control.action,
+        );
 
   /// Releases the player (tests / hot restart).
   Future<void> dispose() async {

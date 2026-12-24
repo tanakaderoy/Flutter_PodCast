@@ -7,6 +7,7 @@ import 'package:pod_cast_app/core/preferences/key_value_store.dart';
 import 'package:pod_cast_app/features/library/data/opml_providers.dart';
 import 'package:pod_cast_app/features/library/domain/opml_gateway.dart';
 import 'package:pod_cast_app/features/library/domain/opml_service.dart';
+import 'package:pod_cast_app/features/settings/presentation/settings_screen.dart';
 import 'package:pod_cast_app/features/sync/data/sync_providers.dart';
 import 'package:pod_cast_app/features/sync/domain/sync_repository.dart';
 import 'package:podcast_core/podcast_core.dart';
@@ -16,6 +17,9 @@ import '../../helpers/pump_app.dart';
 
 class _FakeOpmlFileGateway implements OpmlFileGateway {
   Result<String>? nextPick;
+
+  /// When set, the pick stays open until this completes.
+  Completer<Result<String>?>? pendingPick;
   Result<void> nextShare = const Ok(null);
   String? sharedXml;
   String? sharedFileName;
@@ -26,7 +30,7 @@ class _FakeOpmlFileGateway implements OpmlFileGateway {
   @override
   Future<Result<String>?> pickOpmlContent() async {
     pickCalls++;
-    return nextPick;
+    return pendingPick == null ? nextPick : pendingPick!.future;
   }
 
   @override
@@ -105,6 +109,31 @@ Future<void> _settleAsync(WidgetTester tester) async {
   await settle(tester);
 }
 
+/// Brings the OPML tiles into view: scrolls the compact list, or selects the
+/// Library category in the wide layout.
+Future<void> _showOpml(WidgetTester tester) async {
+  if (tester.view.physicalSize.width >= 600) {
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SettingsScreen),
+        matching: find.text('Library'),
+      ),
+    );
+  } else {
+    await tester.scrollUntilVisible(
+      find.text('Export subscriptions (OPML)'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+  }
+  await settle(tester);
+}
+
 void main() {
   testWidgets('Library empty state shows Import OPML and imports feeds', (
     tester,
@@ -178,6 +207,7 @@ void main() {
       ],
     );
     await settle(tester);
+    await _showOpml(tester);
 
     await tester.tap(find.text('Import subscriptions (OPML)'));
     await tester.pump();
@@ -234,6 +264,7 @@ void main() {
       ],
     );
     await settle(tester);
+    await _showOpml(tester);
 
     await tester.tap(find.text('Import subscriptions (OPML)'));
     await _settleAsync(tester);
@@ -279,6 +310,7 @@ void main() {
       ],
     );
     await settle(tester);
+    await _showOpml(tester);
 
     await tester.tap(find.text('Import subscriptions (OPML)'));
     await _settleAsync(tester);
@@ -302,6 +334,7 @@ void main() {
       overrides: [opmlFileGatewayProvider.overrideWithValue(gateway)],
     );
     await settle(tester);
+    await _showOpml(tester);
 
     await tester.tap(find.text('Export subscriptions (OPML)'));
     await _settleAsync(tester);
@@ -318,6 +351,7 @@ void main() {
       overrides: [opmlFileGatewayProvider.overrideWithValue(gateway)],
     );
     await settle(tester);
+    await _showOpml(tester);
 
     await tester.tap(find.text('Import subscriptions (OPML)'));
     await settle(tester);
@@ -350,6 +384,7 @@ void main() {
       ],
     );
     await settle(tester);
+    await _showOpml(tester);
 
     await tester.tap(find.text('Import subscriptions (OPML)'));
     await settle(tester);
@@ -370,6 +405,7 @@ void main() {
       overrides: [opmlFileGatewayProvider.overrideWithValue(gateway)],
     );
     await settle(tester);
+    await _showOpml(tester);
 
     await tester.tap(find.text('Import subscriptions (OPML)'));
     await settle(tester);
@@ -388,6 +424,7 @@ void main() {
       overrides: [opmlFileGatewayProvider.overrideWithValue(gateway)],
     );
     await settle(tester);
+    await _showOpml(tester);
 
     await tester.tap(find.text('Export subscriptions (OPML)'));
     await _settleAsync(tester);
@@ -410,6 +447,7 @@ void main() {
       overrides: [opmlFileGatewayProvider.overrideWithValue(gateway)],
     );
     await settle(tester);
+    await _showOpml(tester);
 
     await tester.tap(find.text('Export subscriptions (OPML)'));
     await _settleAsync(tester);
@@ -440,6 +478,7 @@ void main() {
         overrides: [opmlFileGatewayProvider.overrideWithValue(gateway)],
       );
       await settle(tester);
+      await _showOpml(tester);
 
       expect(find.text('Import subscriptions (OPML)'), findsOneWidget);
       expect(find.text('Export subscriptions (OPML)'), findsOneWidget);
@@ -450,9 +489,48 @@ void main() {
       // Wide layout (> 600dp).
       tester.view.physicalSize = const Size(900, 800);
       await settle(tester);
+      await _showOpml(tester);
       expect(find.text('Import subscriptions (OPML)'), findsOneWidget);
       expect(find.text('Export subscriptions (OPML)'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('import finishes after a resize while picking the file', (
+    tester,
+  ) async {
+    final pick = Completer<Result<String>?>();
+    final gateway = _FakeOpmlFileGateway()..pendingPick = pick;
+    final library = FakeLibraryRepository();
+    await pumpApp(
+      tester,
+      initialLocation: Routes.settings,
+      library: library,
+      overrides: [
+        opmlFileGatewayProvider.overrideWithValue(gateway),
+        opmlServiceProvider.overrideWithValue(
+          OpmlService(
+            library,
+            _CountingSyncRepository(),
+            parse: (xml) async => const OpmlParser().parse(xml),
+          ),
+        ),
+      ],
+    );
+    await settle(tester);
+    await _showOpml(tester);
+    await tester.tap(find.text('Import subscriptions (OPML)'));
+    await tester.pump();
+
+    // The wide layout starts on another category, so the tile goes away.
+    tester.view.physicalSize = const Size(900, 800);
+    await settle(tester);
+    expect(find.text('Import subscriptions (OPML)'), findsNothing);
+
+    pick.complete(const Ok(_sampleOpml));
+    await _settleAsync(tester);
+
+    expect(find.text('Import complete'), findsOneWidget);
+    expect(find.text('Added 2 shows'), findsOneWidget);
+  });
 }
