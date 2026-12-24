@@ -7,6 +7,7 @@ import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_engine.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_manager.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
+import 'package:pod_cast_app/features/downloads/presentation/download_button.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 import '../../helpers/fakes.dart';
@@ -66,7 +67,12 @@ void main() {
     await emit(tester, EngineStatus(id, EngineState.running));
     await emit(tester, EngineProgress(id, 0.4, expectedBytes: 1000));
     expect(downloads.rows[ep.id]!.fraction, 0.4);
-    expect(find.bySemanticsLabel('Downloading, 40 percent'), findsOneWidget);
+    final semantics = tester.ensureSemantics();
+    expect(
+      tester.getSemantics(find.byType(DownloadButton)).value,
+      'Downloading, 40 percent',
+    );
+    semantics.dispose();
 
     await tester.tap(find.byTooltip('Cancel download'));
     await settle(tester);

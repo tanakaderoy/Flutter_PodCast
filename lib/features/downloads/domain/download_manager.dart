@@ -168,9 +168,10 @@ class DownloadManager {
     var h = 0xcbf29ce484222325;
     for (final unit in s.codeUnits) {
       h ^= unit;
-      h = (h * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF;
+      h *= 0x100000001b3; // wraps at 64 bits
     }
-    return h.toUnsigned(64).toRadixString(16).padLeft(16, '0');
+    String half(int v) => (v & 0xFFFFFFFF).toRadixString(16).padLeft(8, '0');
+    return half(h >> 32) + half(h);
   }
 
   static String _extension(Episode e) {

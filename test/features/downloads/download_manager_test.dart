@@ -218,7 +218,7 @@ void main() {
       id: Episode.idOf(feed, 'bad'),
       feedUrl: feed,
       title: 'Bad',
-      audioUrl: 'http://insecure.test/a.mp3',
+      audioUrl: 'file:///data/secret.mp3',
     );
     await manager.download(bad);
     expect(repo.rows[bad.id]!.status, DownloadStatus.failed);

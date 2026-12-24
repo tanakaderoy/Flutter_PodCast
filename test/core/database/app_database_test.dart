@@ -40,6 +40,7 @@ void main() {
         inMemoryDatabasePath,
         options: OpenDatabaseOptions(
           version: 1,
+          singleInstance: false,
           onConfigure: (d) => d.execute('PRAGMA foreign_keys = ON'),
           onCreate: (d, v) => AppDatabase.migrate(d, 0, 1),
         ),
