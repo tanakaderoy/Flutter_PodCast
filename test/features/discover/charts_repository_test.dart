@@ -42,6 +42,17 @@ void main() {
       expect(await cache.read('US', null), [chartEntry(2)]);
     });
 
+    test('concurrent writes of one chart do not corrupt it', () async {
+      final charts = [
+        for (var n = 1; n <= 20; n++)
+          [for (var i = 0; i < (n.isOdd ? 200 : 2); i++) chartEntry(n)],
+      ];
+      await Future.wait([
+        for (final chart in charts) cache.write('US', null, chart),
+      ]);
+      expect(await cache.read('US', null), charts.last);
+    });
+
     test('ignores a corrupt file', () async {
       for (final junk in ['{', '{}', '[{"id":"x"}]', '[]']) {
         File(p.join(dir.path, 'US_all.json')).writeAsStringSync(junk);

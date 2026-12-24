@@ -16,6 +16,9 @@ final class FileChartCache implements ChartCache {
 
   final Future<Directory> Function() _directory;
 
+  /// Writes run one at a time: two of the same chart share a temp file.
+  Future<void> _lastWrite = Future.value();
+
   static Future<Directory> _defaultDirectory() async {
     final support = await getApplicationSupportDirectory();
     return Directory(p.join(support.path, 'chart_cache'));
@@ -50,7 +53,10 @@ final class FileChartCache implements ChartCache {
   }
 
   @override
-  Future<void> write(
+  Future<void> write(String country, int? genreId, List<ChartEntry> entries) =>
+      _lastWrite = _lastWrite.then((_) => _write(country, genreId, entries));
+
+  Future<void> _write(
     String country,
     int? genreId,
     List<ChartEntry> entries,

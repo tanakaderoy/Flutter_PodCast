@@ -1437,6 +1437,14 @@
       }
     }
   },
+  "homeChartsEmptyTitle": "No charts here yet",
+  "@homeChartsEmptyTitle": {
+    "description": "Home state title when a top chart has no shows."
+  },
+  "homeChartsEmptyMessage": "Check back later.",
+  "@homeChartsEmptyMessage": {
+    "description": "Home state body when a top chart has no shows."
+  },
   "placeholderDownloads": "Downloads",
   "@placeholderDownloads": {
     "description": "Title of the downloads placeholder screen."

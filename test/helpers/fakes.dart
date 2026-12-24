@@ -30,6 +30,12 @@ class FakeItunesApi implements ItunesApi {
 
   /// Per-genre charts; a genre that isn't listed gets [charts].
   final genreCharts = <int, Result<List<ChartEntry>>>{};
+
+  /// The genre of each chart request, in order.
+  final chartRequests = <int?>[];
+
+  /// When set, chart requests wait for this before answering.
+  Completer<void>? chartGate;
   Map<String, Result<List<PodcastSearchResult>>> searchResults;
   Map<int, PodcastSearchResult> lookups;
   final searches = <String>[];
@@ -41,7 +47,11 @@ class FakeItunesApi implements ItunesApi {
   Future<Result<List<ChartEntry>>> topCharts({
     int limit = 50,
     int? genreId,
-  }) async => genreCharts[genreId] ?? charts;
+  }) async {
+    chartRequests.add(genreId);
+    await chartGate?.future;
+    return genreCharts[genreId] ?? charts;
+  }
 
   @override
   Future<Result<List<PodcastSearchResult>>> search(

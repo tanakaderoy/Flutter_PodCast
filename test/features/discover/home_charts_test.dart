@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/network/http_providers.dart';
+import 'package:pod_cast_app/ui/components/skeleton.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 import '../../helpers/fake_chart_cache.dart';
@@ -92,6 +95,110 @@ void main() {
     await settle(tester);
     await pick(tester, 'Comedy');
     expect(find.text('Chart 70'), findsOneWidget);
+    expect(find.text(_stale), findsOneWidget);
+  });
+
+  testWidgets('an empty category says so, and picking it again retries', (
+    tester,
+  ) async {
+    final api = FakeItunesApi(charts: overall())
+      ..genreCharts[ChartGenre.comedy.id] = const Ok([]);
+    await pumpApp(tester, itunes: api, size: const Size(412, 1400));
+    await settle(tester);
+    await pick(tester, 'Comedy');
+    expect(find.text('No charts here yet'), findsOneWidget);
+
+    api.genreCharts[ChartGenre.comedy.id] = Ok([chartEntry(50)]);
+    await pick(tester, 'Comedy');
+    expect(find.text('Chart 50'), findsOneWidget);
+    expect(find.text('No charts here yet'), findsNothing);
+  });
+
+  testWidgets('retrying the saved chart spins, and asks only once', (
+    tester,
+  ) async {
+    final cache = FakeChartCache()..saved[('US', null)] = [chartEntry(1)];
+    final api = FakeItunesApi(charts: _offline);
+    await pumpApp(tester, itunes: api, chartCache: cache);
+    await settle(tester);
+
+    api.chartGate = Completer<void>();
+    api.chartRequests.clear();
+    await tester.tap(find.text('Retry'));
+    await settle(tester);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Chart 1'), findsWidgets);
+    await tester.tap(find.byType(CircularProgressIndicator));
+    await settle(tester);
+    expect(api.chartRequests, [null]);
+
+    api.chartGate!.complete();
+    await settle(tester);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  testWidgets('retrying a failed category shows loading, and asks only once', (
+    tester,
+  ) async {
+    final api = FakeItunesApi(charts: overall())
+      ..genreCharts[ChartGenre.news.id] = _offline;
+    await pumpApp(tester, itunes: api, size: const Size(412, 1400));
+    await settle(tester);
+    await pick(tester, 'News');
+
+    api.chartGate = Completer<void>();
+    api.chartRequests.clear();
+    await tester.ensureVisible(find.text('Retry'));
+    await tester.pump();
+    await tester.tap(find.text('Retry'));
+    await settle(tester);
+    expect(find.text('Retry'), findsNothing);
+    expect(find.byType(LoadingSkeleton), findsOneWidget);
+    await pick(tester, 'News');
+    expect(api.chartRequests, [ChartGenre.news.id]);
+
+    api.chartGate!.complete();
+    await settle(tester);
+    expect(find.text("You're offline"), findsOneWidget);
+  });
+
+  testWidgets("a region change never keeps the old region's chart", (
+    tester,
+  ) async {
+    tester.platformDispatcher.localesTestValue = const [Locale('en', 'US')];
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    final api = FakeItunesApi(charts: overall())
+      ..genreCharts[ChartGenre.comedy.id] = Ok([chartEntry(50)]);
+    await pumpApp(tester, itunes: api, size: const Size(412, 1400));
+    await settle(tester);
+    await pick(tester, 'Comedy');
+    await pick(tester, 'All');
+
+    api
+      ..charts = _offline
+      ..genreCharts[ChartGenre.comedy.id] = _offline;
+    tester.platformDispatcher.localesTestValue = const [Locale('en', 'GB')];
+    await settle(tester);
+    expect(find.text('Chart 1'), findsNothing);
+    expect(find.text("You're offline"), findsOneWidget);
+  });
+
+  testWidgets('a kept chart that fails to refresh is marked', (tester) async {
+    final api = FakeItunesApi(charts: overall());
+    final cache = FakeChartCache();
+    await pumpApp(tester, itunes: api, chartCache: cache);
+    await settle(tester);
+    cache.saved.clear();
+    api.charts = _offline;
+    await tester.fling(
+      find.byType(CustomScrollView).first,
+      const Offset(0, 400),
+      1000,
+    );
+    await settle(tester);
+    await settle(tester);
+    expect(find.text('Chart 1'), findsWidgets);
     expect(find.text(_stale), findsOneWidget);
   });
 

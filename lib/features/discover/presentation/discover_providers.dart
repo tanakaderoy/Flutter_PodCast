@@ -30,11 +30,36 @@ class ChartGenreController extends Notifier<ChartGenre?> {
     if (genre == null) return;
     // Picking a category again retries one that failed or is out of date.
     final provider = chartsProvider(genre.id);
-    final charts = ref.read(provider);
-    if (charts.hasError || (charts.value?.stale ?? false)) {
-      ref.invalidate(provider);
-    }
+    if (needsReload(ref.read(provider))) ref.invalidate(provider);
   }
+}
+
+/// Whether a retry should load [charts] again: it failed, is a saved copy or
+/// is empty, and isn't already loading.
+bool needsReload(AsyncValue<Charts> charts) =>
+    !charts.isLoading &&
+    (charts.hasError ||
+        (charts.value?.stale ?? false) ||
+        (charts.value?.entries.isEmpty ?? false));
+
+/// What Home shows for [charts] in the [country] storefront. A provider keeps
+/// its last value while reloading and after a failure, so: another region's
+/// chart is never shown, a kept chart that failed to refresh is marked stale,
+/// and a retry with nothing to show is loading rather than still failed.
+AsyncValue<Charts> displayedCharts(AsyncValue<Charts> charts, String country) {
+  final kept = charts.value;
+  if (kept != null && kept.country == country) {
+    if (charts.isLoading) {
+      return kept.entries.isEmpty ? const AsyncLoading() : AsyncData(kept);
+    }
+    if (!charts.hasError) return AsyncData(kept);
+    return AsyncData(Charts(kept.entries, country: country, stale: true));
+  }
+  if (charts.isLoading) return const AsyncLoading();
+  if (charts.error case final error?) {
+    return AsyncError(error, charts.stackTrace ?? StackTrace.empty);
+  }
+  return const AsyncLoading();
 }
 
 /// Resolves an iTunes id to a search result with a feed URL.

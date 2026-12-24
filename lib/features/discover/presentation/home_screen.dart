@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/network/http_providers.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/widgets/top_level_scaffold.dart';
@@ -15,6 +16,7 @@ import 'package:pod_cast_app/features/discover/presentation/discover_providers.d
 import 'package:pod_cast_app/features/discover/presentation/open_podcast.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
+import 'package:pod_cast_app/ui/components/empty_state.dart';
 import 'package:pod_cast_app/ui/components/error_state.dart';
 import 'package:pod_cast_app/ui/components/podcast_card.dart';
 import 'package:pod_cast_app/ui/components/section_header.dart';
@@ -29,11 +31,18 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final recentShows = ref.watch(recentShowsProvider).value ?? const [];
-    final charts = ref.watch(chartsProvider(null));
+    final country = ref.watch(storefrontProvider);
+    final rawCharts = ref.watch(chartsProvider(null));
+    final charts = displayedCharts(rawCharts, country);
     final genre = ref.watch(chartGenreProvider);
-    final genreCharts = genre == null
+    final rawGenreCharts = genre == null
         ? null
         : ref.watch(chartsProvider(genre.id));
+    final genreCharts = rawGenreCharts == null
+        ? null
+        : displayedCharts(rawGenreCharts, country);
+    // A retry in flight keeps the saved copy on screen.
+    final busy = rawCharts.isLoading || (rawGenreCharts?.isLoading ?? false);
     final hasRecent = recentShows.isNotEmpty;
     final hasContinue = ref.watch(
       continueListeningProvider.select((v) => v.value?.isNotEmpty ?? false),
@@ -61,6 +70,7 @@ class HomeScreen extends ConsumerWidget {
               charts: charts,
               genre: genre,
               genreCharts: genreCharts,
+              busy: busy,
               maxWidth: c.maxWidth,
               hasLocalRows: hasRecent || hasContinue,
             );
@@ -183,6 +193,7 @@ _ChartSlivers _chartSlivers(
   required AsyncValue<Charts> charts,
   required ChartGenre? genre,
   required AsyncValue<Charts>? genreCharts,
+  required bool busy,
   required double maxWidth,
   required bool hasLocalRows,
 }) {
@@ -193,6 +204,7 @@ _ChartSlivers _chartSlivers(
       charts: charts.requireValue,
       genre: genre,
       genreCharts: genreCharts,
+      busy: busy,
       maxWidth: maxWidth,
     ),
     AsyncValue<Charts>(:final error?) => (
@@ -227,6 +239,7 @@ _ChartSlivers _chartDataSlivers(
   required Charts charts,
   required ChartGenre? genre,
   required AsyncValue<Charts>? genreCharts,
+  required bool busy,
   required double maxWidth,
 }) {
   final entries = charts.entries;
@@ -239,14 +252,23 @@ _ChartSlivers _chartDataSlivers(
       (textScale > 1.3 ? (textScale - 1.0) * 48.0 : 0.0);
   final flexWeights = width < 480 ? const [7, 2] : const [7, 2, 1];
 
+  // Only what needs it, and nothing that is already loading.
   void retry() {
-    ref.invalidate(chartsProvider(null));
-    if (genre != null) ref.invalidate(chartsProvider(genre.id));
+    for (final id in [null, ?genre?.id]) {
+      if (needsReload(ref.read(chartsProvider(id)))) {
+        ref.invalidate(chartsProvider(id));
+      }
+    }
   }
 
   return (
     featured: [
-      if (charts.stale) SliverToBoxAdapter(child: _StaleNotice(onRetry: retry)),
+      if (charts.stale)
+        SliverToBoxAdapter(
+          child: _StaleNotice(busy: busy, onRetry: retry),
+        ),
+      // No button for the overall chart: pull to refresh reloads it.
+      if (entries.isEmpty) const SliverToBoxAdapter(child: _EmptyChart()),
       if (featured.isNotEmpty) ...[
         SliverToBoxAdapter(
           child: SectionHeader(title: context.l10n.homeFeatured),
@@ -297,7 +319,11 @@ _ChartSlivers _chartDataSlivers(
           AsyncValue<Charts>(hasValue: true, requireValue: final picked) => [
             // One notice is enough when both charts are saved copies.
             if (picked.stale && !charts.stale)
-              SliverToBoxAdapter(child: _StaleNotice(onRetry: retry)),
+              SliverToBoxAdapter(
+                child: _StaleNotice(busy: busy, onRetry: retry),
+              ),
+            if (picked.entries.isEmpty)
+              SliverToBoxAdapter(child: _EmptyChart(onRetry: retry)),
             _rankedGrid(
               context,
               ref,
@@ -391,10 +417,32 @@ class _GenreChips extends StatelessWidget {
   }
 }
 
+class _EmptyChart extends StatelessWidget {
+  const _EmptyChart({this.onRetry});
+
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      child: EmptyState(
+        icon: Icons.podcasts_rounded,
+        title: context.l10n.homeChartsEmptyTitle,
+        message: context.l10n.homeChartsEmptyMessage,
+        actionLabel: onRetry == null ? null : context.l10n.commonRetry,
+        onAction: onRetry,
+      ),
+    );
+  }
+}
+
 /// Shown above a chart that came from the cache.
 class _StaleNotice extends StatelessWidget {
-  const _StaleNotice({required this.onRetry});
+  const _StaleNotice({required this.busy, required this.onRetry});
 
+  /// A retry is in flight.
+  final bool busy;
   final VoidCallback onRetry;
 
   @override
@@ -431,8 +479,16 @@ class _StaleNotice extends StatelessWidget {
                       Align(
                         alignment: AlignmentDirectional.centerEnd,
                         child: TextButton(
-                          onPressed: onRetry,
-                          child: Text(context.l10n.commonRetry),
+                          onPressed: busy ? null : onRetry,
+                          child: busy
+                              ? SizedBox.square(
+                                  dimension: Space.xl,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    semanticsLabel: context.l10n.commonLoading,
+                                  ),
+                                )
+                              : Text(context.l10n.commonRetry),
                         ),
                       ),
                     ],
