@@ -60,6 +60,8 @@ Rules for anyone, human or AI agent, working on a ticket in this repo. Read this
   (cd packages/podcast_core && dart analyze --fatal-infos && dart test)
   ```
   Run them locally before pushing.
+- **Analyze fails on any issue, including `info` lints** (for example `unnecessary_import`, `prefer_initializing_formals`, `cancel_subscriptions`). A clean `flutter analyze` prints `No issues found!`.
+- **Theme shortcuts** like `context.text` and `context.colors` come from `lib/core/theme/tokens.dart` and `pod_colors.dart` and need those imports. `context.l10n` comes from `lib/core/l10n/l10n.dart`.
 - **Add tests with the change:**
   - unit tests for logic (pure-Dart tests in `packages/podcast_core/test`)
   - widget tests for UI states (use `test/helpers/` for fakes, `pumpApp` and a test database)
