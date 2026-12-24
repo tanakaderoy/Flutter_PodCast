@@ -197,10 +197,12 @@ class _BlockPanelDrag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Listener(
-    onPointerDown: (_) => const _BlockDragNotification(true).dispatch(context),
-    onPointerUp: (_) => const _BlockDragNotification(false).dispatch(context),
-    onPointerCancel: (_) =>
-        const _BlockDragNotification(false).dispatch(context),
+    onPointerDown: (e) =>
+        _BlockDragNotification(e.pointer, true).dispatch(context),
+    onPointerUp: (e) =>
+        _BlockDragNotification(e.pointer, false).dispatch(context),
+    onPointerCancel: (e) =>
+        _BlockDragNotification(e.pointer, false).dispatch(context),
     child: child,
   );
 }
@@ -421,8 +423,10 @@ class _TransportRow extends StatelessWidget {
 /// [_DragDownToCollapse] never captures drags (seeking, text selection) that
 /// begin there.
 class _BlockDragNotification extends Notification {
-  const _BlockDragNotification(this.active);
+  const _BlockDragNotification(this.pointer, this.active);
 
+  /// The pointer that went down (or up) on the blocking area.
+  final int pointer;
   final bool active;
 }
 
@@ -483,12 +487,12 @@ class _ScrubberState extends ConsumerState<_Scrubber> {
       child: Column(
         children: [
           Listener(
-            onPointerDown: (_) =>
-                const _BlockDragNotification(true).dispatch(context),
-            onPointerUp: (_) =>
-                const _BlockDragNotification(false).dispatch(context),
-            onPointerCancel: (_) =>
-                const _BlockDragNotification(false).dispatch(context),
+            onPointerDown: (e) =>
+                _BlockDragNotification(e.pointer, true).dispatch(context),
+            onPointerUp: (e) =>
+                _BlockDragNotification(e.pointer, false).dispatch(context),
+            onPointerCancel: (e) =>
+                _BlockDragNotification(e.pointer, false).dispatch(context),
             child: Semantics(
               slider: true,
               enabled: enabled,
@@ -602,11 +606,39 @@ class _ScrubberState extends ConsumerState<_Scrubber> {
 
 enum _DragLock { undecided, pullDown, ignored }
 
+/// Shared switch that freezes the Now Playing scroll views while a pull-down
+/// moves the panel, so content never scrolls, stretches or bounces with it.
+class _ScrollLock {
+  bool active = false;
+}
+
+/// Scroll physics that ignore the user's drag and fling while [lock] is
+/// active (DESIGN_SYSTEM 9.3: the pull moves the panel, not the content).
+class _PullLockPhysics extends ScrollPhysics {
+  const _PullLockPhysics(this.lock, {super.parent});
+
+  final _ScrollLock lock;
+
+  @override
+  _PullLockPhysics applyTo(ScrollPhysics? ancestor) =>
+      _PullLockPhysics(lock, parent: buildParent(ancestor));
+
+  @override
+  double applyPhysicsToUserOffset(ScrollMetrics position, double offset) =>
+      lock.active ? 0 : super.applyPhysicsToUserOffset(position, offset);
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) => super.createBallisticSimulation(position, lock.active ? 0 : velocity);
+}
+
 /// Pulling down while the content is at the top collapses the panel back into
 /// the mini-player (DESIGN_SYSTEM 9.3 collapse by drag); the panel follows the
 /// finger. Uses raw pointer tracking so it works on Android even when
 /// `maxScrollExtent == 0` and `ClampingScrollPhysics` emits no overscroll
-/// notifications.
+/// notifications. While pulling, the scroll views below are frozen.
 class _DragDownToCollapse extends StatefulWidget {
   const _DragDownToCollapse({required this.panel, required this.child});
 
@@ -618,8 +650,11 @@ class _DragDownToCollapse extends StatefulWidget {
 }
 
 class _DragDownToCollapseState extends State<_DragDownToCollapse> {
+  final _scrollLock = _ScrollLock();
   bool _atTop = true;
-  bool _blocked = false;
+
+  /// Pointers currently down on the scrubber or the notes.
+  final _blocked = <int>{};
   int? _pointerId;
   Offset? _startPos;
   _DragLock _lock = _DragLock.undecided;
@@ -631,8 +666,16 @@ class _DragDownToCollapseState extends State<_DragDownToCollapse> {
   }
 
   bool _onBlock(_BlockDragNotification n) {
-    _blocked = n.active;
-    if (n.active) _lock = _DragLock.ignored;
+    if (n.active) {
+      _blocked.add(n.pointer);
+      // Only the tracked finger can veto its own pull; another finger
+      // touching the scrubber or notes mid-pull must not freeze the panel.
+      if (n.pointer == _pointerId && _lock != _DragLock.pullDown) {
+        _lock = _DragLock.ignored;
+      }
+    } else {
+      _blocked.remove(n.pointer);
+    }
     return true;
   }
 
@@ -645,9 +688,14 @@ class _DragDownToCollapseState extends State<_DragDownToCollapse> {
 
   void _onPointerDown(PointerDownEvent e) {
     if (_pointerId != null) return;
+    // A new gesture: the scroll views respond again. (The lock outlives the
+    // pull's pointer-up so the scroll view's release fling is dropped too.)
+    _scrollLock.active = false;
     _pointerId = e.pointer;
     _startPos = e.position;
-    _lock = (_atTop && !_blocked) ? _DragLock.undecided : _DragLock.ignored;
+    _lock = (_atTop && !_blocked.contains(e.pointer))
+        ? _DragLock.undecided
+        : _DragLock.ignored;
     _tracker = VelocityTracker.withKind(e.kind)
       ..addPosition(e.timeStamp, e.position);
   }
@@ -655,7 +703,7 @@ class _DragDownToCollapseState extends State<_DragDownToCollapse> {
   void _onPointerMove(PointerMoveEvent e) {
     if (e.pointer != _pointerId) return;
     _tracker?.addPosition(e.timeStamp, e.position);
-    if (_lock == _DragLock.ignored || _blocked) return;
+    if (_lock == _DragLock.ignored) return;
     if (_lock == _DragLock.undecided) {
       final start = _startPos;
       if (start == null) return;
@@ -666,11 +714,13 @@ class _DragDownToCollapseState extends State<_DragDownToCollapse> {
         return;
       }
       _lock = _DragLock.pullDown;
+      _scrollLock.active = true;
     }
     widget.panel?.dragBy(e.delta.dy);
   }
 
   void _onPointerUp(PointerUpEvent e) {
+    _blocked.remove(e.pointer);
     if (e.pointer != _pointerId) return;
     _tracker?.addPosition(e.timeStamp, e.position);
     final velocity = _tracker?.getVelocityEstimate()?.pixelsPerSecond.dy ?? 0.0;
@@ -680,6 +730,7 @@ class _DragDownToCollapseState extends State<_DragDownToCollapse> {
   }
 
   void _onPointerCancel(PointerCancelEvent e) {
+    _blocked.remove(e.pointer);
     if (e.pointer != _pointerId) return;
     final wasPull = _lock == _DragLock.pullDown;
     _reset();
@@ -688,17 +739,26 @@ class _DragDownToCollapseState extends State<_DragDownToCollapse> {
 
   @override
   Widget build(BuildContext context) {
-    return NotificationListener<_BlockDragNotification>(
-      onNotification: _onBlock,
-      child: NotificationListener<ScrollNotification>(
-        onNotification: _onScroll,
-        child: Listener(
-          behavior: HitTestBehavior.translucent,
-          onPointerDown: _onPointerDown,
-          onPointerMove: _onPointerMove,
-          onPointerUp: _onPointerUp,
-          onPointerCancel: _onPointerCancel,
-          child: widget.child,
+    final behavior = ScrollConfiguration.of(context);
+    return ScrollConfiguration(
+      behavior: behavior.copyWith(
+        physics: _PullLockPhysics(
+          _scrollLock,
+          parent: behavior.getScrollPhysics(context),
+        ),
+      ),
+      child: NotificationListener<_BlockDragNotification>(
+        onNotification: _onBlock,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _onScroll,
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: _onPointerDown,
+            onPointerMove: _onPointerMove,
+            onPointerUp: _onPointerUp,
+            onPointerCancel: _onPointerCancel,
+            child: widget.child,
+          ),
         ),
       ),
     );

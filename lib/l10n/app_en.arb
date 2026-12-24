@@ -439,6 +439,10 @@
       }
     }
   },
+  "playerNowPlayingTitle": "Now Playing",
+  "@playerNowPlayingTitle": {
+    "description": "Screen reader name of the expanded full-screen player."
+  },
   "playerMiniHint": "Double tap to open player",
   "@playerMiniHint": {
     "description": "Screen reader hint for the mini-player card."
