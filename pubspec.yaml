@@ -12,6 +12,9 @@ dependencies:
     sdk: flutter
   material_ui: ^1.14.0
 
+  podcast_core:
+    path: packages/podcast_core
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -1,0 +1,13 @@
+/// Pure-Dart podcast domain: models, RSS parser and iTunes client.
+library;
+
+export 'src/feed/html_text.dart';
+export 'src/feed/itunes_duration.dart';
+export 'src/feed/rfc822_date.dart';
+export 'src/models/chapter.dart';
+export 'src/models/chart_entry.dart';
+export 'src/models/episode.dart';
+export 'src/models/podcast.dart';
+export 'src/models/podcast_search_result.dart';
+export 'src/models/transcript_ref.dart';
+export 'src/result.dart';
