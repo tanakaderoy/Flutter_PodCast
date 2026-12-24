@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="1.0">
+  <head>
+    <title>Pocket Casts Feeds</title>
+  </head>
+  <body>
+    <outline text="feeds">
+      <outline type="rss" text="Acquired" xmlUrl="https://feeds.transistor.fm/acquired" />
+      <outline type="rss" text="ATP" title="Accidental Tech Podcast" xmlurl="https://atp.fm/episodes?format=rss" htmlurl="https://atp.fm/" />
+      <outline type="rss" text="Darknet Diaries" XMLURL="https://feeds.megaphone.fm/darknetdiaries" />
+    </outline>
+  </body>
+</opml>
