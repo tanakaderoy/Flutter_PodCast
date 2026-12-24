@@ -113,6 +113,14 @@ class PodcastAudioHandler extends BaseAudioHandler
   /// Counts requests to load something, so that the last one wins.
   int _requests = 0;
 
+  /// Requests still looking for their audio, before they change anything.
+  int _starting = 0;
+
+  /// Count pauses and seeks asked for, to notice one that arrives while the
+  /// end of an episode is being handled.
+  int _pauses = 0;
+  int _seeks = 0;
+
   /// The request being loaded; older loads that finish late are ignored.
   int _activeLoad = 0;
   bool _loading = false;
@@ -204,14 +212,23 @@ class PodcastAudioHandler extends BaseAudioHandler
     bool autoplay = true,
     bool resume = false,
     bool holdOnFailure = false,
+    bool Function()? abandon,
   }) async {
     final request = ++_requests;
     final episode = next.episode;
-    final local = await _localFiles?.call(episode.id);
-    if (request != _requests) return;
+    final String? local;
+    _starting++;
+    try {
+      local = await _localFiles?.call(episode.id);
+    } finally {
+      _starting--;
+    }
+    if (request != _requests || (abandon?.call() ?? false)) return;
     final streamUri = SafeUrl.parseHttps(episode.audioUrl);
     if (local == null && streamUri == null) {
       _log.warning('Refusing unsupported audio URL for ${episode.id}');
+      // The episode before may have ended while this one was looked up.
+      if (!holdOnFailure && _sourceLoaded && _completed) await _rewindEnded();
       throw ArgumentError.value(
         episode.audioUrl,
         'episode.audioUrl',
@@ -269,8 +286,8 @@ class PodcastAudioHandler extends BaseAudioHandler
     _loading = false;
     _fallback = null;
     _sourceLoaded = true;
-    // It is playing now, so it is no longer up next.
-    unawaited(_dequeue(episode.id));
+    // Loaded, so it is no longer up next.
+    unawaited(_leaveQueue(next));
     // The user may have moved the slider meanwhile.
     if (wanted != start) unawaited(_quietly(() => _player.seek(wanted)));
     _updateItemDuration(_player.duration);
@@ -346,6 +363,7 @@ class PodcastAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> pause() async {
+    _pauses++;
     if (!_sourceLoaded) {
       _playWhenLoaded = false;
       _publish();
@@ -378,6 +396,7 @@ class PodcastAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> seek(Duration position) async {
+    _seeks++;
     _lastPosition = position;
     if (!_sourceLoaded) {
       final now = _current;
@@ -480,48 +499,92 @@ class PodcastAudioHandler extends BaseAudioHandler
     if (now == null || !_sourceLoaded || _completed) return;
     _completed = true;
     final requests = _requests;
+    final pauses = _pauses;
+    final seeks = _seeks;
+    // Something else was chosen and is about to replace this episode.
+    final replaced = _starting > 0;
+    bool interrupted() => pauses != _pauses || seeks != _seeks;
     await _write(now, Duration.zero, _duration, true);
-    final advanced = _continuousPlayback() && await _advance(requests);
-    // Something else was chosen meanwhile.
-    if (advanced || requests != _requests) return;
+    // Finished, so it must not come up again.
+    await _dequeue(now.episode.id);
+    if (replaced) return;
+    if (requests == _requests && !interrupted() && _continuousPlayback()) {
+      await _advance(requests, abandon: interrupted);
+    }
+    // Something else took over, or the user went back into this episode.
+    if (_current != now || !_sourceLoaded || !_completed || _starting > 0) {
+      return;
+    }
+    if (seeks != _seeks) {
+      _completed = false;
+      return;
+    }
+    await _rewindEnded();
+  }
+
+  /// Leaves a finished episode paused at its start.
+  Future<void> _rewindEnded() async {
     await _player.pause();
     await _player.seek(Duration.zero);
   }
 
   // ---- Up next --------------------------------------------------------------
 
-  /// Plays the first queued episode. False if there is none; true also when a
-  /// newer request came first. One that cannot be loaded (offline) stays on
-  /// hold, and queued, with the error shown.
-  Future<bool> _advance(int requests) async {
+  /// Plays the first queued episode, unless a request newer than [requests]
+  /// came first or [abandon] says to leave it. One that cannot be loaded
+  /// (offline) stays on hold, and queued, with the error shown.
+  Future<void> _advance(int requests, {bool Function()? abandon}) async {
     final upNext = _queue;
-    if (upNext == null) return false;
+    if (upNext == null) return;
+    var expected = requests;
+    bool stale() => expected != _requests || (abandon?.call() ?? false);
     final List<QueuedEpisode> items;
     try {
       items = await upNext.items();
     } on Exception catch (e) {
       _log.warning('Reading Up next failed', e);
-      return false;
+      return;
     }
-    if (requests != _requests) return true;
     for (final item in items) {
-      if (item.episode.id == _current?.episode.id) continue;
+      if (stale()) return;
+      if (item.episode.id == _current?.episode.id) {
+        await _dequeue(item.episode.id);
+        continue;
+      }
       try {
         await _load(
           NowPlaying(episode: item.episode, podcast: item.podcast),
           startAt: item.startAt,
           holdOnFailure: true,
+          abandon: abandon,
         );
       } on ArgumentError {
         // Its audio can never be played: skip it for good.
+        expected++;
         await _dequeue(item.episode.id);
         continue;
       } on Object {
         // Logged; the snapshot tells the UI.
       }
-      return true;
+      return;
     }
-    return false;
+  }
+
+  /// Takes [now], just loaded, off the queue. Its progress is saved first:
+  /// if it is paused or the app is closed before it plays for a while, that
+  /// is all that remembers it.
+  Future<void> _leaveQueue(NowPlaying now) async {
+    final upNext = _queue;
+    if (upNext == null) return;
+    try {
+      final items = await upNext.items();
+      if (!items.any((i) => i.episode.id == now.episode.id)) return;
+    } on Exception catch (e) {
+      _log.warning('Reading Up next failed', e);
+      return;
+    }
+    if (_current == now) await saveProgress();
+    await _dequeue(now.episode.id);
   }
 
   Future<void> _dequeue(String episodeId) async {
@@ -538,9 +601,12 @@ class PodcastAudioHandler extends BaseAudioHandler
     final skipped = _current?.episode.id;
     final waiting = _queued.any((i) => i.episode.id != skipped);
     if (!waiting) return;
+    final requests = _requests;
     // Skipping an episode that never got to play takes it off the queue.
     if (skipped != null) await _dequeue(skipped);
-    await _advance(_requests);
+    // Something else was chosen meanwhile.
+    if (requests != _requests) return;
+    await _advance(requests);
   }
 
   @override
@@ -567,7 +633,15 @@ class PodcastAudioHandler extends BaseAudioHandler
       [for (final i in items) i.episode.id],
       [for (final i in _queued) i.episode.id],
     );
+    // The loaded episode was queued again: it must not come up again. One on
+    // hold stays, as it has not played.
+    final id = _current?.episode.id;
+    final requeued =
+        _sourceLoaded &&
+        items.any((i) => i.episode.id == id) &&
+        !_queued.any((i) => i.episode.id == id);
     _queued = items;
+    if (requeued) unawaited(_dequeue(id!));
     if (!changed) return;
     _publishQueue();
     // Shows or hides the skip-next control.

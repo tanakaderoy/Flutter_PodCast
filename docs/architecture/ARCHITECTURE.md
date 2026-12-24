@@ -427,7 +427,9 @@ final handler = await AudioService.init(
 - Queue lives in `queue_entries` (source of truth), behind `QueueRepository` (`features/queue`). The handler watches it
   (audio_service's `queue` stream and the skip-next control follow it; the DB drives order) and reads it on `completed`
   when continuous playback is on. An episode leaves the queue once its audio has loaded, so one that cannot load
-  (offline) is held with the error and stays queued. Rationale: works while the UI is detached (the Dart isolate stays
+  (offline) is held with the error and stays queued. Its progress is saved before it leaves, and a finished or already
+  loaded episode is dropped so it cannot replay. A pause, seek or new choice that arrives as an episode ends wins over
+  auto-advance. Rationale: works while the UI is detached (the Dart isolate stays
   alive with the foreground service).
 - Sleep timer: `SleepTimerController` (Notifier, app-lifetime) holds a `Timer`/"end of episode" mode and calls
   `engine.pause()` with a short volume fade; lives in `features/player`.
