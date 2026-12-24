@@ -4,6 +4,7 @@ library;
 export 'src/feed/feed_parser.dart';
 export 'src/feed/html_text.dart';
 export 'src/feed/itunes_duration.dart';
+export 'src/feed/links.dart';
 export 'src/feed/rfc822_date.dart';
 export 'src/feed/timestamps.dart';
 export 'src/itunes/itunes_client.dart';

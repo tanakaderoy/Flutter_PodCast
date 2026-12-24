@@ -66,7 +66,7 @@ class _EpisodeBody extends ConsumerWidget {
     final loadedDuration = isLoaded
         ? ref.watch(playerSnapshotProvider.select((s) => s.value?.duration))
         : null;
-    final notes = htmlToPlainText(e.contentHtml ?? e.description);
+    final notes = RichNotes.fromHtml(e.contentHtml ?? e.description);
     final meta = [
       if (e.publishedAt case final d?) context.formatDate(d),
       if (e.duration case final d?) formatMinutes(context.l10n, d),
@@ -125,12 +125,15 @@ class _EpisodeBody extends ConsumerWidget {
             ),
           ),
         ),
-        if (notes.trim().isNotEmpty) ...[
+        if (notes.text.isNotEmpty) ...[
           const SizedBox(height: Space.xl),
           ConstrainedBox(
             constraints: const BoxConstraints(minHeight: Sizes.minTouch),
             child: TimestampText(
-              text: notes,
+              text: notes.text,
+              links: notes.links,
+              onLink: (uri) =>
+                  unawaited(ref.read(linkOpenerProvider)(context, uri)),
               style: context.text.bodyLarge,
               maxPosition: loadedDuration ?? e.duration,
               onTimestamp: (position) {

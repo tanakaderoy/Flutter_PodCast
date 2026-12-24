@@ -427,6 +427,11 @@
     "description": "Screen reader label of a tappable timestamp in show notes.",
     "placeholders": {"time": {"type": "String"}}
   },
+  "linkSemantics": "Open link {host}",
+  "@linkSemantics": {
+    "description": "Screen reader label of a tappable web link in show notes.",
+    "placeholders": {"host": {"type": "String"}}
+  },
   "shareTooltip": "Share",
   "@shareTooltip": {
     "description": "Tooltip of the share button."

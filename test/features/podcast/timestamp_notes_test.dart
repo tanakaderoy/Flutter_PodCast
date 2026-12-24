@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/theme/app_theme.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
+import 'package:pod_cast_app/features/podcast/presentation/episode_actions.dart';
 import 'package:pod_cast_app/features/podcast/presentation/episode_screen.dart';
 import 'package:pod_cast_app/l10n/gen/app_localizations.dart';
 import 'package:pod_cast_app/ui/components/timestamp_text.dart';
@@ -18,12 +19,15 @@ void main() {
   Future<(FakePlaybackEngine, Episode)> pump(
     WidgetTester tester, {
     bool current = false,
+    String? html,
+    List<Uri>? opened,
   }) async {
     final base = testEpisode(feed, 1);
     final episode = base.copyWith(
       contentHtml:
+          html ??
           '<p>0:00 Intro<br>12:34 Main topic<br>Call at 10:30 AM<br>'
-          '99:00 beyond the end</p>',
+              '99:00 beyond the end</p>',
     );
     final repo = FakePodcastRepository()
       ..put(const Podcast(feedUrl: feed, title: 'Show'), [episode]);
@@ -36,6 +40,10 @@ void main() {
           podcastRepositoryProvider.overrideWithValue(repo),
           playbackEngineProvider.overrideWithValue(engine),
           progressStoreProvider.overrideWithValue(FakeProgressStore()),
+          if (opened != null)
+            linkOpenerProvider.overrideWithValue((_, uri) async {
+              opened.add(uri);
+            }),
         ],
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -89,5 +97,35 @@ void main() {
     (tappable(tester).last.recognizer! as TapGestureRecognizer).onTap!();
     await tester.pump();
     expect(engine.calls, ['seek:0:12:34.000000', 'play']);
+  });
+
+  testWidgets('tapping an anchor opens its target; timestamps still seek', (
+    tester,
+  ) async {
+    final opened = <Uri>[];
+    final (engine, _) = await pump(
+      tester,
+      current: true,
+      opened: opened,
+      html:
+          '<p>Thanks <a href="https://sponsor.example/x">our sponsor</a>, '
+          'see https://b.example/y. Jump to 5:00 or '
+          '<a href="javascript:alert(1)">bad</a>.</p>',
+    );
+    expect(tappable(tester).map((s) => s.text), [
+      'our sponsor',
+      'https://b.example/y',
+      '5:00',
+    ]);
+    expect(tappable(tester).first.semanticsLabel, 'Open link sponsor.example');
+    (tappable(tester)[0].recognizer! as TapGestureRecognizer).onTap!();
+    (tappable(tester)[1].recognizer! as TapGestureRecognizer).onTap!();
+    expect(opened, [
+      Uri.parse('https://sponsor.example/x'),
+      Uri.parse('https://b.example/y'),
+    ]);
+    (tappable(tester)[2].recognizer! as TapGestureRecognizer).onTap!();
+    await tester.pump();
+    expect(engine.calls, ['seek:0:05:00.000000', 'play']);
   });
 }

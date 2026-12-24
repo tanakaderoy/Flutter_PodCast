@@ -6,6 +6,7 @@ import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
+import 'package:pod_cast_app/features/podcast/presentation/episode_actions.dart';
 import 'package:pod_cast_app/ui/components/timestamp_text.dart';
 import 'package:podcast_core/podcast_core.dart';
 
@@ -25,9 +26,10 @@ class NowPlayingNotes extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final notes = htmlToPlainText(episode.contentHtml ?? episode.description)
-        .trim();
-    if (notes.isEmpty) return const SizedBox.shrink();
+    final notes = RichNotes.fromHtml(
+      episode.contentHtml ?? episode.description,
+    );
+    if (notes.text.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: padding,
       child: Column(
@@ -49,16 +51,19 @@ class NowPlayingNotes extends StatelessWidget {
   }
 }
 
-/// The notes body: timestamps ("12:34") jump within the playing episode.
+/// The notes body: timestamps ("12:34") jump within the playing episode and
+/// links open in an in-app browser.
 class _NotesText extends ConsumerWidget {
   const _NotesText(this.notes, {required this.episode});
 
-  final String notes;
+  final RichNotes notes;
   final Episode episode;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => TimestampText(
-    text: notes,
+    text: notes.text,
+    links: notes.links,
+    onLink: (uri) => unawaited(ref.read(linkOpenerProvider)(context, uri)),
     style: context.text.bodyLarge,
     maxPosition: episode.duration,
     onTimestamp: (position) {
