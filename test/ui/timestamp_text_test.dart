@@ -57,14 +57,13 @@ void main() {
         ),
       ),
     );
-    final finder = find.bySemanticsLabel('Play from 12:34');
-    expect(finder, findsOneWidget);
-    final data = tester.getSemantics(finder);
-    expect(data.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
-    tester.binding.rootPipelineOwner.semanticsOwner!.performAction(
-      data.id,
-      SemanticsAction.tap,
-    );
+    // Span links get semantics nodes from the paragraph itself, not from a
+    // widget, so search the semantics tree rather than the widget tree.
+    final finder = find.semantics.byLabel('Play from 12:34');
+    expect(finder, findsOne);
+    final node = finder.evaluate().single;
+    expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    tester.semantics.tap(finder);
     expect(tapped, const Duration(minutes: 12, seconds: 34));
     handle.dispose();
   });
