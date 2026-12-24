@@ -8,6 +8,7 @@ import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/network/http_providers.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
+import 'package:pod_cast_app/features/discover/data/charts_repository.dart';
 import 'package:pod_cast_app/features/discover/data/continue_listening_providers.dart';
 import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
@@ -15,6 +16,7 @@ import 'package:pod_cast_app/features/player/presentation/player_providers.dart'
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/queue/data/queue_providers.dart';
 
+import 'fake_chart_cache.dart';
 import 'fakes.dart';
 
 /// Pumps the full app with test overrides. Onboarding is done by default.
@@ -24,6 +26,7 @@ Future<ProviderContainer> pumpApp(
   String? initialLocation,
   KeyValueStore? store,
   FakeItunesApi? itunes,
+  FakeChartCache? chartCache,
   FakePodcastRepository? podcasts,
   FakePlaybackEngine? engine,
   FakeProgressStore? progress,
@@ -45,6 +48,7 @@ Future<ProviderContainer> pumpApp(
         AppPreferences(store ?? InMemoryKeyValueStore(onboardingDone: true)),
       ),
       itunesApiProvider.overrideWithValue(itunes ?? FakeItunesApi()),
+      chartCacheProvider.overrideWithValue(chartCache ?? FakeChartCache()),
       podcastRepositoryProvider.overrideWithValue(
         podcasts ?? FakePodcastRepository(),
       ),

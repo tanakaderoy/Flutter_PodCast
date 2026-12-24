@@ -27,6 +27,9 @@ class FakeItunesApi implements ItunesApi {
   });
 
   Result<List<ChartEntry>> charts;
+
+  /// Per-genre charts; a genre that isn't listed gets [charts].
+  final genreCharts = <int, Result<List<ChartEntry>>>{};
   Map<String, Result<List<PodcastSearchResult>>> searchResults;
   Map<int, PodcastSearchResult> lookups;
   final searches = <String>[];
@@ -38,7 +41,7 @@ class FakeItunesApi implements ItunesApi {
   Future<Result<List<ChartEntry>>> topCharts({
     int limit = 50,
     int? genreId,
-  }) async => charts;
+  }) async => genreCharts[genreId] ?? charts;
 
   @override
   Future<Result<List<PodcastSearchResult>>> search(

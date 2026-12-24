@@ -2,13 +2,40 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pod_cast_app/core/network/http_providers.dart';
+import 'package:pod_cast_app/features/discover/data/charts_repository.dart';
 import 'package:podcast_core/podcast_core.dart';
 
-/// Apple top podcasts (US).
-final topChartsProvider = FutureProvider<List<ChartEntry>>((ref) async {
-  final result = await ref.watch(itunesApiProvider).topCharts(limit: 50);
+/// Apple top podcasts of the device's storefront, by genre id (`null` is the
+/// overall chart).
+final chartsProvider = FutureProvider.family<Charts, int?>((
+  ref,
+  genreId,
+) async {
+  final repository = ref.watch(chartsRepositoryProvider);
+  final result = await repository.load(genreId: genreId);
   return result.getOrThrow();
 });
+
+/// The category picked for Home's top charts; `null` is all categories.
+final chartGenreProvider = NotifierProvider<ChartGenreController, ChartGenre?>(
+  ChartGenreController.new,
+);
+
+class ChartGenreController extends Notifier<ChartGenre?> {
+  @override
+  ChartGenre? build() => null;
+
+  void select(ChartGenre? genre) {
+    state = genre;
+    if (genre == null) return;
+    // Picking a category again retries one that failed or is out of date.
+    final provider = chartsProvider(genre.id);
+    final charts = ref.read(provider);
+    if (charts.hasError || (charts.value?.stale ?? false)) {
+      ref.invalidate(provider);
+    }
+  }
+}
 
 /// Resolves an iTunes id to a search result with a feed URL.
 Future<Result<PodcastSearchResult>> resolveItunesId(
