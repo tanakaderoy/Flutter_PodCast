@@ -390,6 +390,10 @@ Map<String, Object?> _mergeEpisodeStates(
       a['updated_at']! as int,
     );
     if (byUpdated != 0) return byUpdated;
+    final byPlayed = (b['played'] as int? ?? 0).compareTo(
+      a['played'] as int? ?? 0,
+    );
+    if (byPlayed != 0) return byPlayed;
     final byPos = (b['position_ms'] as int? ?? 0).compareTo(
       a['position_ms'] as int? ?? 0,
     );
@@ -399,15 +403,13 @@ Map<String, Object?> _mergeEpisodeStates(
     return aNew.compareTo(bNew);
   }
 
-  final playedRows = rows.where((r) => r['played'] == 1).toList();
-  final played = playedRows.isNotEmpty ? 1 : 0;
-  final progressedRows = rows
-      .where((r) => (r['position_ms'] as int? ?? 0) > 0)
+  // Rows that are played or part-way through say something about listening;
+  // the latest of them decides both fields, so a replay of a finished episode
+  // keeps its position. Untouched rows only count when there is nothing else.
+  final listened = rows
+      .where((r) => r['played'] == 1 || (r['position_ms'] as int? ?? 0) > 0)
       .toList();
-
-  final candidates = playedRows.isNotEmpty
-      ? playedRows
-      : (progressedRows.isNotEmpty ? progressedRows : rows);
+  final candidates = listened.isNotEmpty ? listened : [...rows];
   candidates.sort(compareByRecency);
   final winner = candidates.first;
 
@@ -421,7 +423,7 @@ Map<String, Object?> _mergeEpisodeStates(
     'feed_url': SafeUrl.canonicalFeedUrl(winner['feed_url']! as String),
     'position_ms': winner['position_ms'] as int? ?? 0,
     'duration_ms': durationMs,
-    'played': played,
+    'played': winner['played'] as int? ?? 0,
     'last_played_at': _maxIntAll(rows.map((r) => r['last_played_at'] as int?)),
     'updated_at': _maxIntAll(rows.map((r) => r['updated_at'] as int?)) ?? 0,
   };

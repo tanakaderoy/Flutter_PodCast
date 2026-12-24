@@ -416,6 +416,72 @@ void main() {
         await old.close();
       },
     );
+
+    test(
+      'the latest played or part-way row decides played and position',
+      () async {
+        final old = await openV2();
+        const httpFeed = 'http://replay.example.com/feed.xml';
+        const httpsFeed = 'https://replay.example.com/feed.xml';
+        for (final feed in [httpFeed, httpsFeed]) {
+          await old.insert('podcasts', {
+            'feed_url': feed,
+            'title': 'Show',
+            'subscribed': 1,
+          });
+        }
+        Future<void> state(
+          String feed,
+          String guid, {
+          required int played,
+          required int position,
+          required int updatedAt,
+        }) => old.insert('episode_state', {
+          'episode_id': '$feed|$guid',
+          'feed_url': feed,
+          'played': played,
+          'position_ms': position,
+          'last_played_at': updatedAt,
+          'updated_at': updatedAt,
+        });
+        // Finished, then replayed half-way.
+        await state(httpFeed, 'a', played: 1, position: 0, updatedAt: 100);
+        await state(
+          httpsFeed,
+          'a',
+          played: 0,
+          position: 1800000,
+          updatedAt: 999,
+        );
+        // Part-way, then finished.
+        await state(
+          httpFeed,
+          'b',
+          played: 0,
+          position: 1800000,
+          updatedAt: 100,
+        );
+        await state(httpsFeed, 'b', played: 1, position: 0, updatedAt: 999);
+
+        await AppDatabase.migrate(old, 2, 3);
+
+        final states = await old.query('episode_state', orderBy: 'episode_id');
+        expect(
+          [
+            for (final s in states)
+              (s['episode_id'], s['played'], s['position_ms']),
+          ],
+          [('$httpsFeed|a', 0, 1800000), ('$httpsFeed|b', 1, 0)],
+        );
+        // The "Your shows" row orders by this, joined on the canonical URL.
+        final recent = await old.rawQuery(
+          'SELECT feed_url, MAX(last_played_at) AS at FROM episode_state '
+          'GROUP BY feed_url',
+        );
+        expect(recent.single, {'feed_url': httpsFeed, 'at': 999});
+        await old.close();
+      },
+    );
   });
 
   test('foreign keys cascade from podcasts to episodes', () async {
