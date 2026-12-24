@@ -22,7 +22,9 @@ salvageable as code; we keep the **applicationId**, the **launcher icons**, the 
 2. **Pure-Dart core package** (`packages/podcast_core`) holds the logic-heavy, platform-free code
    (models, RSS parser, iTunes client, date/duration parsing). It is testable with plain `dart test`
    (no Flutter needed) in seconds, and keeps a clean dependency boundary.
-   Note: `sqflite_common_ffi`/`sqlite3` 3.x build hooks do **not** run on an Android host, so DB tests run in CI only.
+   Note: on standard desktop hosts (Linux, macOS, Windows), `flutter test` runs DB tests locally via
+   `sqflite_common_ffi`. The `sqflite_common_ffi`/`sqlite3` 3.x build hooks do **not** run on an Android host, so DB
+   tests only need CI there.
 3. **Small commits that each pass CI.** The migration plan is ordered so every step compiles.
 
 ## 2. Toolchain and platform versions
@@ -667,8 +669,8 @@ linter:
     - use_super_parameters
 ```
 
-`very_good_analysis` was rejected: its doc-comment and ordering rules would generate many CI round-trips without a
-local analyzer. `flutter analyze` treats infos as failures in CI, so keep the set modest.
+`very_good_analysis` was rejected: its doc-comment and ordering rules would generate many CI round-trips when no
+local analyzer is available. `flutter analyze` treats infos as failures in CI, so keep the set modest.
 `podcast_core/analysis_options.yaml`: `include: package:lints/recommended.yaml` + the same strict modes; there,
 `dart analyze` works locally - run it before pushing.
 
@@ -677,10 +679,10 @@ local analyzer. `flutter analyze` treats infos as failures in CI, so keep the se
 | Layer | Where | Tooling | Runs locally? |
 |---|---|---|---|
 | Parsers, iTunes client, OPML, date/duration, models | `packages/podcast_core/test` | `package:test`, fixtures in `test/fixtures`, `MockClient` | **Yes** (`dart test`) |
-| DB migrations, DAOs, repositories | `test/core/database`, `test/features/*/data` | `sqflite_common_ffi` (`databaseFactoryFfi`, `inMemoryDatabasePath`) | CI only |
-| Controllers / providers | `test/features/*/presentation` | `ProviderContainer.test(overrides: [...])`, fakes | CI only |
-| Widgets | `test/features/*/presentation`, `test/app` | `pumpApp(tester, overrides:)` helper with `FakePlaybackEngine`, in-memory repos, `FakeAuthRepository`, `NoopSyncRepository` | CI only |
-| Sync logic | `test/features/sync` | `FakeRemoteStore` behind a `RemoteSyncStore` interface (Firestore impl is a thin adapter, not unit tested) | CI only |
+| DB migrations, DAOs, repositories | `test/core/database`, `test/features/*/data` | `sqflite_common_ffi` (`databaseFactoryFfi`, `inMemoryDatabasePath`) | **Yes** (`flutter test` on desktop hosts; CI only on an Android host) |
+| Controllers / providers | `test/features/*/presentation` | `ProviderContainer.test(overrides: [...])`, fakes | **Yes** (`flutter test`) |
+| Widgets | `test/features/*/presentation`, `test/app` | `pumpApp(tester, overrides:)` helper with `FakePlaybackEngine`, in-memory repos, `FakeAuthRepository`, `NoopSyncRepository` | **Yes** (`flutter test`) |
+| Sync logic | `test/features/sync` (not yet added) | `FakeRemoteStore` behind a `RemoteSyncStore` interface (Firestore impl is a thin adapter, not unit tested) | **Yes** (`flutter test`) |
 | Goldens | optional, later | `matchesGoldenFile` on Linux CI only | - |
 
 Rules: fakes over mocks (`mocktail` only for verifying interactions); no real network in tests (`http` is always
@@ -718,12 +720,12 @@ New dependencies are added **in the ticket that needs them**, with the version c
 
 | Risk | Mitigation |
 |---|---|
-| No local Flutter: every analyzer/compile error is a CI round-trip | Pure-Dart `podcast_core` with local `dart test`/`dart analyze`; no codegen; small commits; `dart format` before every push; modest lint set. |
+| Hosts without local Flutter (e.g. Android-only): every analyzer/compile error is a CI round-trip | On desktop hosts, run `flutter analyze` and `flutter test` locally; elsewhere, pure-Dart `podcast_core` still has local `dart test`/`dart analyze`, plus no codegen, small commits, `dart format` before every push, and a modest lint set. |
 | AGP 9.3 / Gradle 9.5 vs. plugin Android code (audio_service, just_audio, sqflite, Firebase) | All chosen plugins were released in 2026; the Flutter template flags (`newDsl=false`, `builtInKotlin=false`) are the compatibility mode. If a plugin fails, pin AGP to the newest 8.x line Flutter supports and note it in `docs/ci/CI.md`. |
 | `material_ui` migration is new; old snippets use `package:flutter/material.dart` | Mandatory import rule; deprecated import triggers `deprecated_member_use` infos which fail CI - quickly visible. |
 | Firebase project from 2020 may be inaccessible / Google sign-in SHA mismatch | Sign-in optional and fail-soft; owner checklist 9.6; app fully usable signed-out. |
 | Firebase adds APK size (~5-8 MB) and Gradle time | Accepted (owner decision); no Analytics/Crashlytics/Performance. |
-| sqflite + hand-written SQL bugs | Migration tests + DAO tests via `sqflite_common_ffi` in CI; small, documented schema. |
+| sqflite + hand-written SQL bugs | Migration tests + DAO tests via `sqflite_common_ffi` (`flutter test` locally on desktop hosts and in CI); small, documented schema. |
 | `sqlite3` build hooks on CI runner (for `sqflite_common_ffi`) | If hooks fail on ubuntu, set `hooks: user_defines: sqlite3: source: system` in `pubspec.yaml` (runner has libsqlite3). |
 | Background isolates (WorkManager) + DB concurrency | sqflite serializes per isolate only; background task uses short transactions; main isolate re-queries on resume. |
 | Android 14+ foreground-service restrictions when resuming from background | `androidStopForegroundOnPause: true` + notification resume; documented in audio_service README; test on device per PR checklist. |
