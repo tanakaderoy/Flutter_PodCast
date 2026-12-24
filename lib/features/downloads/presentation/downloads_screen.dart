@@ -72,7 +72,12 @@ class _UsageHeader extends ConsumerWidget {
     if (usage == null) return const SizedBox.shrink();
     final l10n = context.l10n;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, Space.sm),
+      padding: const EdgeInsets.fromLTRB(
+        Space.lg,
+        Space.md,
+        Space.lg,
+        Space.sm,
+      ),
       child: Semantics(
         header: true,
         child: Text(
@@ -95,7 +100,8 @@ class _DownloadTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     // Live row state, so progress updates without re-querying the join.
-    final info = ref.watch(downloadInfoProvider(entry.episode.id)) ?? entry.info;
+    final info =
+        ref.watch(downloadInfoProvider(entry.episode.id)) ?? entry.info;
     final percent = info.fraction == null
         ? null
         : (info.fraction! * 100).round();
@@ -106,10 +112,7 @@ class _DownloadTile extends ConsumerWidget {
         false,
       ),
       DownloadStatus.paused => (l10n.downloadPaused, false),
-      DownloadStatus.failed => (
-        downloadErrorMessage(l10n, info.error),
-        true,
-      ),
+      DownloadStatus.failed => (downloadErrorMessage(l10n, info.error), true),
       _ => (l10n.downloadQueued, false),
     };
     final colors = context.colors;
@@ -119,7 +122,12 @@ class _DownloadTile extends ConsumerWidget {
       child: InkWell(
         onTap: canPlay
             ? () => unawaited(
-                togglePlayback(context, ref, entry.episode.id, openPlayer: true),
+                togglePlayback(
+                  context,
+                  ref,
+                  entry.episode.id,
+                  openPlayer: true,
+                ),
               )
             : null,
         child: Padding(

@@ -125,76 +125,78 @@ class EpisodeRow extends StatelessWidget {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                  if (artworkUrl != null) ...[
-                    ArtworkImage(url: artworkUrl, size: Sizes.artRow),
-                    const SizedBox(width: Space.md),
-                  ],
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (meta.isNotEmpty)
-                          Text(
-                            meta,
-                            style: context.text.labelMedium?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                        const SizedBox(height: Space.xs),
-                        Text(
-                          title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.text.titleMedium?.copyWith(
-                            color: played ? colors.onSurfaceVariant : null,
-                          ),
-                        ),
-                        if (description case final desc?
-                            when desc.isNotEmpty) ...[
-                          const SizedBox(height: Space.xs),
-                          Text(
-                            desc,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.text.bodyMedium?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
+                        if (artworkUrl != null) ...[
+                          ArtworkImage(url: artworkUrl, size: Sizes.artRow),
+                          const SizedBox(width: Space.md),
                         ],
-                        const SizedBox(height: Space.sm),
-                        Wrap(
-                          spacing: Space.md,
-                          runSpacing: Space.xs,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            played
-                                ? TextButton.icon(
-                                    onPressed: onPlay,
-                                    icon: Icon(icon),
-                                    label: Text(chip),
-                                  )
-                                : FilledButton.tonalIcon(
-                                    onPressed: onPlay,
-                                    icon: Icon(icon),
-                                    label: Text(chip),
-                                  ),
-                            if (progress != null)
-                              SizedBox(
-                                width: 48,
-                                child: ExcludeSemantics(
-                                  child: LinearProgressIndicator(
-                                    value: progress,
-                                    backgroundColor:
-                                        context.podColors.progressTrack,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (meta.isNotEmpty)
+                                Text(
+                                  meta,
+                                  style: context.text.labelMedium?.copyWith(
+                                    color: colors.onSurfaceVariant,
                                   ),
                                 ),
+                              const SizedBox(height: Space.xs),
+                              Text(
+                                title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.text.titleMedium?.copyWith(
+                                  color: played
+                                      ? colors.onSurfaceVariant
+                                      : null,
+                                ),
                               ),
-                          ],
+                              if (description case final desc?
+                                  when desc.isNotEmpty) ...[
+                                const SizedBox(height: Space.xs),
+                                Text(
+                                  desc,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.text.bodyMedium?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: Space.sm),
+                              Wrap(
+                                spacing: Space.md,
+                                runSpacing: Space.xs,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  played
+                                      ? TextButton.icon(
+                                          onPressed: onPlay,
+                                          icon: Icon(icon),
+                                          label: Text(chip),
+                                        )
+                                      : FilledButton.tonalIcon(
+                                          onPressed: onPlay,
+                                          icon: Icon(icon),
+                                          label: Text(chip),
+                                        ),
+                                  if (progress != null)
+                                    SizedBox(
+                                      width: 48,
+                                      child: ExcludeSemantics(
+                                        child: LinearProgressIndicator(
+                                          value: progress,
+                                          backgroundColor:
+                                              context.podColors.progressTrack,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ],
-                    ),
-                  ),
-                ],
                     ),
                   ),
                 ),

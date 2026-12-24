@@ -30,7 +30,10 @@ final class BackgroundDownloadEngine implements DownloadEngine {
     _sub ??= _downloader.updates.listen(_onUpdate, onError: _onError);
     final l10n = deviceL10n();
     _downloader.configureNotification(
-      running: TaskNotification(l10n.downloadNotificationRunning, '{displayName}'),
+      running: TaskNotification(
+        l10n.downloadNotificationRunning,
+        '{displayName}',
+      ),
       complete: TaskNotification(
         l10n.downloadNotificationComplete,
         '{displayName}',

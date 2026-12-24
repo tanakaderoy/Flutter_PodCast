@@ -32,37 +32,40 @@ void main() {
     expect(await db.getVersion(), 2);
   });
 
-  test('upgrading a v1 database keeps downloads and adds the indexes', () async {
-    sqfliteFfiInit();
-    final old = await databaseFactoryFfiNoIsolate.openDatabase(
-      inMemoryDatabasePath,
-      options: OpenDatabaseOptions(
-        version: 1,
-        onConfigure: (d) => d.execute('PRAGMA foreign_keys = ON'),
-        onCreate: (d, v) => AppDatabase.migrate(d, 0, 1),
-      ),
-    );
-    await old.insert('podcasts', {'feed_url': 'f', 'title': 't'});
-    await old.insert('episodes', {
-      'id': 'f|1',
-      'feed_url': 'f',
-      'title': 'e',
-      'audio_url': 'https://a',
-      'first_seen_at': 1,
-    });
-    await old.insert('downloads', {
-      'episode_id': 'f|1',
-      'status': 3,
-      'updated_at': 1,
-    });
-    await AppDatabase.migrate(old, 1, 2);
-    expect(await old.query('downloads'), hasLength(1));
-    final names = (await old.rawQuery(
-      "SELECT name FROM sqlite_master WHERE type = 'index'",
-    )).map((r) => r['name']);
-    expect(names, containsAll(['downloads_task', 'downloads_status']));
-    await old.close();
-  });
+  test(
+    'upgrading a v1 database keeps downloads and adds the indexes',
+    () async {
+      sqfliteFfiInit();
+      final old = await databaseFactoryFfiNoIsolate.openDatabase(
+        inMemoryDatabasePath,
+        options: OpenDatabaseOptions(
+          version: 1,
+          onConfigure: (d) => d.execute('PRAGMA foreign_keys = ON'),
+          onCreate: (d, v) => AppDatabase.migrate(d, 0, 1),
+        ),
+      );
+      await old.insert('podcasts', {'feed_url': 'f', 'title': 't'});
+      await old.insert('episodes', {
+        'id': 'f|1',
+        'feed_url': 'f',
+        'title': 'e',
+        'audio_url': 'https://a',
+        'first_seen_at': 1,
+      });
+      await old.insert('downloads', {
+        'episode_id': 'f|1',
+        'status': 3,
+        'updated_at': 1,
+      });
+      await AppDatabase.migrate(old, 1, 2);
+      expect(await old.query('downloads'), hasLength(1));
+      final names = (await old.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'index'",
+      )).map((r) => r['name']);
+      expect(names, containsAll(['downloads_task', 'downloads_status']));
+      await old.close();
+    },
+  );
 
   test('foreign keys cascade from podcasts to episodes', () async {
     await db.insert('podcasts', {'feed_url': 'f', 'title': 't'});

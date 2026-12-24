@@ -123,7 +123,11 @@ final class DownloadInfo {
 /// A download joined with its episode, for lists.
 @immutable
 final class DownloadEntry {
-  const DownloadEntry({required this.info, required this.episode, this.podcast});
+  const DownloadEntry({
+    required this.info,
+    required this.episode,
+    this.podcast,
+  });
 
   final DownloadInfo info;
   final Episode episode;

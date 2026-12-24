@@ -303,8 +303,7 @@ class FakeDownloadRepository implements DownloadRepository {
       currentThen(read, _changes.stream.map((_) => read()));
 
   @override
-  Stream<Map<String, DownloadInfo>> watchAll() =>
-      _watch(() => Map.of(rows));
+  Stream<Map<String, DownloadInfo>> watchAll() => _watch(() => Map.of(rows));
 
   @override
   Stream<List<DownloadEntry>> watchEntries() => _watch(
@@ -397,9 +396,8 @@ class FakeDownloadEngine implements DownloadEngine {
 
   @override
   Future<Set<String>> activeTaskIds() async =>
-      active ?? {for (final r in requests) r.taskId}.difference(
-        canceled.toSet(),
-      );
+      active ??
+      {for (final r in requests) r.taskId}.difference(canceled.toSet());
 }
 
 /// In-memory [DownloadFiles] rooted at `/files`.

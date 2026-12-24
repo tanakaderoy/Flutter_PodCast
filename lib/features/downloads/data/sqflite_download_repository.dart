@@ -17,10 +17,11 @@ final class SqfliteDownloadRepository implements DownloadRepository {
   static DownloadInfo _info(Map<String, Object?> r) => DownloadInfo(
     episodeId: r['episode_id']! as String,
     taskId: r['task_id'] as String?,
-    status: DownloadStatus.values[(r['status']! as int).clamp(
-      0,
-      DownloadStatus.values.length - 1,
-    )],
+    status:
+        DownloadStatus.values[(r['status']! as int).clamp(
+          0,
+          DownloadStatus.values.length - 1,
+        )],
     relativePath: r['file_path'] as String?,
     bytesTotal: r['bytes_total'] as int?,
     bytesDone: r['bytes_done'] as int? ?? 0,
@@ -43,10 +44,9 @@ final class SqfliteDownloadRepository implements DownloadRepository {
   };
 
   @override
-  Stream<Map<String, DownloadInfo>> watchAll() => _bus.watch(
-    {'downloads'},
-    () async => {for (final i in await all()) i.episodeId: i},
-  );
+  Stream<Map<String, DownloadInfo>> watchAll() => _bus.watch({
+    'downloads',
+  }, () async => {for (final i in await all()) i.episodeId: i});
 
   @override
   Stream<List<DownloadEntry>> watchEntries() => _bus.watch(_tables, _entries);

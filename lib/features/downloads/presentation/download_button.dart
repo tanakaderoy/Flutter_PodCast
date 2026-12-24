@@ -53,7 +53,11 @@ Future<void> _run(Future<void> Function() action) async {
 /// retry, and delete once downloaded. [labeled] shows a text button (episode
 /// screen) and the failure reason; otherwise a 48dp icon button (rows).
 class DownloadButton extends ConsumerWidget {
-  const DownloadButton({super.key, required this.episode, this.labeled = false});
+  const DownloadButton({
+    super.key,
+    required this.episode,
+    this.labeled = false,
+  });
 
   final Episode episode;
   final bool labeled;
@@ -114,7 +118,8 @@ class DownloadButton extends ConsumerWidget {
         );
         label = l10n.downloadDownloaded;
         tooltip = l10n.downloadDeleteTooltip;
-        onPressed = () => unawaited(confirmDeleteDownload(context, ref, episode.id));
+        onPressed = () =>
+            unawaited(confirmDeleteDownload(context, ref, episode.id));
     }
 
     if (labeled) {
