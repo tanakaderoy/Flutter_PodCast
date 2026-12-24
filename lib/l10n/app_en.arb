@@ -572,5 +572,108 @@
         "type": "int"
       }
     }
+  },
+  "libraryImportOpml": "Import OPML",
+  "@libraryImportOpml": {
+    "description": "Secondary button on the empty Library screen to import subscriptions from an OPML file."
+  },
+  "opmlImportTitle": "Import subscriptions (OPML)",
+  "@opmlImportTitle": {
+    "description": "Settings row title for importing podcast subscriptions from an OPML file."
+  },
+  "opmlImportSubtitle": "Add shows from another podcast app",
+  "@opmlImportSubtitle": {
+    "description": "Settings row subtitle for OPML import."
+  },
+  "opmlExportTitle": "Export subscriptions (OPML)",
+  "@opmlExportTitle": {
+    "description": "Settings row title for exporting podcast subscriptions as an OPML file."
+  },
+  "opmlExportSubtitle": "Save or share your list of shows",
+  "@opmlExportSubtitle": {
+    "description": "Settings row subtitle for OPML export."
+  },
+  "opmlExportSubject": "Podcast subscriptions (OPML)",
+  "@opmlExportSubject": {
+    "description": "Share-sheet subject when exporting subscriptions as OPML."
+  },
+  "opmlExportEmpty": "No shows to export yet.",
+  "@opmlExportEmpty": {
+    "description": "Snackbar shown when exporting OPML with zero subscriptions."
+  },
+  "opmlImportingTitle": "Importing subscriptions",
+  "@opmlImportingTitle": {
+    "description": "Title of the progress dialog shown during OPML import."
+  },
+  "opmlImportingMessage": "Reading file…",
+  "@opmlImportingMessage": {
+    "description": "Progress text shown while parsing an OPML file before counts are known."
+  },
+  "opmlImportProgress": "{processed} of {total} subscriptions",
+  "@opmlImportProgress": {
+    "description": "Progress text showing how many OPML entries have been processed.",
+    "placeholders": {
+      "processed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "opmlImportCompleteTitle": "Import complete",
+  "@opmlImportCompleteTitle": {
+    "description": "Title of the summary dialog shown after OPML import finishes."
+  },
+  "opmlImportNoFeeds": "No podcast feeds found in this file.",
+  "@opmlImportNoFeeds": {
+    "description": "Summary message when an OPML document contained zero valid or invalid feeds."
+  },
+  "opmlImportAddedCount": "{count, plural, =0{No new shows added} =1{Added 1 show} other{Added {count} shows}}",
+  "@opmlImportAddedCount": {
+    "description": "Number of newly subscribed shows from an OPML import.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "opmlImportAlreadySubscribedCount": "{count, plural, =1{1 already followed} other{{count} already followed}}",
+  "@opmlImportAlreadySubscribedCount": {
+    "description": "Number of OPML feeds that were already followed.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "opmlImportFailedCount": "{count, plural, =1{1 failed to import} other{{count} failed to import}}",
+  "@opmlImportFailedCount": {
+    "description": "Number of OPML entries that failed validation or storage during import.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "opmlImportViewFailed": "View failed",
+  "@opmlImportViewFailed": {
+    "description": "Button that expands the list of failed OPML entries in the import summary dialog."
+  },
+  "opmlImportHideFailed": "Hide failed",
+  "@opmlImportHideFailed": {
+    "description": "Button that collapses the list of failed OPML entries in the import summary dialog."
+  },
+  "opmlInvalidFile": "This file isn't a valid OPML subscription list.",
+  "@opmlInvalidFile": {
+    "description": "Snackbar shown when the chosen OPML file cannot be parsed."
+  },
+  "opmlFileTooLarge": "This file is too large to import (max 5 MB).",
+  "@opmlFileTooLarge": {
+    "description": "Snackbar shown when the chosen OPML file exceeds the size limit."
+  },
+  "opmlDone": "Done",
+  "@opmlDone": {
+    "description": "Primary dismiss button on the OPML import summary dialog."
   }
 }

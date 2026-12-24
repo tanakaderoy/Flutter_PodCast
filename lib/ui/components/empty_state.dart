@@ -13,6 +13,8 @@ class EmptyState extends StatefulWidget {
     this.message,
     this.actionLabel,
     this.onAction,
+    this.secondaryActionLabel,
+    this.onSecondaryAction,
     this.isError = false,
   });
 
@@ -21,6 +23,8 @@ class EmptyState extends StatefulWidget {
   final String? message;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final String? secondaryActionLabel;
+  final VoidCallback? onSecondaryAction;
 
   /// Uses the error container colors.
   final bool isError;
@@ -126,6 +130,17 @@ class _EmptyStateState extends State<EmptyState> with TickerProviderStateMixin {
                 FilledButton.tonal(
                   onPressed: widget.onAction,
                   child: Text(widget.actionLabel!),
+                ),
+              ],
+              if (widget.secondaryActionLabel != null &&
+                  widget.onSecondaryAction != null) ...[
+                const SizedBox(height: Space.sm),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, Sizes.minTouch),
+                  ),
+                  onPressed: widget.onSecondaryAction,
+                  child: Text(widget.secondaryActionLabel!),
                 ),
               ],
             ],

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +9,7 @@ import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/widgets/async_value_view.dart';
 import 'package:pod_cast_app/core/widgets/top_level_scaffold.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
+import 'package:pod_cast_app/features/library/presentation/opml_actions.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 import 'package:pod_cast_app/ui/components/podcast_card.dart';
 
@@ -30,6 +33,9 @@ class LibraryScreen extends ConsumerWidget {
                 message: context.l10n.libraryEmptyMessage,
                 actionLabel: context.l10n.libraryEmptyAction,
                 onAction: () => context.go(Routes.home),
+                secondaryActionLabel: context.l10n.libraryImportOpml,
+                onSecondaryAction: () =>
+                    unawaited(importOpmlWithUi(context, ref)),
               )
             : LayoutBuilder(
                 builder: (context, c) => GridView.builder(
