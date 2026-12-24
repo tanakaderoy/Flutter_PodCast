@@ -50,16 +50,21 @@ final class ChapterList {
   /// Returns the active chapter at [position] using binary search, including
   /// chapters with `toc: false` so they can still drive artwork and titles.
   ///
-  /// Returns `null` when [chapters] is empty, [position] precedes the first
-  /// chapter, or the rightmost chapter with `start <= position` has an
-  /// explicit [Chapter.end] with `position >= end`.
+  /// If the latest chapter to start has already ended, this is the nearest
+  /// earlier chapter whose explicit [Chapter.end] is still after [position],
+  /// such as the segment around a short marker. Returns `null` when there is
+  /// none, including when [position] precedes the first chapter.
   Chapter? chapterAt(Duration position) {
     final idx = _rightmostStartAtOrBefore(chapters, position);
     if (idx < 0) return null;
-    final candidate = chapters[idx];
-    final end = candidate.end;
-    if (end != null && position >= end) return null;
-    return candidate;
+    final latest = chapters[idx];
+    final latestEnd = latest.end;
+    if (latestEnd == null || position < latestEnd) return latest;
+    for (var i = idx - 1; i >= 0; i--) {
+      final end = chapters[i].end;
+      if (end != null && position < end) return chapters[i];
+    }
+    return null;
   }
 
   /// Returns the first chapter starting strictly after [position].

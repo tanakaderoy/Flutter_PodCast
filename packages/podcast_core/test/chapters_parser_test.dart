@@ -276,6 +276,29 @@ void main() {
       expect(list.chapterAt(const Duration(minutes: 99))?.title, 'D');
     });
 
+    test('chapterAt returns to the enclosing chapter after a marker ends', () {
+      final list = ChapterList(
+        chapters: const [
+          Chapter(
+            start: Duration.zero,
+            end: Duration(seconds: 600),
+            title: 'Main',
+          ),
+          Chapter(
+            start: Duration(seconds: 60),
+            end: Duration(seconds: 90),
+            title: 'Marker',
+            toc: false,
+          ),
+          Chapter(start: Duration(seconds: 600), title: 'Next'),
+        ],
+      );
+      expect(list.chapterAt(const Duration(seconds: 75))?.title, 'Marker');
+      expect(list.chapterAt(const Duration(seconds: 90))?.title, 'Main');
+      expect(list.chapterAt(const Duration(seconds: 100))?.title, 'Main');
+      expect(list.chapterAt(const Duration(seconds: 600))?.title, 'Next');
+    });
+
     test('sorts stably across duplicate timestamps in large lists', () {
       final raw = [
         for (var i = 0; i < 60; i++)
