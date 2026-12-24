@@ -121,4 +121,84 @@ void main() {
       ]);
     });
   });
+
+  group('block structure inside anchors', () {
+    test('plain text matches the output without anchor handling', () {
+      expect(
+        htmlToPlainText('<a href="https://a.example"><p>text</p></a>'),
+        'text',
+      );
+      expect(
+        htmlToPlainText(
+          '<p>a</p><a href="https://a.example"><div>b</div><div>c</div></a>'
+          '<p>d</p>',
+        ),
+        'a\n\nb\n\nc\n\nd',
+      );
+      expect(htmlToPlainText('x<a href="https://a.example"><br></a>y'), 'x\ny');
+    });
+
+    test('ranges point at the anchor text', () {
+      final n = RichNotes.fromHtml(
+        '<p>a</p><a href="https://a.example"><div>b</div><div>c</div></a>'
+        '<p>d</p>',
+      );
+      expect(n.links.map((l) => n.text.substring(l.start, l.end)), ['b', 'c']);
+      final m = RichNotes.fromHtml(
+        '<a href="https://a.example"> one <b>two</b> three</a>',
+      );
+      expect(m.text, 'one two three');
+      expect(m.links.single.start, 0);
+      expect(m.links.single.end, m.text.length);
+    });
+  });
+
+  group('edge cases', () {
+    test('http hosts need a dot', () {
+      expect(found('see http://www. and http://www.example.com'), [
+        'http://www.example.com',
+      ]);
+    });
+
+    test('tabs and newlines in hrefs are dropped', () {
+      expect(
+        normalizeLink('https://a.example/a\n\tb'),
+        Uri.parse('https://a.example/ab'),
+      );
+    });
+
+    test('full-width closing punctuation is trimmed', () {
+      expect(found('見て https://a.example/x。 次https://b.example/y）'), [
+        'https://a.example/x',
+        'https://b.example/y',
+      ]);
+    });
+  });
+
+  group('performance', () {
+    Duration time(void Function() f) {
+      final sw = Stopwatch()..start();
+      f();
+      return sw.elapsed;
+    }
+
+    const limit = Duration(milliseconds: 500);
+
+    test('long dotted and bracketed urls', () {
+      final dots = 'https://a${'.' * 200000}';
+      final parens = 'https://a/${'(' * 100000}${')' * 100000}';
+      expect(time(() => findLinks(dots)), lessThan(limit));
+      expect(time(() => findLinks(parens)), lessThan(limit));
+    });
+
+    test('thousands of anchors and bare urls (~200k chars)', () {
+      final html = List.generate(
+        3000,
+        (i) => '<a href="https://a.example/$i">l$i</a> https://b.example/$i',
+      ).join(' ');
+      late RichNotes n;
+      expect(time(() => n = RichNotes.fromHtml(html)), lessThan(limit * 2));
+      expect(n.links, hasLength(6000));
+    });
+  });
 }

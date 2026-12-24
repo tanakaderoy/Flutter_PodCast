@@ -92,12 +92,18 @@ class _TimestampTextState extends State<TimestampText> {
     final links = onLink == null
         ? const <LinkMatch>[]
         : (widget.links ?? findLinks(widget.text));
-    final matches = [
-      for (final m in findTimestamps(widget.text))
-        if ((limit == null || m.position <= limit) &&
-            !links.any((l) => m.start < l.end && l.start < m.end))
-          m,
-    ];
+    // Both lists are sorted, so one pass drops timestamps inside links.
+    final sortedLinks = [...links]..sort((a, b) => a.start.compareTo(b.start));
+    var li = 0;
+    final matches = <TimestampMatch>[];
+    for (final m in findTimestamps(widget.text)) {
+      if (limit != null && m.position > limit) continue;
+      while (li < sortedLinks.length && sortedLinks[li].end <= m.start) {
+        li++;
+      }
+      if (li < sortedLinks.length && sortedLinks[li].start < m.end) continue;
+      matches.add(m);
+    }
     final base = widget.style ?? DefaultTextStyle.of(context).style;
     final link = base.copyWith(
       color: context.colors.primary,
@@ -117,7 +123,7 @@ class _TimestampTextState extends State<TimestampText> {
         (
           start: l.start,
           end: l.end,
-          onTap: () => onLink!(l.uri),
+          onTap: () => widget.onLink?.call(l.uri),
           label: l10n.linkSemantics(l.uri.host),
         ),
     ]..sort((a, b) => a.start.compareTo(b.start));

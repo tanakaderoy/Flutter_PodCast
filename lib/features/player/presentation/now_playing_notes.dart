@@ -6,13 +6,14 @@ import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
+import 'package:pod_cast_app/features/podcast/data/notes_providers.dart';
 import 'package:pod_cast_app/features/podcast/presentation/episode_actions.dart';
 import 'package:pod_cast_app/ui/components/timestamp_text.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 /// The playing episode's show notes under the Now Playing controls, as the
 /// same plain text the episode screen shows. Renders nothing without notes.
-class NowPlayingNotes extends StatelessWidget {
+class NowPlayingNotes extends ConsumerWidget {
   const NowPlayingNotes({
     super.key,
     required this.episode,
@@ -25,9 +26,9 @@ class NowPlayingNotes extends StatelessWidget {
   final EdgeInsetsGeometry padding;
 
   @override
-  Widget build(BuildContext context) {
-    final notes = RichNotes.fromHtml(
-      episode.contentHtml ?? episode.description,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final notes = ref.watch(
+      richNotesProvider(episode.contentHtml ?? episode.description),
     );
     if (notes.text.isEmpty) return const SizedBox.shrink();
     return Padding(
