@@ -25,7 +25,7 @@ void main() {
     ep = testEpisode(feed, 1);
     repo.feeds[ep.id] = feed;
     manager = DownloadManager(
-      repository: repo,
+      repo: repo,
       engine: engine,
       files: files,
       clock: () => DateTime.utc(2026, 1, 1),
@@ -243,7 +243,7 @@ void main() {
       updatedAt: t,
     );
     final m = DownloadManager(
-      repository: repo,
+      repo: repo,
       engine: engine,
       files: files,
       clock: () => t,

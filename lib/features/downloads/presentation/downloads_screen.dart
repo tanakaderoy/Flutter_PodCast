@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/utils/format_bytes.dart';
 import 'package:pod_cast_app/core/widgets/async_value_view.dart';

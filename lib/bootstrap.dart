@@ -40,7 +40,7 @@ Future<void> bootstrap() async {
   final bus = TableChangeBus();
   final appPrefs = AppPreferences(SharedPrefsKeyValueStore(prefs));
   final downloads = DownloadManager(
-    repository: SqfliteDownloadRepository(db, bus),
+    repo: SqfliteDownloadRepository(db, bus),
     engine: BackgroundDownloadEngine(),
     files: AppSupportDownloadFiles(),
     clock: DateTime.now,

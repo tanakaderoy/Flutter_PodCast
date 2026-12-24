@@ -21,16 +21,12 @@ import 'package:podcast_core/podcast_core.dart';
 /// canceled task never touch a newer one.
 class DownloadManager {
   DownloadManager({
-    required DownloadRepository repository,
-    required DownloadEngine engine,
-    required DownloadFiles files,
-    required DateTime Function() clock,
-    required bool Function() wifiOnly,
-  }) : _repo = repository,
-       _engine = engine,
-       _files = files,
-       _clock = clock,
-       _wifiOnly = wifiOnly;
+    required this._repo,
+    required this._engine,
+    required this._files,
+    required this._clock,
+    required this._wifiOnly,
+  });
 
   static final _log = Logger('DownloadManager');
 

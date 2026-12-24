@@ -20,14 +20,16 @@ final class BackgroundDownloadEngine implements DownloadEngine {
 
   final FileDownloader _downloader;
   final _events = StreamController<EngineEvent>.broadcast();
-  StreamSubscription<TaskUpdate>? _sub;
+  final _subs = <StreamSubscription<TaskUpdate>>[];
 
   @override
   Stream<EngineEvent> get events => _events.stream;
 
   @override
   Future<void> start() async {
-    _sub ??= _downloader.updates.listen(_onUpdate, onError: _onError);
+    if (_subs.isEmpty) {
+      _subs.add(_downloader.updates.listen(_onUpdate, onError: _onError));
+    }
     final l10n = deviceL10n();
     _downloader.configureNotification(
       running: TaskNotification(

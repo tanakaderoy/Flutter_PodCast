@@ -29,7 +29,7 @@ final downloadFilesProvider = Provider<DownloadFiles>(
 final downloadManagerProvider = Provider<DownloadManager>((ref) {
   final prefs = ref.watch(appPreferencesProvider);
   final manager = DownloadManager(
-    repository: ref.watch(downloadRepositoryProvider),
+    repo: ref.watch(downloadRepositoryProvider),
     engine: ref.watch(downloadEngineProvider),
     files: ref.watch(downloadFilesProvider),
     clock: ref.watch(clockProvider),
