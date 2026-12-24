@@ -364,6 +364,8 @@ void main() {
     expect(mid.height, lessThan(914));
     expect(mid.height, greaterThan(300));
 
+    // The collapse, then the mini-player's exit.
+    await settle(tester);
     await settle(tester);
     expect(find.byType(NowPlayingScreen), findsNothing);
     expect(find.byType(MiniPlayer), findsNothing);
