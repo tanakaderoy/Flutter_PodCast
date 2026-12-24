@@ -272,6 +272,39 @@ void main() {
     expect(handler.currentSnapshot.playing, isTrue);
   });
 
+  test('the default speed survives restore, reload, retry and stop', () async {
+    void expectSpeed() {
+      expect(player.speed, 1.5);
+      expect(handler.currentSnapshot.speed, 1.5);
+      expect(handler.playbackState.value.speed, 1.5);
+    }
+
+    // As at launch: the setting is applied before anything is loaded.
+    await handler.setSpeed(1.5);
+    handler.restoreEpisode(testEpisode(feed, 1));
+    await pumpEventQueue();
+    expectSpeed();
+    await handler.play();
+    expectSpeed();
+    player.emitError(stalePosition: Duration.zero);
+    await pumpEventQueue();
+    expect(handler.currentSnapshot.failed, isTrue);
+    expectSpeed();
+    await handler.play();
+    expect(handler.currentSnapshot.playing, isTrue);
+    expectSpeed();
+    await handler.stop();
+    await handler.play();
+    expectSpeed();
+
+    // Changing it while nothing is loaded reaches the UI and the OS too.
+    await handler.stop();
+    await handler.setSpeed(2);
+    await pumpEventQueue();
+    expect(handler.currentSnapshot.speed, 2);
+    expect(handler.playbackState.value.speed, 2);
+  });
+
   test('restoring never replaces what the user already chose', () async {
     final gate = player.gates['1.mp3'] = Completer<void>();
     final loading = handler.playEpisode(testEpisode(feed, 1));
