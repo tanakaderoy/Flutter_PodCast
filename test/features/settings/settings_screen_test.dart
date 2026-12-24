@@ -631,4 +631,39 @@ void main() {
     await tester.pump();
     expect(engine.speeds, [1.5, 2.0]);
   });
+
+  testWidgets('the speed slider reads its value as a multiplier', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await pumpApp(
+      tester,
+      initialLocation: '/settings',
+      overrides: [
+        wallpaperColorsSupportedProvider.overrideWith((_) async => false),
+      ],
+    );
+    await settle(tester);
+    await _scrollTo(tester, find.text('Default speed'));
+    await tester.tap(find.text('Default speed'));
+    await settle(tester);
+
+    expect(
+      tester.getSemantics(find.byType(Slider)),
+      matchesSemantics(
+        label: 'Playback speed',
+        value: '1.0×',
+        increasedValue: '1.05×',
+        decreasedValue: '0.95×',
+        isSlider: true,
+        isFocusable: true,
+        hasEnabledState: true,
+        isEnabled: true,
+        hasIncreaseAction: true,
+        hasDecreaseAction: true,
+        hasFocusAction: true,
+      ),
+    );
+    handle.dispose();
+  });
 }

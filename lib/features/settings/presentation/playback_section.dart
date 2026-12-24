@@ -220,17 +220,22 @@ class _PlaybackSpeedSheet extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: Space.sm),
-            Semantics(
-              label: l10n.settingsPlaybackSpeedSliderLabel,
-              value: formatted,
-              child: Slider(
-                value: speed.clamp(kMinPlaybackSpeed, kMaxPlaybackSpeed),
-                min: kMinPlaybackSpeed,
-                max: kMaxPlaybackSpeed,
-                divisions: divisions,
-                label: formatted,
-                onChangeStart: (_) => unawaited(AppHaptics.selectionClick()),
-                onChanged: update,
+            // Merged so that the slider node itself carries the name. No value
+            // bubble (it would be merged into the name); the readout above
+            // already shows the value.
+            MergeSemantics(
+              child: Semantics(
+                label: l10n.settingsPlaybackSpeedSliderLabel,
+                child: Slider(
+                  value: speed.clamp(kMinPlaybackSpeed, kMaxPlaybackSpeed),
+                  min: kMinPlaybackSpeed,
+                  max: kMaxPlaybackSpeed,
+                  divisions: divisions,
+                  semanticFormatterCallback: (value) => l10n
+                      .settingsPlaybackSpeedValue(formatPlaybackSpeed(value)),
+                  onChangeStart: (_) => unawaited(AppHaptics.selectionClick()),
+                  onChanged: update,
+                ),
               ),
             ),
             const SizedBox(height: Space.sm),
