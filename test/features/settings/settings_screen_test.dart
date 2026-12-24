@@ -301,62 +301,57 @@ void main() {
     expect(find.text('Continue playing'), findsNothing);
   });
 
-  testWidgets(
-    'wi-fi, reduce animations, and haptics persist and apply',
-    (tester) async {
-      tester.platformDispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: false);
-      addTearDown(
-        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
-      );
-      addTearDown(() => AppHaptics.enabled = true);
+  testWidgets('wi-fi, reduce animations, and haptics persist and apply', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: false);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    addTearDown(() => AppHaptics.enabled = true);
 
-      final store = InMemoryKeyValueStore(onboardingDone: true);
-      final engine = FakeDownloadEngine();
-      final c = await pumpApp(
-        tester,
-        initialLocation: '/settings',
-        store: store,
-        downloadEngine: engine,
-        overrides: [
-          wallpaperColorsSupportedProvider.overrideWith((_) async => false),
-        ],
-      );
-      await settle(tester);
+    final store = InMemoryKeyValueStore(onboardingDone: true);
+    final engine = FakeDownloadEngine();
+    final c = await pumpApp(
+      tester,
+      initialLocation: '/settings',
+      store: store,
+      downloadEngine: engine,
+      overrides: [
+        wallpaperColorsSupportedProvider.overrideWith((_) async => false),
+      ],
+    );
+    await settle(tester);
 
-      await _scrollTo(tester, find.text('Download on Wi-Fi only'));
-      await tester.tap(find.text('Download on Wi-Fi only'));
-      await settle(tester);
-      expect(store.getBool('download_wifi_only'), isFalse);
-      // The platform and the Downloads screen see the change too.
-      expect(engine.wifiSettings, [false]);
-      expect(c.read(downloadWifiOnlyProvider), isFalse);
+    await _scrollTo(tester, find.text('Download on Wi-Fi only'));
+    await tester.tap(find.text('Download on Wi-Fi only'));
+    await settle(tester);
+    expect(store.getBool('download_wifi_only'), isFalse);
+    // The platform and the Downloads screen see the change too.
+    expect(engine.wifiSettings, [false]);
+    expect(c.read(downloadWifiOnlyProvider), isFalse);
 
-      await _scrollTo(tester, find.text('Reduce animations'));
-      final beforeCtx = tester.element(find.byType(SettingsScreen));
-      expect(MediaQuery.disableAnimationsOf(beforeCtx), isFalse);
+    await _scrollTo(tester, find.text('Reduce animations'));
+    final beforeCtx = tester.element(find.byType(SettingsScreen));
+    expect(MediaQuery.disableAnimationsOf(beforeCtx), isFalse);
 
-      await tester.tap(find.text('Reduce animations'));
-      await settle(tester);
-      final afterCtx = tester.element(find.byType(SettingsScreen));
-      expect(store.getBool('reduce_animations'), isTrue);
-      expect(MediaQuery.disableAnimationsOf(afterCtx), isTrue);
-      expect(
-        Theme.of(afterCtx)
-            .pageTransitionsTheme
-            .builders[TargetPlatform.android],
-        isA<FadePageTransitionsBuilder>(),
-      );
+    await tester.tap(find.text('Reduce animations'));
+    await settle(tester);
+    final afterCtx = tester.element(find.byType(SettingsScreen));
+    expect(store.getBool('reduce_animations'), isTrue);
+    expect(MediaQuery.disableAnimationsOf(afterCtx), isTrue);
+    expect(
+      Theme.of(afterCtx).pageTransitionsTheme.builders[TargetPlatform.android],
+      isA<FadePageTransitionsBuilder>(),
+    );
 
-      await _scrollTo(tester, find.text('Haptic feedback'));
-      expect(AppHaptics.enabled, isTrue);
-      await tester.tap(find.text('Haptic feedback'));
-      await settle(tester);
-      expect(store.getBool('haptic_feedback'), isFalse);
-      expect(AppHaptics.enabled, isFalse);
-      expect(c.read(appBehaviorSettingsProvider).hapticFeedback, isFalse);
-    },
-  );
+    await _scrollTo(tester, find.text('Haptic feedback'));
+    expect(AppHaptics.enabled, isTrue);
+    await tester.tap(find.text('Haptic feedback'));
+    await settle(tester);
+    expect(store.getBool('haptic_feedback'), isFalse);
+    expect(AppHaptics.enabled, isFalse);
+    expect(c.read(appBehaviorSettingsProvider).hapticFeedback, isFalse);
+  });
 
   testWidgets('storage usage, delete played, and delete all confirmations', (
     tester,
@@ -562,4 +557,58 @@ void main() {
       }
     },
   );
+
+  testWidgets('a confirmed delete survives a resize across 600dp', (
+    tester,
+  ) async {
+    final (repo, files) = _downloads(2);
+    await pumpApp(
+      tester,
+      initialLocation: '/settings',
+      downloads: repo,
+      downloadFiles: files,
+      overrides: [
+        wallpaperColorsSupportedProvider.overrideWith((_) async => false),
+      ],
+    );
+    await settle(tester);
+
+    await _scrollTo(tester, find.text('Delete all downloads'));
+    await tester.tap(find.text('Delete all downloads'));
+    await settle(tester);
+
+    tester.view.physicalSize = const Size(840, 892);
+    await settle(tester);
+    await tester.tap(find.text('Delete'));
+    await settle(tester);
+
+    expect(repo.rows, isEmpty);
+    expect(files.sizes, isEmpty);
+    expect(find.text('Deleted 2 downloads'), findsOneWidget);
+  });
+
+  testWidgets('the selected category survives a resize across 600dp', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      initialLocation: '/settings',
+      size: const Size(840, 892),
+      overrides: [
+        wallpaperColorsSupportedProvider.overrideWith((_) async => false),
+      ],
+    );
+    await settle(tester);
+    await tester.tap(find.text('Playback'));
+    await settle(tester);
+
+    for (final width in [412.0, 840.0]) {
+      tester.view.physicalSize = Size(width, 892);
+      await settle(tester);
+    }
+
+    expect(find.byType(VerticalDivider), findsOneWidget);
+    expect(find.text('Default speed'), findsOneWidget);
+    expect(find.text('Sign in to sync'), findsNothing);
+  });
 }

@@ -37,17 +37,17 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   SettingsCategory _selected = SettingsCategory.account;
 
-  Widget _buildSection(
-    SettingsCategory category, {
-    required bool compact,
-  }) => switch (category) {
-    SettingsCategory.account => AccountSection(compact: compact),
-    SettingsCategory.appearance => AppearanceSection(compact: compact),
-    SettingsCategory.playback => PlaybackSection(compact: compact),
-    SettingsCategory.downloads => DownloadsStorageSection(compact: compact),
-    SettingsCategory.accessibility => AccessibilitySection(compact: compact),
-    SettingsCategory.about => AboutSection(compact: compact),
-  };
+  Widget _buildSection(SettingsCategory category, {required bool compact}) =>
+      switch (category) {
+        SettingsCategory.account => AccountSection(compact: compact),
+        SettingsCategory.appearance => AppearanceSection(compact: compact),
+        SettingsCategory.playback => PlaybackSection(compact: compact),
+        SettingsCategory.downloads => DownloadsStorageSection(compact: compact),
+        SettingsCategory.accessibility => AccessibilitySection(
+          compact: compact,
+        ),
+        SettingsCategory.about => AboutSection(compact: compact),
+      };
 
   String _categoryLabel(AppLocalizations l10n, SettingsCategory category) =>
       switch (category) {

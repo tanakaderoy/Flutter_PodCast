@@ -68,9 +68,11 @@ class _DownloadsStorageSectionState
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true) return;
 
-    setState(() => _busy = true);
+    // A resize across 600dp while the dialog is open replaces this section;
+    // the confirmed delete still runs, using what was read above.
+    if (mounted) setState(() => _busy = true);
     try {
       final result = playedOnly
           ? await manager.removePlayed()
@@ -116,11 +118,7 @@ class _DownloadsStorageSectionState
           value: wifiOnly,
           onChanged: (value) {
             unawaited(AppHaptics.selectionClick());
-            unawaited(
-              ref
-                  .read(downloadWifiOnlyProvider.notifier)
-                  .set(value),
-            );
+            unawaited(ref.read(downloadWifiOnlyProvider.notifier).set(value));
           },
         ),
         ListTile(
