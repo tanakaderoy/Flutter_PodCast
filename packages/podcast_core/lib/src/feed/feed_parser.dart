@@ -171,12 +171,7 @@ final class FeedParser {
         _text(item.getElement('episode', namespaceUri: FeedNamespaces.itunes)),
       ),
       link: SafeUrl.parse(_text(item.getElement('link')))?.toString(),
-      chaptersUrl: SafeUrl.httpsString(
-        _attr(
-          item.getElement('chapters', namespaceUri: FeedNamespaces.podcast),
-          'url',
-        ),
-      ),
+      chaptersUrl: _chaptersUrl(item),
       transcripts: transcripts,
     );
   }
@@ -208,6 +203,26 @@ int? _positiveInt(String? raw) {
 bool _explicit(XmlElement? e) {
   final v = _text(e)?.toLowerCase();
   return v == 'yes' || v == 'true' || v == 'explicit';
+}
+
+/// The JSON chapters link, else the first untyped one. Links declaring another
+/// type (XML and so on) are skipped, as only JSON can be read.
+String? _chaptersUrl(XmlElement item) {
+  String? untyped;
+  for (final el in item.findElements(
+    'chapters',
+    namespaceUri: FeedNamespaces.podcast,
+  )) {
+    final url = SafeUrl.httpsString(_attr(el, 'url'));
+    if (url == null) continue;
+    final type = _attr(el, 'type')?.toLowerCase();
+    if (type == null) {
+      untyped ??= url;
+    } else if (type.contains('json')) {
+      return url;
+    }
+  }
+  return untyped;
 }
 
 String? _cap(String? s, int max) =>
