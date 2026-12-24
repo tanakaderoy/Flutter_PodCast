@@ -80,7 +80,7 @@ The preview variant is switched on with the Gradle property `preview=true` (`--a
 
 How the keys reach the build:
 
-1. The setup action decodes the keystore input to `$RUNNER_TEMP/release.jks`, exports `ANDROID_KEYSTORE_PATH`, and reports `signed-with` (`preview-keystore` in CI, `release-keystore` in releases).
+1. The setup action decodes the keystore input to `$RUNNER_TEMP/release.jks`, exports `ANDROID_KEYSTORE_PATH`, and reports `signed-with` (`pr-build-key` in CI, `release-keystore` in releases).
 2. The build step exports `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` from the matching secrets.
 3. `android/app/build.gradle.kts` reads these env vars (snippet below).
 

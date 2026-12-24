@@ -46,7 +46,7 @@ jobs:
           # PR builds use the separate PREVIEW keystore only (never the release
           # key). Secrets are empty for PRs from forks -> debug-signing fallback.
           keystore-base64: ${{ secrets.PREVIEW_KEYSTORE_BASE64 }}
-          keystore-name: preview-keystore
+          keystore-name: pr-build-key
 
       - name: Check formatting
         run: |
@@ -178,7 +178,7 @@ jobs:
           marker='<!-- ci-apk-comment -->'
           short="${SHA::7}"
           if [ "$RESULT" = "success" ] && [ -n "$URL" ]; then
-            if [ "$SIGNED" = "preview-keystore" ]; then
+            if [ "$SIGNED" = "pr-build-key" ]; then
               sign_note="**Podcast Preview** app (separate package, installs next to the real app). Signed with the preview keystore: installs over earlier preview builds."
             else
               sign_note="**Warning:** signed with a throwaway debug key. Uninstall the existing app first, or add the signing secrets (run scripts/setup_signing.sh, see docs/ci/CI.md)."
