@@ -48,18 +48,24 @@ class ShareButton extends ConsumerWidget {
     Duration current() =>
         ref.read(positionProvider).value ??
         ref.read(playbackEngineProvider).currentSnapshot.position;
+    // Zero means nothing meaningful to link to: share without a time.
+    Duration? shareTime() {
+      final at = current();
+      return at > Duration.zero ? at : null;
+    }
+
     if (alwaysAtCurrentTime) {
       return IconButton(
-        tooltip: l10n.shareAtCurrentTime(formatClock(current())),
+        tooltip: l10n.shareTooltip,
         icon: const Icon(Icons.share_rounded),
-        onPressed: () => unawaited(_share(ref, l10n, current())),
+        onPressed: () => unawaited(_share(ref, l10n, shareTime())),
       );
     }
     return PopupMenuButton<bool>(
       tooltip: l10n.shareTooltip,
       icon: const Icon(Icons.share_rounded),
       onSelected: (atTime) =>
-          unawaited(_share(ref, l10n, atTime ? current() : null)),
+          unawaited(_share(ref, l10n, atTime ? shareTime() : null)),
       itemBuilder: (context) => [
         PopupMenuItem(value: false, child: Text(l10n.shareEpisode)),
         PopupMenuItem(

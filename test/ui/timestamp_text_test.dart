@@ -1,0 +1,64 @@
+import 'package:flutter/semantics.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/theme/app_theme.dart';
+import 'package:pod_cast_app/l10n/gen/app_localizations.dart';
+import 'package:pod_cast_app/ui/components/timestamp_text.dart';
+
+void main() {
+  Widget host(Widget child) => MaterialApp(
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    theme: AppTheme.light(),
+    home: Scaffold(body: child),
+  );
+
+  TextSpan spanOf(WidgetTester tester) =>
+      tester.widget<SelectableText>(find.byType(SelectableText)).textSpan!
+          as TextSpan;
+
+  testWidgets('a parent rebuild keeps the same span instance', (tester) async {
+    Widget build() =>
+        host(TimestampText(text: 'Intro 0:00 and 12:34', onTimestamp: (_) {}));
+    await tester.pumpWidget(build());
+    final first = spanOf(tester);
+    await tester.pumpWidget(build());
+    expect(identical(spanOf(tester), first), isTrue);
+  });
+
+  testWidgets('changed text rebuilds the span', (tester) async {
+    await tester.pumpWidget(
+      host(TimestampText(text: 'a 1:00', onTimestamp: (_) {})),
+    );
+    final first = spanOf(tester);
+    await tester.pumpWidget(
+      host(TimestampText(text: 'a 2:00', onTimestamp: (_) {})),
+    );
+    expect(identical(spanOf(tester), first), isFalse);
+  });
+
+  testWidgets('timestamps are exposed to screen readers and tappable', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    Duration? tapped;
+    await tester.pumpWidget(
+      host(
+        TimestampText(
+          text: 'Topic at 12:34 here',
+          onTimestamp: (p) => tapped = p,
+        ),
+      ),
+    );
+    final finder = find.bySemanticsLabel('Play from 12:34');
+    expect(finder, findsOneWidget);
+    final data = tester.getSemantics(finder);
+    expect(data.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    tester.binding.pipelineOwner.semanticsOwner!.performAction(
+      data.id,
+      SemanticsAction.tap,
+    );
+    expect(tapped, const Duration(minutes: 12, seconds: 34));
+    handle.dispose();
+  });
+}

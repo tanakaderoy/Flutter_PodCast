@@ -35,11 +35,11 @@ void main() {
     );
   });
 
-  test('apple link carries t= seconds', () {
+  test('apple show link never carries t=', () {
     final e = episode.copyWith(link: '');
     expect(
       shareLink(e, podcast, at: const Duration(hours: 1, seconds: 5)),
-      'https://podcasts.apple.com/podcast/id42?t=3605',
+      'https://podcasts.apple.com/podcast/id42',
     );
     expect(shareLink(e, podcast), 'https://podcasts.apple.com/podcast/id42');
   });

@@ -5,10 +5,10 @@ import 'package:podcast_core/podcast_core.dart';
 /// Builds the text handed to the system share sheet.
 ///
 /// The link is the episode page, else the podcast's Apple Podcasts page, else
-/// the audio file. With [at], the headline says "(at 12:34)" and the link gets
-/// a `t=` hint where its target understands one: Apple Podcasts pages take
-/// `?t=<seconds>` and plain media files take the `#t=<seconds>` fragment.
-/// Episode pages of unknown sites are left untouched.
+/// the audio file. With [at], the headline says "(at 12:34)". Plain media
+/// files also get the `#t=<seconds>` fragment. Apple Podcasts show pages are
+/// left untouched: Apple only honours `t=` on episode URLs (`?i=<trackId>`),
+/// which our models do not carry. Episode pages of unknown sites are too.
 String buildShareText(
   AppLocalizations l10n, {
   required Episode episode,
@@ -31,8 +31,7 @@ String? shareLink(Episode episode, Podcast? podcast, {Duration? at}) {
   if (page != null) return page.toString();
   final id = podcast?.itunesId;
   if (id != null) {
-    final base = 'https://podcasts.apple.com/podcast/id$id';
-    return seconds == null ? base : '$base?t=$seconds';
+    return 'https://podcasts.apple.com/podcast/id$id';
   }
   final audio = SafeUrl.parse(episode.audioUrl);
   if (audio == null) return null;

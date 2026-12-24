@@ -29,6 +29,26 @@ class TimestampText extends StatefulWidget {
 class _TimestampTextState extends State<TimestampText> {
   final _recognizers = <TapGestureRecognizer>[];
 
+  /// Built lazily (it needs theme and l10n, unavailable in initState) and
+  /// kept across parent rebuilds so a selection in the text survives.
+  TextSpan? _span;
+
+  @override
+  void didUpdateWidget(TimestampText old) {
+    super.didUpdateWidget(old);
+    if (old.text != widget.text ||
+        old.maxPosition != widget.maxPosition ||
+        old.style != widget.style) {
+      _span = null;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _span = null; // theme or locale changed
+  }
+
   @override
   void dispose() {
     _disposeRecognizers();
@@ -42,10 +62,11 @@ class _TimestampTextState extends State<TimestampText> {
     _recognizers.clear();
   }
 
-  @override
-  Widget build(BuildContext context) {
+  TextSpan _buildSpan(BuildContext context) {
     _disposeRecognizers();
     final max = widget.maxPosition;
+    // A feed duration shorter than the real audio hides later timestamps; that
+    // is by design, a link past the end could not be played anyway.
     final matches = [
       for (final m in findTimestamps(widget.text))
         if (max == null || m.position <= max) m,
@@ -80,6 +101,12 @@ class _TimestampTextState extends State<TimestampText> {
     if (cursor < widget.text.length) {
       spans.add(TextSpan(text: widget.text.substring(cursor)));
     }
-    return SelectableText.rich(TextSpan(style: base, children: spans));
+    return TextSpan(style: base, children: spans);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final span = _span ??= _buildSpan(context);
+    return SelectableText.rich(span);
   }
 }

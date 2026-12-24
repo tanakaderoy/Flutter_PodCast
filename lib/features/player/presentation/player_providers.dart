@@ -125,7 +125,7 @@ class PlayerController extends Notifier<void> {
     }
     final repo = ref.read(podcastRepositoryProvider);
     final episode = await repo.episode(episodeId);
-    if (episode == null) return;
+    if (episode == null) throw PlaybackUnavailable(episodeId);
     final podcast = await repo.podcast(episode.feedUrl);
     await _engine.playEpisode(episode, podcast: podcast, startAt: position);
   }
