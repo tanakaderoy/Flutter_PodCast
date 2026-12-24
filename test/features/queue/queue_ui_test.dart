@@ -185,6 +185,35 @@ void main() {
     expect(queue.ids, [_ids[1]]);
   });
 
+  testWidgets('search results offer the queue actions', (tester) async {
+    final podcasts = FakePodcastRepository()
+      ..put(const Podcast(feedUrl: _feed, title: 'Show'), _episodes);
+    final queue = FakeQueueRepository();
+    for (final e in _episodes) {
+      queue.known[e.id] = QueuedEpisode(e);
+    }
+    final c = await pumpApp(
+      tester,
+      podcasts: podcasts,
+      queue: queue,
+      size: const Size(412, 1600),
+    );
+    routerOf(c).go('/home/podcast?feedUrl=${Uri.encodeComponent(_feed)}');
+    await settle(tester);
+    await tester.tap(find.byTooltip('Search episodes'));
+    await settle(tester);
+    await tester.enterText(find.byType(SearchBar), 'episode 2');
+    await settle(tester);
+    await settle(tester);
+
+    expect(find.byType(QueueButton), findsOneWidget);
+    await tester.tap(find.byType(QueueButton));
+    await settle(tester);
+    await tester.tap(find.text('Play next'));
+    await settle(tester);
+    expect(queue.ids, [_ids[1]]);
+  });
+
   testWidgets('continuous playback can be switched off', (tester) async {
     final store = InMemoryKeyValueStore(onboardingDone: true);
     await pumpApp(tester, store: store, initialLocation: '/settings');

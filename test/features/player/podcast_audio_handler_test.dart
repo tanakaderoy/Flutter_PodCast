@@ -1090,6 +1090,23 @@ void main() {
       expect(handler.currentNowPlaying?.episode.id, third.id);
     });
 
+    test(
+      'resuming a queued episode from elsewhere continues after it',
+      () async {
+        queue.seed([third, second]);
+        await handler.playEpisode(first);
+        // As Home's Continue listening does.
+        await handler.playEpisode(second, startAt: const Duration(minutes: 7));
+        await pumpEventQueue();
+        expect(queue.ids, [third.id]);
+        expect(store.states[second.id]?.position, const Duration(minutes: 7));
+
+        await finish();
+        expect(handler.currentNowPlaying?.episode.id, third.id);
+        expect(queue.ids, isEmpty);
+      },
+    );
+
     test('a next episode paused while loading keeps its place', () async {
       queue.seed([second]);
       await handler.playEpisode(first);
