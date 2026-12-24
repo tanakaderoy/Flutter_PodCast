@@ -1,0 +1,82 @@
+# Shared setup used by ci.yml and release.yml:
+#   Java 17 (Temurin) + Gradle cache, a pinned Flutter SDK (+ SDK/pub cache),
+#   `flutter pub get`, optional build_runner, and optional release keystore.
+name: Flutter setup
+description: Install Java 17 and Flutter, fetch packages, and prepare optional signing.
+
+inputs:
+  flutter-version:
+    description: Exact Flutter stable version to install.
+    required: true
+  keystore-base64:
+    description: Base64 of the release keystore (.jks). Leave empty to use debug signing.
+    required: false
+    default: ""
+
+outputs:
+  signed-with:
+    description: "'release-keystore' or 'debug-keys'"
+    value: ${{ steps.keystore.outputs.signed-with }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Java 17
+      uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: "17"
+        cache: gradle
+
+    - name: Set up Flutter ${{ inputs.flutter-version }}
+      uses: subosito/flutter-action@v2
+      with:
+        channel: stable
+        flutter-version: ${{ inputs.flutter-version }}
+        cache: true # caches the SDK and (by fallback) the pub cache
+
+    - name: Flutter version
+      shell: bash
+      run: flutter --version
+
+    - name: flutter pub get
+      shell: bash
+      run: flutter pub get
+
+    # Only runs if the app uses code generation (freezed, json_serializable,
+    # riverpod_generator, ...). Generated files are produced fresh in CI.
+    - name: Code generation (build_runner)
+      shell: bash
+      run: |
+        if grep -qE '^\s*build_runner\s*:' pubspec.yaml; then
+          dart run build_runner build --delete-conflicting-outputs
+        else
+          echo "build_runner not in pubspec.yaml; skipping."
+        fi
+
+    # Decodes the keystore to $RUNNER_TEMP and exports the env vars read by
+    # android/app/build.gradle(.kts) (see docs/ci/CI.md). If no keystore is
+    # provided, nothing is exported and Gradle falls back to debug signing.
+    - name: Prepare signing keystore
+      id: keystore
+      shell: bash
+      env:
+        KEYSTORE_BASE64: ${{ inputs.keystore-base64 }}
+      run: |
+        if [ -n "$KEYSTORE_BASE64" ]; then
+          path="$RUNNER_TEMP/release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$path"
+          echo "ANDROID_KEYSTORE_PATH=$path" >> "$GITHUB_ENV"
+          echo "signed-with=release-keystore" >> "$GITHUB_OUTPUT"
+          echo "Release keystore prepared."
+        else
+          echo "signed-with=debug-keys" >> "$GITHUB_OUTPUT"
+          echo "::warning title=Debug signing::No KEYSTORE_BASE64 secret available; APK is signed with this runner's throwaway debug key. Installing it over a previous build will fail (signature mismatch). See docs/ci/CI.md."
+        fi
+
+    # One versionCode scheme shared by PR builds and releases, so the newest
+    # build always installs over an older one: minutes since 2020-01-01 UTC
+    # (~3.7M in 2026; Android's max is 2,100,000,000).
+    - name: Compute build number
+      shell: bash
+      run: echo "BUILD_NUMBER=$(( ($(date -u +%s) - 1577836800) / 60 ))" >> "$GITHUB_ENV"

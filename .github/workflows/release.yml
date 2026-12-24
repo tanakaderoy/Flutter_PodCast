@@ -1,0 +1,96 @@
+# Builds a signed universal release APK on every push to main (or manually)
+# and publishes it as a GitHub Release tagged v<pubspec version>-b<run number>.
+# See docs/ci/CI.md.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Never cancel a release half-way; queue them instead.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # Keep in sync with ci.yml.
+  FLUTTER_VERSION: "3.50.4"
+
+jobs:
+  release:
+    name: Build & publish release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # create the tag + GitHub Release
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Java + Flutter
+        id: setup
+        uses: ./.github/actions/flutter-setup
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          keystore-base64: ${{ secrets.KEYSTORE_BASE64 }}
+
+      - name: Read version from pubspec.yaml
+        id: version
+        run: |
+          full="$(grep -E '^version:' pubspec.yaml | head -n1 | awk '{print $2}' | tr -d "\"'")"
+          name="${full%%+*}"
+          [ -n "$name" ] || { echo "::error::No version: in pubspec.yaml"; exit 1; }
+          tag="v${name}-b${GITHUB_RUN_NUMBER}"
+          # A re-run reuses the run number; keep tags unique.
+          if [ "${GITHUB_RUN_ATTEMPT:-1}" -gt 1 ]; then tag="${tag}.${GITHUB_RUN_ATTEMPT}"; fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Release tag: $tag (versionCode $BUILD_NUMBER)"
+
+      - name: Build release APK (universal)
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          flutter build apk --release \
+            --build-name="${{ steps.version.outputs.name }}" \
+            --build-number="$BUILD_NUMBER"
+
+      - name: Prepare assets
+        id: assets
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          mkdir -p dist
+          apk="dist/podcast-${TAG}.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "$apk"
+          (cd dist && sha256sum "$(basename "$apk")" > "$(basename "$apk").sha256")
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          APK: ${{ steps.assets.outputs.apk }}
+          SIGNED: ${{ steps.setup.outputs.signed-with }}
+        run: |
+          if [ "$SIGNED" = "release-keystore" ]; then
+            note="Signed with the release keystore (installs over previous releases)."
+          else
+            note="WARNING: signed with a throwaway debug key because the signing secrets are not set. It will NOT install over a previous build; uninstall first. See docs/ci/CI.md."
+          fi
+          gh release create "$TAG" "$APK" "$APK.sha256" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
+            --generate-notes \
+            --latest \
+            --notes "Universal APK (arm64-v8a, armeabi-v7a, x86_64). Download the .apk below on your Android device and tap to install.
+
+          versionCode: $BUILD_NUMBER. $note"
+          echo "### Released [$TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG)" >> "$GITHUB_STEP_SUMMARY"

@@ -204,3 +204,12 @@ app.*.symbols
 !**/ios/**/default.perspectivev3
 !/packages/flutter_tools/test/data/dart_dependencies_test/**/.packages
 !/dev/ci/**/Gemfile.lock
+
+# Signing material: never commit (see docs/ci/CI.md, scripts/setup_signing.sh)
+*.jks
+*.keystore
+*.p12
+key.properties
+**/android/key.properties
+# Apps should commit pubspec.lock for reproducible CI builds (overrides *.lock above)
+!pubspec.lock
