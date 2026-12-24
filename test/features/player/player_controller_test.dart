@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
@@ -96,6 +97,23 @@ void main() {
       EpisodePlayStatus.idle,
     );
   });
+
+  test(
+    'episodePlayStatusProvider shows a loading episode as loading',
+    () async {
+      final id = testEpisode(feed, 1).id;
+      final sub = c.listen(episodePlayStatusProvider(id), (_, _) {});
+      await c.read(playerControllerProvider.notifier).playEpisode(id);
+      engine.emit(
+        engine.currentSnapshot.copyWith(processing: PlayerProcessing.loading),
+      );
+      await pumpEventQueue();
+      expect(sub.read(), EpisodePlayStatus.loading);
+      await engine.pause();
+      await pumpEventQueue();
+      expect(sub.read(), EpisodePlayStatus.paused);
+    },
+  );
 
   test('seek and save commands reach the engine', () async {
     final ctrl = c.read(playerControllerProvider.notifier);

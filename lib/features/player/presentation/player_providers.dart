@@ -40,8 +40,11 @@ final episodePlayStatusProvider = Provider.family<EpisodePlayStatus, String>((
 ) {
   final now = ref.watch(nowPlayingProvider).value;
   if (now?.episode.id != episodeId) return EpisodePlayStatus.idle;
-  final playing = ref.watch(playerSnapshotProvider).value?.playing ?? false;
-  return playing ? EpisodePlayStatus.playing : EpisodePlayStatus.paused;
+  final snapshot = ref.watch(playerSnapshotProvider).value;
+  if (!(snapshot?.playing ?? false)) return EpisodePlayStatus.paused;
+  return snapshot?.processing == PlayerProcessing.loading
+      ? EpisodePlayStatus.loading
+      : EpisodePlayStatus.playing;
 });
 
 /// The episode to play could not be found.

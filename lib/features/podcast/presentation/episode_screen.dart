@@ -115,16 +115,18 @@ class _EpisodeBody extends ConsumerWidget {
           child: FilledButton.icon(
             onPressed: () =>
                 togglePlayback(context, ref, e.id, openPlayer: true),
-            icon: Icon(
-              status == EpisodePlayStatus.playing
-                  ? Icons.pause_rounded
-                  : Icons.play_arrow_rounded,
-            ),
-            label: Text(
-              status == EpisodePlayStatus.playing
-                  ? context.l10n.episodePause
-                  : context.l10n.episodePlay,
-            ),
+            icon: status == EpisodePlayStatus.loading
+                ? const EpisodeLoadingIcon()
+                : Icon(
+                    status == EpisodePlayStatus.playing
+                        ? Icons.pause_rounded
+                        : Icons.play_arrow_rounded,
+                  ),
+            label: Text(switch (status) {
+              EpisodePlayStatus.loading => context.l10n.episodeStatusLoading,
+              EpisodePlayStatus.playing => context.l10n.episodePause,
+              _ => context.l10n.episodePlay,
+            }),
           ),
         ),
         const SizedBox(height: Space.md),

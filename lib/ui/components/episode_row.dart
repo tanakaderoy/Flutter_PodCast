@@ -7,7 +7,32 @@ import 'package:pod_cast_app/core/utils/format_duration.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 
 /// Playback status shown by the play chip.
-enum EpisodePlayStatus { idle, playing, paused, played }
+enum EpisodePlayStatus {
+  idle,
+  loading,
+  playing,
+  paused,
+  played;
+
+  /// Playing or about to: the button pauses.
+  bool get isActive => this == loading || this == playing;
+}
+
+/// Spinner in place of a button's play icon while an episode loads.
+class EpisodeLoadingIcon extends StatelessWidget {
+  const EpisodeLoadingIcon({super.key});
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: SizedBox.square(
+      dimension: Space.lg,
+      child: CircularProgressIndicator(
+        strokeWidth: 2,
+        color: IconTheme.of(context).color,
+      ),
+    ),
+  );
+}
 
 /// Episode list row (DESIGN_SYSTEM 8.5). Pure widget: data + callbacks.
 class EpisodeRow extends StatelessWidget {
@@ -57,6 +82,7 @@ class EpisodeRow extends StatelessWidget {
     final d = duration;
     final p = position;
     return switch (status) {
+      EpisodePlayStatus.loading => l10n.episodeStatusLoading,
       EpisodePlayStatus.playing => l10n.episodeStatusPlaying,
       EpisodePlayStatus.paused when p != null && d != null =>
         l10n.episodeTimeLeft(formatMinutes(l10n, _remaining(d, p))),
@@ -70,7 +96,7 @@ class EpisodeRow extends StatelessWidget {
   }
 
   String _actionLabel(AppLocalizations l10n) => switch (status) {
-    EpisodePlayStatus.playing => l10n.episodePause,
+    EpisodePlayStatus.loading || EpisodePlayStatus.playing => l10n.episodePause,
     EpisodePlayStatus.played => l10n.episodeStatusReplay,
     _ => l10n.episodePlay,
   };
@@ -80,18 +106,17 @@ class EpisodeRow extends StatelessWidget {
     final colors = context.colors;
     final l10n = context.l10n;
     final played = status == EpisodePlayStatus.played;
-    final nowPlaying =
-        status == EpisodePlayStatus.playing ||
-        status == EpisodePlayStatus.paused;
+    final nowPlaying = status.isActive || status == EpisodePlayStatus.paused;
     final d = duration;
     final p = position;
     final progress = (p != null && d != null && d > Duration.zero && !played)
         ? (p.inMilliseconds / d.inMilliseconds).clamp(0.0, 1.0)
         : null;
     final icon = switch (status) {
-      EpisodePlayStatus.playing => Icons.pause_rounded,
-      EpisodePlayStatus.played => Icons.check_circle_rounded,
-      _ => Icons.play_arrow_rounded,
+      EpisodePlayStatus.loading => const EpisodeLoadingIcon(),
+      EpisodePlayStatus.playing => const Icon(Icons.pause_rounded),
+      EpisodePlayStatus.played => const Icon(Icons.check_circle_rounded),
+      _ => const Icon(Icons.play_arrow_rounded),
     };
     final meta = _metadata(context);
     final chip = _chipLabel(l10n);
@@ -172,12 +197,12 @@ class EpisodeRow extends StatelessWidget {
                                   played
                                       ? TextButton.icon(
                                           onPressed: onPlay,
-                                          icon: Icon(icon),
+                                          icon: icon,
                                           label: Text(chip),
                                         )
                                       : FilledButton.tonalIcon(
                                           onPressed: onPlay,
-                                          icon: Icon(icon),
+                                          icon: icon,
                                           label: Text(chip),
                                         ),
                                   if (progress != null)

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
@@ -24,6 +25,15 @@ class _FakeAudioPlayer implements AudioPlayer {
   final uris = <Uri>[];
   Object? setAudioSourceError;
   bool failFileSources = false;
+
+  /// Sources (by last path segment) that wait here before they load or fail.
+  final gates = <String, Completer<void>>{};
+
+  /// Moves playback to [position], as the periodic position stream does.
+  void tick(Duration position) {
+    _pos = position;
+    _position.add(position);
+  }
 
   bool _isPlaying = false;
   Duration _pos = Duration.zero;
@@ -82,6 +92,19 @@ class _FakeAudioPlayer implements AudioPlayer {
     calls.add('setAudioSource');
     if (source is UriAudioSource) {
       uris.add(source.uri);
+    }
+    final gate = source is UriAudioSource
+        ? gates[source.uri.pathSegments.last]
+        : null;
+    if (gate != null) {
+      // Like just_audio: the player already reports the new source, and keeps
+      // whatever `playing` was, while it loads.
+      _pos = initialPosition ?? Duration.zero;
+      _dur = null;
+      _state = ProcessingState.loading;
+      _processing.add(_state);
+      _position.add(_pos);
+      await gate.future;
     }
     if (setAudioSourceError case final err?) throw err;
     if (failFileSources &&
@@ -154,15 +177,17 @@ void main() {
   late _FakeAudioPlayer player;
   late FakeProgressStore store;
   late PodcastAudioHandler handler;
+  late DateTime now;
 
   setUp(() {
     player = _FakeAudioPlayer();
     store = FakeProgressStore();
+    now = DateTime.utc(2026, 1, 1);
     handler = PodcastAudioHandler(
       progressStore: store,
       skipForward: () => const Duration(seconds: 30),
       skipBack: () => const Duration(seconds: 10),
-      clock: () => DateTime.utc(2026, 1, 1),
+      clock: () => now,
       player: player,
     );
   });
@@ -216,10 +241,11 @@ void main() {
     expect(handler.currentNowPlaying?.episode.id, ep.id);
   });
 
-  test('MINOR-001: failed episode switch stops player and resets playing snapshot to idle', () async {
+  test('MINOR-001: failed episode switch stops the player and goes back to the previous episode, paused where it was', () async {
     final ep1 = testEpisode(feed, 1);
     final ep2 = testEpisode(feed, 2);
     await handler.playEpisode(ep1);
+    player.tick(const Duration(minutes: 7));
     await pumpEventQueue();
     expect(handler.currentSnapshot.playing, isTrue);
 
@@ -230,12 +256,232 @@ void main() {
     );
     await pumpEventQueue();
 
+    expect(handler.currentNowPlaying?.episode.id, ep1.id);
+    expect(handler.mediaItem.value?.id, ep1.id);
+    expect(handler.currentSnapshot.playing, isFalse);
+    expect(handler.currentSnapshot.processing, PlayerProcessing.idle);
+    expect(handler.currentSnapshot.position, const Duration(minutes: 7));
+    expect(handler.currentSnapshot.failed, isFalse);
+    expect(handler.playbackState.value.playing, isFalse);
+    expect(player.calls, contains('stop'));
+    expect(store.states[ep1.id]?.position, const Duration(minutes: 7));
+    expect(store.states, isNot(contains(ep2.id)));
+
+    // One tap on Play loads it again there.
+    player
+      ..setAudioSourceError = null
+      ..calls.clear();
+    await handler.play();
+    expect(player.calls, ['setAudioSource', 'play']);
+    expect(player.uris.last.toString(), ep1.audioUrl);
+    expect(player.position, const Duration(minutes: 7));
+    expect(handler.currentSnapshot.playing, isTrue);
+  });
+
+  test('a failed first episode leaves nothing in the player', () async {
+    player.setAudioSourceError = PlayerException(1, 'offline', null);
+    await expectLater(
+      () => handler.playEpisode(testEpisode(feed, 1)),
+      throwsA(isA<PlayerException>()),
+    );
     expect(handler.currentNowPlaying, isNull);
     expect(handler.mediaItem.value, isNull);
     expect(handler.currentSnapshot.playing, isFalse);
-    expect(handler.currentSnapshot.processing, PlayerProcessing.idle);
-    expect(handler.playbackState.value.playing, isFalse);
-    expect(player.calls, contains('stop'));
+    await handler.play();
+    expect(player.calls, isNot(contains('play')));
+  });
+
+  group('slow loads', () {
+    final a = testEpisode(feed, 1);
+    final b = testEpisode(feed, 2);
+    final c = testEpisode(feed, 3);
+    const aPosition = Duration(minutes: 12);
+    const bStart = Duration(minutes: 3);
+    late Completer<void> gateB;
+    late Completer<void> gateC;
+
+    setUp(() async {
+      gateB = player.gates['2.mp3'] = Completer<void>();
+      gateC = player.gates['3.mp3'] = Completer<void>();
+      await handler.playEpisode(a);
+      player.tick(aPosition);
+      await pumpEventQueue();
+    });
+
+    void expectAUntouched() {
+      expect(store.states[a.id]?.position, aPosition);
+      expect(store.states[a.id]?.duration, const Duration(minutes: 30));
+      expect(store.states[a.id]?.played, isFalse);
+      expect(store.states, isNot(contains(b.id)));
+    }
+
+    test('position ticks while B loads are not saved for A', () async {
+      final loading = handler.playEpisode(b, startAt: bStart);
+      await pumpEventQueue();
+      for (var i = 1; i <= 4; i++) {
+        now = now.add(const Duration(seconds: 6));
+        player.tick(bStart + Duration(seconds: i));
+        await pumpEventQueue();
+      }
+      expectAUntouched();
+
+      gateB.complete();
+      await loading;
+      now = now.add(const Duration(seconds: 6));
+      player.tick(bStart + const Duration(seconds: 6));
+      await pumpEventQueue();
+      expect(store.states[a.id]?.position, aPosition);
+      expect(store.states[b.id]?.position, bStart + const Duration(seconds: 6));
+    });
+
+    test('no other way of saving mixes up the episodes', () async {
+      final loading = handler.playEpisode(b, startAt: bStart);
+      await pumpEventQueue();
+      await handler.saveProgress();
+      expectAUntouched();
+      await handler.pause();
+      expectAUntouched();
+      await handler.onTaskRemoved();
+      expectAUntouched();
+      await handler.seek(const Duration(minutes: 5));
+      expectAUntouched();
+      player.emitCompleted();
+      await pumpEventQueue();
+      expectAUntouched();
+      await handler.stop();
+      expectAUntouched();
+      gateB.complete();
+      await loading;
+      await pumpEventQueue();
+      expectAUntouched();
+    });
+
+    test('B is shown as loading right away', () async {
+      final positions = <Duration>[];
+      final sub = handler.position.listen(positions.add);
+      final loading = handler.playEpisode(b, startAt: bStart);
+      await pumpEventQueue();
+      expect(handler.currentNowPlaying?.episode.id, b.id);
+      expect(handler.mediaItem.value?.id, b.id);
+      expect(handler.currentSnapshot.processing, PlayerProcessing.loading);
+      expect(handler.currentSnapshot.playing, isTrue);
+      expect(handler.currentSnapshot.position, bStart);
+      expect(positions.last, bStart);
+      // Stays "playing" so the OS keeps the service in the foreground.
+      expect(handler.playbackState.value.playing, isTrue);
+      expect(
+        handler.playbackState.value.processingState,
+        AudioProcessingState.loading,
+      );
+      gateB.complete();
+      await loading;
+      expect(handler.currentSnapshot.processing, PlayerProcessing.ready);
+      expect(handler.currentSnapshot.playing, isTrue);
+      await sub.cancel();
+    });
+
+    test('A to B to C: the last tap wins, whatever finishes last', () async {
+      final shown = <String?>[];
+      final sub = handler.nowPlaying.listen((n) => shown.add(n?.episode.id));
+      final loadB = handler.playEpisode(b);
+      await pumpEventQueue();
+      final loadC = handler.playEpisode(c);
+      await pumpEventQueue();
+      player.calls.clear();
+      gateC.complete();
+      await loadC;
+      expect(player.calls, ['play']);
+      gateB.complete();
+      await loadB;
+      await pumpEventQueue();
+      expect(player.calls, ['play']);
+      expect(handler.currentNowPlaying?.episode.id, c.id);
+      expect(handler.currentSnapshot.playing, isTrue);
+      expect(shown, [a.id, b.id, c.id]);
+      expectAUntouched();
+      await sub.cancel();
+    });
+
+    test('a superseded load that fails is silent', () async {
+      final loadB = handler.playEpisode(b);
+      await pumpEventQueue();
+      final loadC = handler.playEpisode(c);
+      await pumpEventQueue();
+      gateB.completeError(PlayerInterruptedException('Loading interrupted'));
+      await loadB;
+      expect(handler.currentNowPlaying?.episode.id, c.id);
+      expect(handler.currentSnapshot.processing, PlayerProcessing.loading);
+      expect(player.calls, isNot(contains('stop')));
+      gateC.complete();
+      await loadC;
+      expect(handler.currentSnapshot.playing, isTrue);
+    });
+
+    test('when the last of several loads fails, A is back', () async {
+      final loadB = handler.playEpisode(b);
+      await pumpEventQueue();
+      final loadC = handler.playEpisode(c);
+      await pumpEventQueue();
+      final failed = expectLater(loadC, throwsA(isA<PlayerException>()));
+      gateC.completeError(PlayerException(0, 'offline', null));
+      await failed;
+      gateB.complete();
+      await loadB;
+      expect(handler.currentNowPlaying?.episode.id, a.id);
+      expect(handler.currentSnapshot.position, aPosition);
+      expect(handler.currentSnapshot.playing, isFalse);
+    });
+
+    test('pause while loading keeps B paused, play resumes it', () async {
+      final loading = handler.playEpisode(b, startAt: bStart);
+      await pumpEventQueue();
+      await handler.pause();
+      expect(handler.currentSnapshot.playing, isFalse);
+      gateB.complete();
+      player.calls.clear();
+      await loading;
+      expect(player.calls, isEmpty);
+      expect(player.playing, isFalse);
+      expect(handler.currentSnapshot.processing, PlayerProcessing.ready);
+      await handler.play();
+      expect(player.calls, ['play']);
+    });
+
+    test('pause then play while loading plays once loaded', () async {
+      final loading = handler.playEpisode(b);
+      await pumpEventQueue();
+      await handler.pause();
+      await handler.play();
+      expect(handler.currentSnapshot.playing, isTrue);
+      player.calls.clear();
+      gateB.complete();
+      await loading;
+      expect(player.calls, ['play']);
+    });
+
+    test('a seek while loading is where B starts', () async {
+      final loading = handler.playEpisode(b, startAt: bStart);
+      await pumpEventQueue();
+      await handler.seek(const Duration(minutes: 9));
+      gateB.complete();
+      await loading;
+      expect(player.position, const Duration(minutes: 9));
+      expect(handler.currentSnapshot.position, const Duration(minutes: 9));
+    });
+
+    test('stop cancels the load', () async {
+      final loading = handler.playEpisode(b);
+      await pumpEventQueue();
+      await handler.stop();
+      gateB.complete();
+      await loading;
+      expect(handler.currentSnapshot.playing, isFalse);
+      expect(player.playing, isFalse);
+      expect(
+        handler.playbackState.value.processingState,
+        AudioProcessingState.idle,
+      );
+    });
   });
 
   test(

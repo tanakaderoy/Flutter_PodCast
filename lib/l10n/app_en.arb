@@ -669,6 +669,10 @@
   "@episodeStatusPaused": {
     "description": "Episode row chip: paused."
   },
+  "episodeStatusLoading": "Loading",
+  "@episodeStatusLoading": {
+    "description": "Episode row chip and episode screen button: the episode's audio is loading before it plays."
+  },
   "episodeStatusPlayed": "Played",
   "@episodeStatusPlayed": {
     "description": "Episode row chip: finished."

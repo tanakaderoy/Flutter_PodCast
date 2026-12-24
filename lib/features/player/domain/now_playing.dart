@@ -35,6 +35,7 @@ final class PlayerSnapshot {
     this.buffered = Duration.zero,
     this.duration,
     this.speed = 1.0,
+    this.failed = false,
   });
 
   static const idle = PlayerSnapshot();
@@ -45,6 +46,9 @@ final class PlayerSnapshot {
   final Duration buffered;
   final Duration? duration;
   final double speed;
+
+  /// Playback stopped because of an error; playing again retries.
+  final bool failed;
 
   bool get isBuffering =>
       processing == PlayerProcessing.loading ||
@@ -57,6 +61,7 @@ final class PlayerSnapshot {
     Duration? buffered,
     Duration? duration,
     double? speed,
+    bool? failed,
   }) => PlayerSnapshot(
     playing: playing ?? this.playing,
     processing: processing ?? this.processing,
@@ -64,6 +69,7 @@ final class PlayerSnapshot {
     buffered: buffered ?? this.buffered,
     duration: duration ?? this.duration,
     speed: speed ?? this.speed,
+    failed: failed ?? this.failed,
   );
 
   @override
@@ -74,9 +80,17 @@ final class PlayerSnapshot {
       other.position == position &&
       other.buffered == buffered &&
       other.duration == duration &&
-      other.speed == speed;
+      other.speed == speed &&
+      other.failed == failed;
 
   @override
-  int get hashCode =>
-      Object.hash(playing, processing, position, buffered, duration, speed);
+  int get hashCode => Object.hash(
+    playing,
+    processing,
+    position,
+    buffered,
+    duration,
+    speed,
+    failed,
+  );
 }
