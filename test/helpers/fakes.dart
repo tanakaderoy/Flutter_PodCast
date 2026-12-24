@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:pod_cast_app/core/utils/streams.dart';
+import 'package:pod_cast_app/features/library/domain/library_repository.dart';
 import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/domain/playback_engine.dart';
 import 'package:pod_cast_app/features/player/domain/progress_store.dart';
@@ -221,4 +222,33 @@ class FakeProgressStore implements ProgressStore {
 
   @override
   Future<(Episode, Podcast?, EpisodeState)?> lastPlayed() async => last;
+}
+
+/// In-memory [LibraryRepository].
+class FakeLibraryRepository implements LibraryRepository {
+  final subscribed = <String, Podcast>{};
+  final _changes = StreamController<void>.broadcast();
+
+  Stream<T> _watch<T>(T Function() read) =>
+      currentThen(read, _changes.stream.map((_) => read()));
+
+  @override
+  Stream<List<Podcast>> watchSubscriptions() =>
+      _watch(() => subscribed.values.toList().reversed.toList());
+
+  @override
+  Stream<bool> watchIsSubscribed(String feedUrl) =>
+      _watch(() => subscribed.containsKey(feedUrl));
+
+  @override
+  Future<void> subscribe(Podcast podcast) async {
+    subscribed[podcast.feedUrl] = podcast;
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> unsubscribe(String feedUrl) async {
+    subscribed.remove(feedUrl);
+    _changes.add(null);
+  }
 }

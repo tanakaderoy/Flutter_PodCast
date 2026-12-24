@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
@@ -15,6 +16,7 @@ import 'package:pod_cast_app/ui/components/empty_state.dart';
 import 'package:pod_cast_app/ui/components/episode_row.dart';
 import 'package:pod_cast_app/ui/components/error_state.dart';
 import 'package:pod_cast_app/ui/components/skeleton.dart';
+import 'package:pod_cast_app/ui/components/subscribe_button.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 /// Podcast detail (#3): header, description and episode list.
@@ -117,6 +119,16 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
             ),
             SliverToBoxAdapter(
               child: _Header(
+                feedUrl: feedUrl,
+                podcast:
+                    podcast ??
+                    Podcast(
+                      feedUrl: feedUrl,
+                      title: title,
+                      author: author,
+                      artworkUrl: artwork,
+                      itunesId: hint?.itunesId,
+                    ),
                 title: title,
                 author: author,
                 artworkUrl: artwork,
@@ -133,8 +145,10 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
   }
 }
 
-class _Header extends StatelessWidget {
+class _Header extends ConsumerWidget {
   const _Header({
+    required this.feedUrl,
+    required this.podcast,
     required this.title,
     required this.author,
     required this.artworkUrl,
@@ -142,14 +156,36 @@ class _Header extends StatelessWidget {
     required this.websiteUrl,
   });
 
+  final String feedUrl;
+  final Podcast podcast;
   final String title;
   final String author;
   final String? artworkUrl;
   final String description;
   final String? websiteUrl;
 
+  Future<void> _toggle(
+    BuildContext context,
+    WidgetRef ref,
+    bool subscribed,
+  ) async {
+    final library = ref.read(libraryControllerProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    if (subscribed) {
+      await AppHaptics.lightImpact();
+      await library.unsubscribe(feedUrl);
+    } else {
+      await AppHaptics.mediumImpact();
+      await library.subscribe(podcast);
+      messenger.showSnackBar(
+        SnackBar(content: Text('Following ${podcast.title}')),
+      );
+    }
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final subscribed = ref.watch(isSubscribedProvider(feedUrl)).value ?? false;
     return Padding(
       padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.lg),
       child: Column(
@@ -185,6 +221,13 @@ class _Header extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: Space.lg),
+          SubscribeButton(
+            subscribed: subscribed,
+            onPressed: title.isEmpty
+                ? null
+                : () => _toggle(context, ref, subscribed),
           ),
           if (description.isNotEmpty) ...[
             const SizedBox(height: Space.lg),
