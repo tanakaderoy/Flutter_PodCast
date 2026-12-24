@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pod_cast_app/app/router.dart';
-import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 import '../../helpers/fakes.dart';
@@ -22,10 +21,7 @@ void main() {
         testEpisode(feed, 1),
         testEpisode(feed, 2),
       ]);
-    final c = await pumpApp(
-      tester,
-      overrides: [podcastRepositoryProvider.overrideWithValue(repo)],
-    );
+    final c = await pumpApp(tester, podcasts: repo);
     routerOf(c).push(Routes.podcast(feed));
     await settle(tester);
     expect(find.text('My Show'), findsWidgets);
@@ -43,10 +39,7 @@ void main() {
   ) async {
     final repo = FakePodcastRepository()
       ..refreshResult = const Err(NetworkFailure('down'));
-    final c = await pumpApp(
-      tester,
-      overrides: [podcastRepositoryProvider.overrideWithValue(repo)],
-    );
+    final c = await pumpApp(tester, podcasts: repo);
     routerOf(c).push(Routes.podcast(feed));
     await settle(tester);
     expect(find.text("You're offline"), findsOneWidget);

@@ -19,6 +19,7 @@ Future<ProviderContainer> pumpApp(
   String? initialLocation,
   KeyValueStore? store,
   FakeItunesApi? itunes,
+  FakePodcastRepository? podcasts,
   Size size = const Size(412, 892),
 }) async {
   tester.view.physicalSize = size;
@@ -30,7 +31,9 @@ Future<ProviderContainer> pumpApp(
         AppPreferences(store ?? InMemoryKeyValueStore(onboardingDone: true)),
       ),
       itunesApiProvider.overrideWithValue(itunes ?? FakeItunesApi()),
-      podcastRepositoryProvider.overrideWithValue(FakePodcastRepository()),
+      podcastRepositoryProvider.overrideWithValue(
+        podcasts ?? FakePodcastRepository(),
+      ),
       ...overrides,
     ],
   );
