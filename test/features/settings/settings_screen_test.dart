@@ -611,4 +611,24 @@ void main() {
     expect(find.text('Default speed'), findsOneWidget);
     expect(find.text('Sign in to sync'), findsNothing);
   });
+
+  testWidgets('the default speed is applied at launch and on change', (
+    tester,
+  ) async {
+    final engine = FakePlaybackEngine();
+    final c = await pumpApp(
+      tester,
+      engine: engine,
+      store: InMemoryKeyValueStore(
+        onboardingDone: true,
+        values: {'playback_speed': 1.5},
+      ),
+    );
+    await settle(tester);
+    expect(engine.speeds, [1.5]);
+
+    await c.read(playbackSettingsProvider.notifier).setPlaybackSpeed(2);
+    await tester.pump();
+    expect(engine.speeds, [1.5, 2.0]);
+  });
 }

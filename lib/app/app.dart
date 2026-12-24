@@ -32,6 +32,12 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
       onPause: _saveProgress,
       onDetach: _saveProgress,
     );
+    // Applies the default speed at launch and whenever the setting changes.
+    ref.listenManual(
+      playbackSettingsProvider.select((s) => s.playbackSpeed),
+      (_, speed) => unawaited(ref.read(playbackEngineProvider).setSpeed(speed)),
+      fireImmediately: true,
+    );
   }
 
   @override

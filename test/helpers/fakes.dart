@@ -137,6 +137,7 @@ class FakePlaybackEngine implements PlaybackEngine {
   final _snapshots = StreamController<PlayerSnapshot>.broadcast();
   final _now = StreamController<NowPlaying?>.broadcast();
   final calls = <String>[];
+  final speeds = <double>[];
   NowPlaying? _current;
   PlayerSnapshot _snapshot = PlayerSnapshot.idle;
   Duration? lastStartAt;
@@ -208,7 +209,7 @@ class FakePlaybackEngine implements PlaybackEngine {
   Future<void> saveProgress() async => calls.add('save');
 
   @override
-  Future<void> setSpeed(double speed) async {}
+  Future<void> setSpeed(double speed) async => speeds.add(speed);
 
   @override
   Future<void> setSkipSilence(bool enabled) async {}
