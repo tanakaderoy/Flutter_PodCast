@@ -117,20 +117,21 @@ List<PodcastSearchResult> _results(Object? json) {
   final results = (json as Map<String, Object?>)['results'] as List<Object?>;
   return [
     for (final r in results.whereType<Map<String, Object?>>())
-      if (SafeUrl.parse(r['feedUrl'] as String?) != null)
-        _sanitize(PodcastSearchResult.fromItunesJson(r)),
+      if (SafeUrl.httpsString(r['feedUrl'] as String?) case final feedUrl?)
+        _sanitize(PodcastSearchResult.fromItunesJson(r), feedUrl),
   ];
 }
 
-PodcastSearchResult _sanitize(PodcastSearchResult r) => PodcastSearchResult(
-  itunesId: r.itunesId,
-  title: r.title,
-  author: r.author,
-  feedUrl: r.feedUrl?.trim(),
-  artworkUrl: SafeUrl.httpsString(r.artworkUrl),
-  genre: r.genre,
-  trackCount: r.trackCount,
-);
+PodcastSearchResult _sanitize(PodcastSearchResult r, String feedUrl) =>
+    PodcastSearchResult(
+      itunesId: r.itunesId,
+      title: r.title,
+      author: r.author,
+      feedUrl: feedUrl,
+      artworkUrl: SafeUrl.httpsString(r.artworkUrl),
+      genre: r.genre,
+      trackCount: r.trackCount,
+    );
 
 List<ChartEntry> _charts(Object? json) {
   final feed = (json as Map<String, Object?>)['feed'] as Map<String, Object?>;

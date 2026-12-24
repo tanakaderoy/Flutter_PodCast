@@ -88,6 +88,25 @@ void main() {
     expect(r.valueOrNull!.single.itunesId, 290783428);
   });
 
+  test('search and lookup canonicalize http feed urls to https', () async {
+    const body = '''
+{"results":[
+  {"collectionId":1,"collectionName":"Http Show","feedUrl":"  HTTP://Example.COM:80/feed.xml?a=1  ","artworkUrl600":"http://cdn.example.com/1.jpg"},
+  {"collectionId":2,"collectionName":"Bad Feed","feedUrl":"ftp://example.com/feed.xml"},
+  {"collectionId":3,"collectionName":"Custom Port","feedUrl":"http://example.com:8080/feed"}
+]}''';
+    final searched = (await clientReturning(body).search('http')).valueOrNull!;
+    expect(searched.map((e) => e.itunesId), [1, 3]);
+    expect(searched[0].feedUrl, 'https://example.com/feed.xml?a=1');
+    expect(searched[1].feedUrl, 'https://example.com:8080/feed');
+
+    final lookedUp = (await clientReturning(body).lookup([1, 3])).valueOrNull!;
+    expect(lookedUp.map((e) => e.feedUrl), [
+      'https://example.com/feed.xml?a=1',
+      'https://example.com:8080/feed',
+    ]);
+  });
+
   test('topCharts parses Apple chart rows', () async {
     final r = await clientReturning(fixture('apple_top_charts.json'))
         .topCharts(limit: 3);

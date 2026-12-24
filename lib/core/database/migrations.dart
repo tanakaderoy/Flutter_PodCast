@@ -1,16 +1,24 @@
 /// Schema migrations. Never edit a shipped migration; append a new one.
 library;
 
+import 'package:pod_cast_app/core/database/canonical_feed_url_migration.dart';
+import 'package:sqflite/sqflite.dart';
+
 /// One schema step: run when upgrading to [toVersion].
 final class Migration {
-  const Migration({required this.toVersion, required this.statements});
+  const Migration({
+    required this.toVersion,
+    this.statements = const [],
+    this.run,
+  });
 
   final int toVersion;
   final List<String> statements;
+  final Future<void> Function(Transaction txn)? run;
 }
 
 /// Latest schema version.
-const kSchemaVersion = 2;
+const kSchemaVersion = 3;
 
 const migrations = <Migration>[
   Migration(
@@ -105,4 +113,5 @@ CREATE TABLE downloads (
       'CREATE INDEX downloads_status ON downloads(status)',
     ],
   ),
+  Migration(toVersion: 3, run: canonicalizeFeedUrls),
 ];

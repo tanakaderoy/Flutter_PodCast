@@ -195,6 +195,19 @@ void main() {
     expect(r.valueOrNull!.podcast.title, 'T');
   });
 
+  test('canonicalizes http feedUrl on podcast and episodes', () {
+    const xml = '''
+<rss><channel><title>Show</title>
+<item><guid>ep1</guid><enclosure url="https://h/u1"/></item>
+</channel></rss>''';
+    final feed = const FeedParser()
+        .parse(xml, feedUrl: 'http://Example.COM:80/feed.xml')
+        .valueOrNull!;
+    expect(feed.podcast.feedUrl, 'https://example.com/feed.xml');
+    expect(feed.episodes.single.feedUrl, 'https://example.com/feed.xml');
+    expect(feed.episodes.single.id, 'https://example.com/feed.xml|ep1');
+  });
+
   group('untrusted content hardening', () {
     ParsedFeed parse(String items) => const FeedParser()
         .parse(

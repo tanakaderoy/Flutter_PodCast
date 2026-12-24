@@ -121,7 +121,13 @@ void main() {
       await repo.episodeIdsForFeed(feed),
       unorderedEquals([ep1.id, ep2.id]),
     );
+    expect(
+      await repo.episodeIdsForFeed('http://feeds.test/a.xml'),
+      unorderedEquals([ep1.id, ep2.id]),
+    );
     expect(await repo.completeCountForFeed(feed), 1);
+    expect(await repo.completeCountForFeed('http://feeds.test/a.xml'), 1);
+    expect(await repo.downloadCountForFeed('http://feeds.test/a.xml'), 2);
     expect(await repo.completeCountForFeed('other'), 0);
     await db.delete('episodes', where: 'id = ?', whereArgs: [ep1.id]);
     expect(await repo.all(), hasLength(1));

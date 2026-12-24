@@ -141,7 +141,7 @@ final class SqfliteDownloadRepository implements DownloadRepository {
     final rows = await _db.rawQuery(
       'SELECT d.episode_id FROM downloads d '
       'JOIN episodes e ON e.id = d.episode_id WHERE e.feed_url = ?',
-      [feedUrl],
+      [SafeUrl.canonicalFeedUrl(feedUrl)],
     );
     return [for (final r in rows) r['episode_id']! as String];
   }
@@ -152,7 +152,7 @@ final class SqfliteDownloadRepository implements DownloadRepository {
       'SELECT COUNT(*) AS n FROM downloads d '
       'JOIN episodes e ON e.id = d.episode_id '
       'WHERE e.feed_url = ? AND d.status = ?',
-      [feedUrl, DownloadStatus.complete.index],
+      [SafeUrl.canonicalFeedUrl(feedUrl), DownloadStatus.complete.index],
     );
     return rows.first['n']! as int;
   }
@@ -163,7 +163,7 @@ final class SqfliteDownloadRepository implements DownloadRepository {
       'SELECT COUNT(*) AS n FROM downloads d '
       'JOIN episodes e ON e.id = d.episode_id '
       'WHERE e.feed_url = ? AND d.status != ?',
-      [feedUrl, DownloadStatus.failed.index],
+      [SafeUrl.canonicalFeedUrl(feedUrl), DownloadStatus.failed.index],
     );
     return rows.first['n']! as int;
   }

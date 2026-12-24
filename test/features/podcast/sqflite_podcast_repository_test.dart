@@ -138,6 +138,22 @@ void main() {
     await sub.cancel();
   });
 
+  test('http and https feed urls share one canonical row', () async {
+    const httpFeed = 'http://edge.test/feed.xml';
+    await repo.ensurePodcast(
+      const Podcast(feedUrl: httpFeed, title: 'Hint', itunesId: 7),
+    );
+    expect((await repo.podcast(feedUrl))!.title, 'Hint');
+    expect((await repo.podcast(httpFeed))!.itunesId, 7);
+
+    expect(await repo.refresh(httpFeed), const Ok<void>(null));
+    expect(await db.query('podcasts'), hasLength(1));
+    expect((await db.query('podcasts')).single['feed_url'], feedUrl);
+    expect(await repo.isStale(httpFeed), isFalse);
+    expect(await repo.watchEpisodes(httpFeed).first, hasLength(4));
+    expect((await repo.watchPodcast(httpFeed).first)!.feedUrl, feedUrl);
+  });
+
   group('HttpFeedFetcher', () {
     test('refuses non-http feed urls', () async {
       final f = HttpFeedFetcher(

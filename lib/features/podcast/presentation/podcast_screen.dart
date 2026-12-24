@@ -42,17 +42,19 @@ class PodcastScreen extends ConsumerStatefulWidget {
 }
 
 class _PodcastScreenState extends ConsumerState<PodcastScreen> {
+  String get _feedUrl => SafeUrl.canonicalFeedUrl(widget.feedUrl);
+
   @override
   void initState() {
     super.initState();
     final hint = widget.hint;
-    if (hint != null && widget.feedUrl.trim().isNotEmpty) {
+    if (hint != null && _feedUrl.isNotEmpty) {
       unawaited(
         ref
             .read(podcastRepositoryProvider)
             .ensurePodcast(
               Podcast(
-                feedUrl: widget.feedUrl,
+                feedUrl: _feedUrl,
                 itunesId: hint.itunesId,
                 title: hint.title,
                 author: hint.author,
@@ -69,9 +71,7 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     final bottomOffset = AppSnackBarScope.readBottomOffset(context);
     final l10n = context.l10n;
     unawaited(AppHaptics.lightImpact());
-    final result = await ref
-        .read(podcastRepositoryProvider)
-        .refresh(widget.feedUrl);
+    final result = await ref.read(podcastRepositoryProvider).refresh(_feedUrl);
     if (!mounted) return;
     if (result case Err(:final failure)) {
       showAppSnackBar(
@@ -85,8 +85,8 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final feedUrl = widget.feedUrl;
-    if (feedUrl.trim().isEmpty) {
+    final feedUrl = _feedUrl;
+    if (feedUrl.isEmpty) {
       return Scaffold(
         appBar: AppBar(),
         body: EmptyState(

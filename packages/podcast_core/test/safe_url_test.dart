@@ -35,11 +35,40 @@ void main() {
         'https://a.com/ep.mp3',
       );
       expect(
+        SafeUrl.httpsString('http://a.com:80/ep.mp3'),
+        'https://a.com/ep.mp3',
+      );
+      expect(
         SafeUrl.httpsString('http://a.com:8080/x'),
         'https://a.com:8080/x',
       );
+      expect(
+        SafeUrl.httpsString('  HTTP://A.COM/feed?x=1&y=2  '),
+        'https://a.com/feed?x=1&y=2',
+      );
+      expect(SafeUrl.httpsString('https://a.com:443/x'), 'https://a.com/x');
       expect(SafeUrl.httpsString('https://a.com/x'), 'https://a.com/x');
       expect(SafeUrl.httpsString('ftp://a.com'), isNull);
+    });
+
+    test('canonicalFeedUrl upgrades valid urls and trims others', () {
+      expect(
+        SafeUrl.canonicalFeedUrl('  HTTP://Example.COM:80/feed.xml?a=1  '),
+        'https://example.com/feed.xml?a=1',
+      );
+      expect(
+        SafeUrl.canonicalFeedUrl('http://example.com:8080/feed'),
+        'https://example.com:8080/feed',
+      );
+      expect(
+        SafeUrl.canonicalFeedUrl('https://example.com/feed.xml'),
+        'https://example.com/feed.xml',
+      );
+      expect(
+        SafeUrl.canonicalFeedUrl('  ftp://example.com  '),
+        'ftp://example.com',
+      );
+      expect(SafeUrl.canonicalFeedUrl('   '), '');
     });
   });
 

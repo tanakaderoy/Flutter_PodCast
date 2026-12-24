@@ -13,15 +13,16 @@ final _openingChartIdsProvider = Provider<Set<int>>((ref) => <int>{});
 
 /// Opens Podcast detail for a search result (has a feed URL).
 void openSearchResult(BuildContext context, PodcastSearchResult r) {
-  final feedUrl = r.feedUrl;
-  if (feedUrl == null) return;
+  final raw = r.feedUrl;
+  if (raw == null) return;
+  final feedUrl = SafeUrl.canonicalFeedUrl(raw);
   context.push(
     Routes.podcast(
       feedUrl,
       itunesId: r.itunesId,
       base: Routes.branchOf(context),
     ),
-    extra: r,
+    extra: feedUrl == raw ? r : r.copyWith(feedUrl: feedUrl),
   );
 }
 

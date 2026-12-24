@@ -387,8 +387,12 @@ class FakeDownloadRepository implements DownloadRepository {
   Future<DownloadInfo?> byTaskId(String taskId) async =>
       rows.values.where((i) => i.taskId == taskId).firstOrNull;
 
+  /// Makes [all] throw.
+  var failAll = false;
+
   @override
-  Future<List<DownloadInfo>> all() async => rows.values.toList();
+  Future<List<DownloadInfo>> all() async =>
+      failAll ? throw StateError('cannot list') : rows.values.toList();
 
   @override
   Future<List<String>> episodeIdsForFeed(String feedUrl) async => [
@@ -493,6 +497,13 @@ class FakeDownloadFiles implements DownloadFiles {
 
   @override
   Future<int?> length(String absolutePath) async => sizes[absolutePath];
+
+  @override
+  Future<List<String>> list(String relativeDirectory) async => [
+    for (final path in sizes.keys)
+      if (path.startsWith('/files/$relativeDirectory/'))
+        path.substring('/files/'.length),
+  ];
 
   @override
   Future<void> delete(String absolutePath) async {

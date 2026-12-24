@@ -190,9 +190,8 @@ final class OpmlService {
     );
   }
 
-  /// Compares feed URLs the way the parser normalizes them: stored keys keep
-  /// `http://` and their original encoding, parsed ones do not.
-  static String _matchKey(String url) => SafeUrl.httpsString(url) ?? url;
+  /// Compares feed URLs using the canonical key.
+  static String _matchKey(String url) => SafeUrl.canonicalFeedUrl(url);
 
   /// Exports current subscriptions as an OPML 2.0 XML document.
   Future<Result<String>> exportOpml() => guardAsync(() async {

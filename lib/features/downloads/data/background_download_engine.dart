@@ -154,6 +154,10 @@ final class BackgroundDownloadEngine implements DownloadEngine {
 
 /// Files under `<application support>/` (app-private, not user visible).
 final class AppSupportDownloadFiles implements DownloadFiles {
+  /// [root] replaces the application support directory (tests).
+  AppSupportDownloadFiles({Directory? root})
+    : _root = root == null ? null : Future.value(root);
+
   Future<Directory>? _root;
 
   Future<Directory> get _dir => _root ??= getApplicationSupportDirectory();
@@ -169,6 +173,16 @@ final class AppSupportDownloadFiles implements DownloadFiles {
   Future<int?> length(String absolutePath) async {
     final f = File(absolutePath);
     return await f.exists() ? f.length() : null;
+  }
+
+  @override
+  Future<List<String>> list(String relativeDirectory) async {
+    final dir = Directory(await resolve(relativeDirectory));
+    if (!await dir.exists()) return const [];
+    return [
+      await for (final entity in dir.list(followLinks: false))
+        if (entity is File) '$relativeDirectory/${p.basename(entity.path)}',
+    ];
   }
 
   @override
