@@ -31,4 +31,8 @@ abstract final class SafeUrl {
 
   /// [parseHttps] as a string, or `null`.
   static String? httpsString(String? raw) => parseHttps(raw)?.toString();
+
+  /// Returns the canonical feed URL key for [raw]: upgraded to `https://` via
+  /// [httpsString] when valid, otherwise trimmed as-is.
+  static String canonicalFeedUrl(String raw) => httpsString(raw) ?? raw.trim();
 }

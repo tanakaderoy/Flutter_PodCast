@@ -29,7 +29,7 @@ void main() {
         'downloads_status',
       ]),
     );
-    expect(await db.getVersion(), 2);
+    expect(await db.getVersion(), 3);
   });
 
   test(
@@ -67,6 +67,356 @@ void main() {
       await old.close();
     },
   );
+
+  group('v2 -> v3 canonical feed URL migration', () {
+    Future<Database> openV2() async {
+      sqfliteFfiInit();
+      return databaseFactoryFfiNoIsolate.openDatabase(
+        inMemoryDatabasePath,
+        options: OpenDatabaseOptions(
+          version: 2,
+          singleInstance: false,
+          onConfigure: (d) => d.execute('PRAGMA foreign_keys = ON'),
+          onCreate: (d, v) => AppDatabase.migrate(d, 0, 2),
+        ),
+      );
+    }
+
+    test(
+      'upgrades http-only show with episodes, state, queue and downloads',
+      () async {
+        final old = await openV2();
+        const httpFeed = 'http://only.example.com/feed.xml';
+        const httpsFeed = 'https://only.example.com/feed.xml';
+        const untouched = 'https://already.example.com/feed.xml';
+
+        await old.insert('podcasts', {
+          'feed_url': httpFeed,
+          'title': 'Only HTTP',
+          'subscribed': 1,
+          'subscribed_at': 100,
+          'subscription_updated_at': 150,
+        });
+        await old.insert('episodes', {
+          'id': '$httpFeed|g1',
+          'feed_url': httpFeed,
+          'guid': 'g1',
+          'title': 'Ep 1',
+          'audio_url': 'https://cdn.example.com/1.mp3',
+          'first_seen_at': 10,
+        });
+        await old.insert('episode_state', {
+          'episode_id': '$httpFeed|g1',
+          'feed_url': httpFeed,
+          'position_ms': 42000,
+          'duration_ms': 120000,
+          'played': 0,
+          'last_played_at': 200,
+          'updated_at': 250,
+        });
+        await old.insert('queue_entries', {
+          'episode_id': '$httpFeed|g1',
+          'sort_key': 2.5,
+          'added_at': 300,
+        });
+        await old.insert('downloads', {
+          'episode_id': '$httpFeed|g1',
+          'task_id': 'task-1',
+          'status': 3,
+          'file_path': 'episodes/1.mp3',
+          'bytes_total': 1000,
+          'bytes_done': 1000,
+          'updated_at': 400,
+        });
+        // Non-prefixed episode id stays intact and reparents cleanly.
+        await old.insert('episodes', {
+          'id': 'legacy-custom-id',
+          'feed_url': httpFeed,
+          'title': 'Legacy',
+          'audio_url': 'https://cdn.example.com/legacy.mp3',
+          'first_seen_at': 11,
+        });
+        // Orphan episode_state (no podcast/episode row, e.g. from sync).
+        await old.insert('episode_state', {
+          'episode_id': 'http://orphan.example.com/rss|o1',
+          'feed_url': 'http://orphan.example.com/rss',
+          'position_ms': 5000,
+          'updated_at': 500,
+        });
+        // Already-canonical row stays untouched.
+        await old.insert('podcasts', {
+          'feed_url': untouched,
+          'title': 'Already HTTPS',
+          'subscribed': 1,
+          'subscribed_at': 50,
+        });
+
+        await AppDatabase.migrate(old, 2, 3);
+        expect(await old.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+
+        final podcasts = await old.query('podcasts', orderBy: 'feed_url');
+        expect(podcasts.map((r) => r['feed_url']), [untouched, httpsFeed]);
+        expect(podcasts.last['subscribed'], 1);
+        expect(podcasts.last['subscribed_at'], 100);
+
+        final episodes = await old.query('episodes', orderBy: 'id');
+        expect(episodes.map((r) => r['id']), [
+          '$httpsFeed|g1',
+          'legacy-custom-id',
+        ]);
+        expect(episodes.every((r) => r['feed_url'] == httpsFeed), isTrue);
+
+        final states = await old.query('episode_state', orderBy: 'episode_id');
+        expect(states, hasLength(2));
+        expect(states[0]['episode_id'], '$httpsFeed|g1');
+        expect(states[0]['feed_url'], httpsFeed);
+        expect(states[0]['position_ms'], 42000);
+        expect(states[1]['episode_id'], 'https://orphan.example.com/rss|o1');
+        expect(states[1]['feed_url'], 'https://orphan.example.com/rss');
+        expect(states[1]['position_ms'], 5000);
+
+        final queue = await old.query('queue_entries');
+        expect(queue.single['episode_id'], '$httpsFeed|g1');
+        expect(queue.single['sort_key'], 2.5);
+
+        final downloads = await old.query('downloads');
+        expect(downloads.single['episode_id'], '$httpsFeed|g1');
+        expect(downloads.single['status'], 3);
+        expect(downloads.single['file_path'], 'episodes/1.mp3');
+
+        await old.close();
+      },
+    );
+
+    test(
+      'merges duplicate http, uppercase http:80 and https rows losslessly',
+      () async {
+        final old = await openV2();
+        const httpFeed = 'http://dup.example.com/feed.xml';
+        const upperFeed = '  HTTP://DUP.EXAMPLE.COM:80/feed.xml  ';
+        const httpsFeed = 'https://dup.example.com/feed.xml';
+
+        // Unrefreshed OPML stub on https (subscribed=1).
+        await old.insert('podcasts', {
+          'feed_url': httpsFeed,
+          'title': httpsFeed,
+          'subscribed': 1,
+          'subscribed_at': 500,
+          'subscription_updated_at': 500,
+        });
+        // Refreshed http row with full metadata (unfollowed earlier).
+        await old.insert('podcasts', {
+          'feed_url': httpFeed,
+          'itunes_id': 42,
+          'title': 'Full Show Title',
+          'author': 'Host',
+          'description': 'Rich description',
+          'artwork_url': 'https://img.example.com/art.jpg',
+          'categories': '["News"]',
+          'subscribed': 0,
+          'subscription_updated_at': 600,
+          'last_refreshed_at': 900,
+          'http_etag': 'etag-900',
+          'http_last_modified': 'Wed, 01 Jan 2025 00:00:00 GMT',
+          'sort_order': 3,
+        });
+        // Third duplicate with earlier subscription timestamp.
+        await old.insert('podcasts', {
+          'feed_url': upperFeed,
+          'title': 'Upper Stub',
+          'subscribed': 1,
+          'subscribed_at': 200,
+          'subscription_updated_at': 200,
+        });
+
+        // Overlapping episode: g1 exists on both https and http.
+        await old.insert('episodes', {
+          'id': '$httpsFeed|g1',
+          'feed_url': httpsFeed,
+          'guid': 'g1',
+          'title': 'Stub Ep 1',
+          'audio_url': 'https://cdn.example.com/1.mp3',
+          'first_seen_at': 50,
+          'inbox_state': 1,
+        });
+        await old.insert('episodes', {
+          'id': '$httpFeed|g1',
+          'feed_url': httpFeed,
+          'guid': 'g1',
+          'title': 'Refreshed Ep 1',
+          'description': 'With notes',
+          'audio_url': 'https://cdn.example.com/1.mp3',
+          'first_seen_at': 10,
+          'inbox_state': 2,
+        });
+        // Disjoint episode only on http.
+        await old.insert('episodes', {
+          'id': '$httpFeed|g2',
+          'feed_url': httpFeed,
+          'guid': 'g2',
+          'title': 'HTTP Only Ep 2',
+          'audio_url': 'https://cdn.example.com/2.mp3',
+          'first_seen_at': 20,
+        });
+        // Episode on both for played state merge.
+        await old.insert('episodes', {
+          'id': '$httpsFeed|g3',
+          'feed_url': httpsFeed,
+          'guid': 'g3',
+          'title': 'Ep 3',
+          'audio_url': 'https://cdn.example.com/3.mp3',
+          'first_seen_at': 30,
+        });
+        await old.insert('episodes', {
+          'id': '$httpFeed|g3',
+          'feed_url': httpFeed,
+          'guid': 'g3',
+          'title': 'Ep 3',
+          'audio_url': 'https://cdn.example.com/3.mp3',
+          'first_seen_at': 30,
+        });
+
+        // g1 state: https has untouched pos=0 with newer updated_at; http has pos=90s.
+        await old.insert('episode_state', {
+          'episode_id': '$httpsFeed|g1',
+          'feed_url': httpsFeed,
+          'position_ms': 0,
+          'duration_ms': 300000,
+          'played': 0,
+          'updated_at': 1000,
+        });
+        await old.insert('episode_state', {
+          'episode_id': '$httpFeed|g1',
+          'feed_url': httpFeed,
+          'position_ms': 90000,
+          'played': 0,
+          'last_played_at': 800,
+          'updated_at': 800,
+        });
+        // g3 state: http is completed (played=1, pos=0); https was mid-play.
+        await old.insert('episode_state', {
+          'episode_id': '$httpsFeed|g3',
+          'feed_url': httpsFeed,
+          'position_ms': 50000,
+          'played': 0,
+          'last_played_at': 400,
+          'updated_at': 400,
+        });
+        await old.insert('episode_state', {
+          'episode_id': '$httpFeed|g3',
+          'feed_url': httpFeed,
+          'position_ms': 0,
+          'played': 1,
+          'last_played_at': 950,
+          'updated_at': 950,
+        });
+
+        // Queue conflict on g1: keep smaller sort_key and earlier added_at.
+        await old.insert('queue_entries', {
+          'episode_id': '$httpsFeed|g1',
+          'sort_key': 5.0,
+          'added_at': 500,
+        });
+        await old.insert('queue_entries', {
+          'episode_id': '$httpFeed|g1',
+          'sort_key': 1.5,
+          'added_at': 100,
+        });
+
+        // Download conflict on g1: http is complete (3), https is failed (4).
+        await old.insert('downloads', {
+          'episode_id': '$httpsFeed|g1',
+          'task_id': 'failed-task',
+          'status': 4,
+          'bytes_done': 100,
+          'updated_at': 999,
+        });
+        await old.insert('downloads', {
+          'episode_id': '$httpFeed|g1',
+          'task_id': 'done-task',
+          'status': 3,
+          'file_path': 'episodes/g1.mp3',
+          'bytes_total': 2000,
+          'bytes_done': 2000,
+          'updated_at': 500,
+        });
+        // Download conflict on g3: both active, keep higher bytes_done.
+        await old.insert('downloads', {
+          'episode_id': '$httpsFeed|g3',
+          'task_id': 'active-low',
+          'status': 1,
+          'bytes_done': 200,
+          'updated_at': 900,
+        });
+        await old.insert('downloads', {
+          'episode_id': '$httpFeed|g3',
+          'task_id': 'active-high',
+          'status': 2,
+          'bytes_done': 800,
+          'updated_at': 500,
+        });
+
+        await AppDatabase.migrate(old, 2, 3);
+        expect(await old.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+
+        final pod = (await old.query('podcasts')).single;
+        expect(pod['feed_url'], httpsFeed);
+        expect(pod['itunes_id'], 42);
+        expect(pod['title'], 'Full Show Title');
+        expect(pod['author'], 'Host');
+        expect(pod['description'], 'Rich description');
+        expect(pod['artwork_url'], 'https://img.example.com/art.jpg');
+        expect(pod['categories'], '["News"]');
+        expect(pod['subscribed'], 1);
+        expect(pod['subscribed_at'], 200);
+        expect(pod['subscription_updated_at'], 600);
+        expect(pod['last_refreshed_at'], 900);
+        expect(pod['http_etag'], 'etag-900');
+        expect(pod['sort_order'], 3);
+
+        final eps = await old.query('episodes', orderBy: 'id');
+        expect(eps.map((r) => r['id']), [
+          '$httpsFeed|g1',
+          '$httpsFeed|g2',
+          '$httpsFeed|g3',
+        ]);
+        expect(eps[0]['title'], 'Refreshed Ep 1');
+        expect(eps[0]['description'], 'With notes');
+        expect(eps[0]['first_seen_at'], 10);
+        expect(eps[0]['inbox_state'], 2);
+
+        final states = await old.query('episode_state', orderBy: 'episode_id');
+        expect(states, hasLength(2));
+        expect(states[0]['episode_id'], '$httpsFeed|g1');
+        expect(states[0]['position_ms'], 90000);
+        expect(states[0]['duration_ms'], 300000);
+        expect(states[0]['played'], 0);
+        expect(states[0]['last_played_at'], 800);
+        expect(states[0]['updated_at'], 1000);
+        expect(states[1]['episode_id'], '$httpsFeed|g3');
+        expect(states[1]['played'], 1);
+        expect(states[1]['position_ms'], 0);
+        expect(states[1]['last_played_at'], 950);
+
+        final queue = await old.query('queue_entries');
+        expect(queue, hasLength(1));
+        expect(queue.single['episode_id'], '$httpsFeed|g1');
+        expect(queue.single['sort_key'], 1.5);
+        expect(queue.single['added_at'], 100);
+
+        final downloads = await old.query('downloads', orderBy: 'episode_id');
+        expect(downloads, hasLength(2));
+        expect(downloads[0]['episode_id'], '$httpsFeed|g1');
+        expect(downloads[0]['task_id'], 'done-task');
+        expect(downloads[0]['status'], 3);
+        expect(downloads[1]['episode_id'], '$httpsFeed|g3');
+        expect(downloads[1]['task_id'], 'active-high');
+        expect(downloads[1]['bytes_done'], 800);
+
+        await old.close();
+      },
+    );
+  });
 
   test('foreign keys cascade from podcasts to episodes', () async {
     await db.insert('podcasts', {'feed_url': 'f', 'title': 't'});

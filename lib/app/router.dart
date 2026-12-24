@@ -41,7 +41,7 @@ abstract final class Routes {
       Uri(
         path: '$base$podcastPath',
         queryParameters: {
-          'feedUrl': feedUrl,
+          'feedUrl': SafeUrl.canonicalFeedUrl(feedUrl),
           if (itunesId != null) 'itunesId': '$itunesId',
         },
       ).toString();
@@ -137,7 +137,9 @@ List<RouteBase> _detailRoutes(String base) => [
   GoRoute(
     path: '$base${Routes.podcastPath}',
     builder: (context, state) => PodcastScreen(
-      feedUrl: state.uri.queryParameters['feedUrl'] ?? '',
+      feedUrl: SafeUrl.canonicalFeedUrl(
+        state.uri.queryParameters['feedUrl'] ?? '',
+      ),
       hint: state.extra is PodcastSearchResult
           ? state.extra! as PodcastSearchResult
           : null,

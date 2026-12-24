@@ -78,4 +78,14 @@ void main() {
     await repo.subscribe(a);
     expect(await repo.watchIsSubscribed('https://a').first, isTrue);
   });
+
+  test('http and https share one subscription row', () async {
+    await repo.subscribe(
+      const Podcast(feedUrl: 'https://show.test/f', title: 'S'),
+    );
+    expect(await repo.watchIsSubscribed('http://show.test/f').first, isTrue);
+    await repo.unsubscribe('http://show.test/f');
+    expect(await db.query('podcasts'), hasLength(1));
+    expect(await repo.watchIsSubscribed('https://show.test/f').first, isFalse);
+  });
 }

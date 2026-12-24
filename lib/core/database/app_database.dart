@@ -34,6 +34,7 @@ abstract final class AppDatabase {
           for (final sql in m.statements) {
             await txn.execute(sql);
           }
+          await m.run?.call(txn);
         }
       }
     });

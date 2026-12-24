@@ -59,11 +59,12 @@ final class FeedParser {
       return const Err(ParseFailure('RSS feed without <channel>'));
     }
     try {
-      final podcast = _podcast(channel, feedUrl);
+      final canonical = SafeUrl.canonicalFeedUrl(feedUrl);
+      final podcast = _podcast(channel, canonical);
       final episodes = <Episode>[];
       final seen = <String>{};
       for (final item in channel.findElements('item')) {
-        final episode = _episode(item, feedUrl);
+        final episode = _episode(item, canonical);
         if (episode != null && seen.add(episode.id)) episodes.add(episode);
         if (episodes.length >= FeedLimits.maxEpisodes) break;
       }

@@ -25,31 +25,37 @@ final class SqfliteLibraryRepository implements LibraryRepository {
       });
 
   @override
-  Stream<bool> watchIsSubscribed(String feedUrl) =>
-      _bus.watch({'podcasts'}, () async {
-        final rows = await _db.query(
-          'podcasts',
-          columns: ['subscribed'],
-          where: 'feed_url = ?',
-          whereArgs: [feedUrl],
-        );
-        return rows.isNotEmpty && rows.first['subscribed'] == 1;
-      });
+  Stream<bool> watchIsSubscribed(String feedUrl) {
+    final key = SafeUrl.canonicalFeedUrl(feedUrl);
+    return _bus.watch({'podcasts'}, () async {
+      final rows = await _db.query(
+        'podcasts',
+        columns: ['subscribed'],
+        where: 'feed_url = ?',
+        whereArgs: [key],
+      );
+      return rows.isNotEmpty && rows.first['subscribed'] == 1;
+    });
+  }
 
   @override
   Future<void> subscribe(Podcast podcast) async {
+    final key = SafeUrl.canonicalFeedUrl(podcast.feedUrl);
+    final normalized = key == podcast.feedUrl
+        ? podcast
+        : podcast.copyWith(feedUrl: key);
     final now = _clock().millisecondsSinceEpoch;
     await _db.transaction((txn) async {
       await txn.insert(
         'podcasts',
-        PodcastMappers.podcastRow(podcast),
+        PodcastMappers.podcastRow(normalized),
         conflictAlgorithm: ConflictAlgorithm.ignore,
       );
       await txn.update(
         'podcasts',
         {'subscribed': 1, 'subscribed_at': now, 'subscription_updated_at': now},
         where: 'feed_url = ?',
-        whereArgs: [podcast.feedUrl],
+        whereArgs: [key],
       );
     });
     _bus.notify({'podcasts'});
@@ -57,6 +63,7 @@ final class SqfliteLibraryRepository implements LibraryRepository {
 
   @override
   Future<void> unsubscribe(String feedUrl) async {
+    final key = SafeUrl.canonicalFeedUrl(feedUrl);
     await _db.update(
       'podcasts',
       {
@@ -64,7 +71,7 @@ final class SqfliteLibraryRepository implements LibraryRepository {
         'subscription_updated_at': _clock().millisecondsSinceEpoch,
       },
       where: 'feed_url = ?',
-      whereArgs: [feedUrl],
+      whereArgs: [key],
     );
     _bus.notify({'podcasts'});
   }

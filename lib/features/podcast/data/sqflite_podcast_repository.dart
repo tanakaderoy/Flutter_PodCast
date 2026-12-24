@@ -40,15 +40,16 @@ final class SqflitePodcastRepository implements PodcastRepository {
 
   @override
   Future<Result<void>> refresh(String feedUrl) async {
+    final key = SafeUrl.canonicalFeedUrl(feedUrl);
     final existing = await _db.query(
       'podcasts',
       columns: ['http_etag', 'http_last_modified'],
       where: 'feed_url = ?',
-      whereArgs: [feedUrl],
+      whereArgs: [key],
     );
     final row = existing.isEmpty ? null : existing.first;
     final fetched = await _fetcher.fetch(
-      feedUrl,
+      key,
       etag: row?['http_etag'] as String?,
       lastModified: row?['http_last_modified'] as String?,
     );
@@ -61,12 +62,12 @@ final class SqflitePodcastRepository implements PodcastRepository {
           'podcasts',
           {'last_refreshed_at': _now},
           where: 'feed_url = ?',
-          whereArgs: [feedUrl],
+          whereArgs: [key],
         );
         _bus.notify({'podcasts'});
         return const Ok(null);
       case Ok(value: final FeedBody body):
-        final parsed = await _parse(body.body, feedUrl);
+        final parsed = await _parse(body.body, key);
         switch (parsed) {
           case Err(:final failure):
             return Err(failure);
@@ -125,11 +126,12 @@ final class SqflitePodcastRepository implements PodcastRepository {
     String feedUrl, {
     Duration maxAge = const Duration(minutes: 30),
   }) async {
+    final key = SafeUrl.canonicalFeedUrl(feedUrl);
     final rows = await _db.query(
       'podcasts',
       columns: ['last_refreshed_at'],
       where: 'feed_url = ?',
-      whereArgs: [feedUrl],
+      whereArgs: [key],
     );
     final last = rows.isEmpty ? null : rows.first['last_refreshed_at'] as int?;
     return last == null || _now - last > maxAge.inMilliseconds;
@@ -137,9 +139,13 @@ final class SqflitePodcastRepository implements PodcastRepository {
 
   @override
   Future<void> ensurePodcast(Podcast podcast) async {
+    final key = SafeUrl.canonicalFeedUrl(podcast.feedUrl);
+    final normalized = key == podcast.feedUrl
+        ? podcast
+        : podcast.copyWith(feedUrl: key);
     final id = await _db.insert(
       'podcasts',
-      PodcastMappers.podcastRow(podcast),
+      PodcastMappers.podcastRow(normalized),
       conflictAlgorithm: ConflictAlgorithm.ignore,
     );
     if (id != 0) _bus.notify({'podcasts'});
@@ -147,38 +153,43 @@ final class SqflitePodcastRepository implements PodcastRepository {
 
   @override
   Future<Podcast?> podcast(String feedUrl) async {
+    final key = SafeUrl.canonicalFeedUrl(feedUrl);
     final rows = await _db.query(
       'podcasts',
       where: 'feed_url = ?',
-      whereArgs: [feedUrl],
+      whereArgs: [key],
     );
     return rows.isEmpty ? null : PodcastMappers.podcast(rows.first);
   }
 
   @override
-  Stream<Podcast?> watchPodcast(String feedUrl) =>
-      _bus.watch({'podcasts'}, () => podcast(feedUrl));
+  Stream<Podcast?> watchPodcast(String feedUrl) {
+    final key = SafeUrl.canonicalFeedUrl(feedUrl);
+    return _bus.watch({'podcasts'}, () => podcast(key));
+  }
 
   @override
-  Stream<List<EpisodeWithState>> watchEpisodes(String feedUrl) =>
-      _bus.watch({'episodes', 'episode_state'}, () async {
-        final rows = await _db.rawQuery(
-          'SELECT e.*, s.position_ms AS s_position_ms, '
-          's.duration_ms AS s_duration_ms, s.played AS s_played, '
-          's.last_played_at AS s_last_played_at, s.updated_at AS s_updated_at '
-          'FROM episodes e LEFT JOIN episode_state s ON s.episode_id = e.id '
-          'WHERE e.feed_url = ? '
-          'ORDER BY e.published_at DESC, e.rowid ASC',
-          [feedUrl],
-        );
-        return [
-          for (final r in rows)
-            EpisodeWithState(
-              PodcastMappers.episode(r),
-              PodcastMappers.joinedState(r),
-            ),
-        ];
-      });
+  Stream<List<EpisodeWithState>> watchEpisodes(String feedUrl) {
+    final key = SafeUrl.canonicalFeedUrl(feedUrl);
+    return _bus.watch({'episodes', 'episode_state'}, () async {
+      final rows = await _db.rawQuery(
+        'SELECT e.*, s.position_ms AS s_position_ms, '
+        's.duration_ms AS s_duration_ms, s.played AS s_played, '
+        's.last_played_at AS s_last_played_at, s.updated_at AS s_updated_at '
+        'FROM episodes e LEFT JOIN episode_state s ON s.episode_id = e.id '
+        'WHERE e.feed_url = ? '
+        'ORDER BY e.published_at DESC, e.rowid ASC',
+        [key],
+      );
+      return [
+        for (final r in rows)
+          EpisodeWithState(
+            PodcastMappers.episode(r),
+            PodcastMappers.joinedState(r),
+          ),
+      ];
+    });
+  }
 
   @override
   Future<Episode?> episode(String id) async {
