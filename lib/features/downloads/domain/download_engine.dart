@@ -74,6 +74,13 @@ abstract interface class DownloadEngine {
   /// Continues a paused task; false when it cannot be resumed.
   Future<bool> resume(String taskId);
 
+  /// Applies the Wi-Fi-only setting to every task, including queued ones.
+  Future<void> setWifiOnly(bool wifiOnly);
+
+  /// Asks for the notification permission once (Android 13+). Never throws;
+  /// downloads work without it, only silently.
+  Future<void> requestNotificationPermission();
+
   /// Ids of tasks the platform still knows about.
   Future<Set<String>> activeTaskIds();
 }

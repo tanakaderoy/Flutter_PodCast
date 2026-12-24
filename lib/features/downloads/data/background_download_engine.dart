@@ -21,6 +21,7 @@ final class BackgroundDownloadEngine implements DownloadEngine {
   final FileDownloader _downloader;
   final _events = StreamController<EngineEvent>.broadcast();
   final _subs = <StreamSubscription<TaskUpdate>>[];
+  var _askedNotifications = false;
 
   @override
   Stream<EngineEvent> get events => _events.stream;
@@ -121,6 +122,29 @@ final class BackgroundDownloadEngine implements DownloadEngine {
     final task = await _downloader.taskForId(taskId);
     if (task is! DownloadTask) return false;
     return _downloader.resume(task);
+  }
+
+  @override
+  Future<void> setWifiOnly(bool wifiOnly) async {
+    await _downloader.requireWiFi(
+      wifiOnly ? RequireWiFi.forAllTasks : RequireWiFi.forNoTasks,
+    );
+  }
+
+  @override
+  Future<void> requestNotificationPermission() async {
+    if (_askedNotifications) return;
+    _askedNotifications = true;
+    try {
+      final permissions = _downloader.permissions;
+      final status = await permissions.status(PermissionType.notifications);
+      if (status == PermissionStatus.undetermined ||
+          status == PermissionStatus.denied) {
+        await permissions.request(PermissionType.notifications);
+      }
+    } on Object catch (e) {
+      _log.info('Notification permission request failed', e);
+    }
   }
 
   @override

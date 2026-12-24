@@ -51,6 +51,7 @@ Future<void> bootstrap() async {
     appPrefs,
     downloads,
   );
+  downloads.onBeforeFileRemoval = (id) => leaveDownloadedFile(engine, id);
   unawaited(_startDownloads(downloads));
   runApp(
     ProviderScope(

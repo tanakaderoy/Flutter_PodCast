@@ -23,6 +23,7 @@ class _FakeAudioPlayer implements AudioPlayer {
   final calls = <String>[];
   final uris = <Uri>[];
   Object? setAudioSourceError;
+  bool failFileSources = false;
 
   bool _isPlaying = false;
   Duration _pos = Duration.zero;
@@ -83,6 +84,11 @@ class _FakeAudioPlayer implements AudioPlayer {
       uris.add(source.uri);
     }
     if (setAudioSourceError case final err?) throw err;
+    if (failFileSources &&
+        source is UriAudioSource &&
+        source.uri.isScheme('file')) {
+      throw PlayerException(1, 'unreadable', null);
+    }
     _pos = initialPosition ?? Duration.zero;
     _dur = const Duration(minutes: 30);
     _state = ProcessingState.ready;
@@ -312,6 +318,15 @@ void main() {
       resolved[ep.id] = '/data/episodes/one.mp3';
       await local.playEpisode(ep, autoplay: false);
       expect(player.uris.single, Uri.file('/data/episodes/one.mp3'));
+    });
+
+    test('falls back to streaming when the local file will not open', () async {
+      final ep = testEpisode(feed, 3);
+      resolved[ep.id] = '/data/episodes/broken.mp3';
+      player.failFileSources = true;
+      await local.playEpisode(ep, autoplay: false);
+      expect(player.uris.last.toString(), ep.audioUrl);
+      expect(local.currentNowPlaying?.episode.id, ep.id);
     });
 
     test('streams when no local file exists', () async {

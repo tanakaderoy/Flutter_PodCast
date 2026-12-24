@@ -130,7 +130,7 @@ void main() {
     await tester.tap(find.text('Retry download'));
     await settle(tester);
     expect(engine.requests, hasLength(2));
-    expect(find.text('Waiting to download'), findsOneWidget);
+    expect(find.text('Waiting for Wi-Fi'), findsOneWidget);
   });
 
   testWidgets('icon buttons keep a 48dp touch target', (tester) async {

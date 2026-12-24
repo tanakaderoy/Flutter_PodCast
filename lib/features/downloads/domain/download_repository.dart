@@ -23,6 +23,9 @@ abstract interface class DownloadRepository {
   /// Complete downloads of [feedUrl].
   Future<int> completeCountForFeed(String feedUrl);
 
+  /// Queued, running, paused and complete downloads of [feedUrl].
+  Future<int> downloadCountForFeed(String feedUrl);
+
   Future<void> upsert(DownloadInfo info);
 
   Future<void> delete(String episodeId);

@@ -585,6 +585,10 @@
   "@downloadQueued": {
     "description": "Label of a download that has not started yet."
   },
+  "downloadQueuedWifi": "Waiting for Wi-Fi",
+  "@downloadQueuedWifi": {
+    "description": "Label of a download that has not started because downloads are limited to Wi-Fi."
+  },
   "downloadProgressLabel": "Downloading, {percent} percent",
   "@downloadProgressLabel": {
     "description": "Screen reader label of a running download.",

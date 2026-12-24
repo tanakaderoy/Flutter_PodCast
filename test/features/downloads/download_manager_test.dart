@@ -255,6 +255,109 @@ void main() {
     await m.dispose();
   });
 
+  test('a download finished while the app was dead survives startup', () async {
+    final done = testEpisode(feed, 2);
+    final t = DateTime.utc(2026, 1, 1);
+    final path = '/files/episodes/done.mp3';
+    repo.rows[done.id] = DownloadInfo(
+      episodeId: done.id,
+      taskId: 'finished-while-dead',
+      status: DownloadStatus.running,
+      relativePath: 'episodes/done.mp3',
+      updatedAt: t,
+    );
+    files.sizes[path] = 4096;
+    engine.replay.add(
+      EngineStatus('finished-while-dead', EngineState.complete),
+    );
+    final m = DownloadManager(
+      repo: repo,
+      engine: engine,
+      files: files,
+      clock: () => t,
+      wifiOnly: () => true,
+    );
+    await m.start();
+    await m.idle;
+    expect(repo.rows[done.id]!.status, DownloadStatus.complete);
+    expect(files.sizes[path], 4096, reason: 'file must not be deleted');
+    expect(await m.localFile(done.id), path);
+    await m.dispose();
+  });
+
+  test('a lost task with a partial file of the wrong size fails', () async {
+    final t = DateTime.utc(2026, 1, 1);
+    repo.rows['x'] = DownloadInfo(
+      episodeId: 'x',
+      taskId: 'gone',
+      status: DownloadStatus.running,
+      relativePath: 'episodes/x.mp3',
+      bytesTotal: 5000,
+      updatedAt: t,
+    );
+    files.sizes['/files/episodes/x.mp3'] = 100;
+    final m = DownloadManager(
+      repo: repo,
+      engine: engine,
+      files: files,
+      clock: () => t,
+      wifiOnly: () => true,
+    );
+    await m.start();
+    expect(repo.rows['x']!.status, DownloadStatus.failed);
+    expect(files.sizes, isEmpty);
+    await m.dispose();
+  });
+
+  test('double tapping download starts one task', () async {
+    await Future.wait([manager.download(ep), manager.download(ep)]);
+    expect(engine.requests, hasLength(1));
+  });
+
+  test('deleting while the complete event is pending leaves nothing', () async {
+    await manager.download(ep);
+    final id = taskId();
+    files.sizes[pathOf(ep)] = 500;
+    engine.emit(EngineStatus(id, EngineState.complete));
+    await manager.remove(ep.id);
+    await manager.idle;
+    expect(repo.rows, isEmpty);
+    expect(files.sizes, isEmpty);
+
+    // And the other order: a late complete event for a removed download.
+    await manager.download(ep);
+    final second = taskId();
+    final removed = manager.remove(ep.id);
+    files.sizes[pathOf(ep)] = 500;
+    engine.emit(EngineStatus(second, EngineState.complete));
+    await removed;
+    await manager.idle;
+    expect(repo.rows, isEmpty);
+  });
+
+  test('removing a completed download lets playback leave the file', () async {
+    final left = <String>[];
+    manager.onBeforeFileRemoval = (id) async {
+      left.add(id);
+      expect(files.sizes, isNotEmpty, reason: 'file still there');
+    };
+    await manager.download(ep);
+    files.sizes[pathOf(ep)] = 500;
+    await emit(EngineStatus(taskId(), EngineState.complete));
+    await manager.remove(ep.id);
+    expect(left, [ep.id]);
+    expect(files.sizes, isEmpty);
+  });
+
+  test('applies the Wi-Fi setting and asks for notifications', () async {
+    expect(engine.wifiSettings, [true], reason: 'applied at start');
+    wifiOnly = false;
+    await manager.wifiOnlyChanged();
+    expect(engine.wifiSettings, [true, false]);
+    await manager.download(ep);
+    expect(engine.notificationRequests, 1);
+  });
+
   test('relative paths are stable, unique and filesystem safe', () {
     final a = DownloadManager.relativePathFor(ep);
     expect(a, DownloadManager.relativePathFor(ep));

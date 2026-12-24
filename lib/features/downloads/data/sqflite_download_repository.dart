@@ -142,6 +142,17 @@ final class SqfliteDownloadRepository implements DownloadRepository {
   }
 
   @override
+  Future<int> downloadCountForFeed(String feedUrl) async {
+    final rows = await _db.rawQuery(
+      'SELECT COUNT(*) AS n FROM downloads d '
+      'JOIN episodes e ON e.id = d.episode_id '
+      'WHERE e.feed_url = ? AND d.status != ?',
+      [feedUrl, DownloadStatus.failed.index],
+    );
+    return rows.first['n']! as int;
+  }
+
+  @override
   Future<void> upsert(DownloadInfo info) async {
     await _db.insert(
       'downloads',

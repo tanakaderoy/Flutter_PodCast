@@ -343,6 +343,14 @@ class FakeDownloadRepository implements DownloadRepository {
   ];
 
   @override
+  Future<int> downloadCountForFeed(String feedUrl) async => rows.values
+      .where(
+        (i) =>
+            i.status != DownloadStatus.failed && feeds[i.episodeId] == feedUrl,
+      )
+      .length;
+
+  @override
   Future<int> completeCountForFeed(String feedUrl) async => rows.values
       .where((i) => i.isComplete && feeds[i.episodeId] == feedUrl)
       .length;
@@ -370,6 +378,9 @@ class FakeDownloadEngine implements DownloadEngine {
   var enqueueResult = true;
   var resumeResult = true;
   Set<String>? active;
+  final replay = <EngineEvent>[];
+  final wifiSettings = <bool>[];
+  var notificationRequests = 0;
 
   void emit(EngineEvent e) => _events.add(e);
 
@@ -377,7 +388,13 @@ class FakeDownloadEngine implements DownloadEngine {
   Stream<EngineEvent> get events => _events.stream;
 
   @override
-  Future<void> start() async => started++;
+  Future<void> start() async {
+    started++;
+    // Like the platform: missed updates arrive asynchronously after start.
+    for (final e in replay) {
+      scheduleMicrotask(() => emit(e));
+    }
+  }
 
   @override
   Future<bool> enqueue(EngineRequest request) async {
@@ -393,6 +410,12 @@ class FakeDownloadEngine implements DownloadEngine {
     resumed.add(taskId);
     return resumeResult;
   }
+
+  @override
+  Future<void> setWifiOnly(bool wifiOnly) async => wifiSettings.add(wifiOnly);
+
+  @override
+  Future<void> requestNotificationPermission() async => notificationRequests++;
 
   @override
   Future<Set<String>> activeTaskIds() async =>

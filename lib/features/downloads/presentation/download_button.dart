@@ -68,6 +68,7 @@ class DownloadButton extends ConsumerWidget {
     final l10n = context.l10n;
     final colors = context.colors;
     final manager = ref.read(downloadManagerProvider);
+    final wifiOnly = ref.watch(downloadWifiOnlyProvider);
     final status = info?.status;
     final fraction = info?.fraction;
     final percent = fraction == null ? null : (fraction * 100).round();
@@ -88,7 +89,7 @@ class DownloadButton extends ConsumerWidget {
         onPressed = download;
       case DownloadStatus.queued:
         icon = _Ring(value: null, color: colors.primary);
-        label = l10n.downloadQueued;
+        label = wifiOnly ? l10n.downloadQueuedWifi : l10n.downloadQueued;
         tooltip = l10n.downloadCancel;
         onPressed = cancel;
       case DownloadStatus.running:

@@ -58,11 +58,11 @@ final downloadUsageProvider = StreamProvider<DownloadUsage>(
   (ref) => ref.watch(downloadRepositoryProvider).watchUsage(),
 );
 
-/// Number of complete downloads of a show (asked when unfollowing).
+/// Number of downloads (queued, running, paused, complete) of a show (asked when unfollowing).
 final podcastDownloadCountProvider = FutureProvider.autoDispose
     .family<int, String>(
       (ref, feedUrl) =>
-          ref.read(downloadRepositoryProvider).completeCountForFeed(feedUrl),
+          ref.read(downloadRepositoryProvider).downloadCountForFeed(feedUrl),
     );
 
 /// "Download on Wi-Fi only" setting.
@@ -78,5 +78,6 @@ class DownloadWifiOnlyController extends Notifier<bool> {
   Future<void> set(bool value) async {
     await ref.read(appPreferencesProvider).setDownloadWifiOnly(value);
     state = value;
+    await ref.read(downloadManagerProvider).wifiOnlyChanged();
   }
 }

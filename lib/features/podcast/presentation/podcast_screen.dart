@@ -203,7 +203,7 @@ class _HeaderState extends ConsumerState<_Header> {
   Future<bool> _askDeleteDownloads() async {
     final count = await ref
         .read(downloadRepositoryProvider)
-        .completeCountForFeed(widget.feedUrl);
+        .downloadCountForFeed(widget.feedUrl);
     if (count == 0 || !mounted) return false;
     final l10n = context.l10n;
     final delete = await showDialog<bool>(

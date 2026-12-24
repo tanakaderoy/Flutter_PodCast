@@ -43,22 +43,45 @@ class DownloadManager {
   final bool Function() _wifiOnly;
 
   StreamSubscription<EngineEvent>? _sub;
-  Future<void> _events = Future.value();
+
+  /// Tail of the serial queue every command and engine event runs through,
+  /// so two operations never interleave their read-modify-write cycles.
+  Future<void> _tail = Future.value();
   final _lastWrittenFraction = <String, double>{};
   var _taskCounter = 0;
 
-  /// Completes when every event received so far has been applied (tests).
-  Future<void> get idle => _events;
+  /// Called after a completed download's row is gone and right before its
+  /// file is deleted, so playback can leave the file first.
+  Future<void> Function(String episodeId)? onBeforeFileRemoval;
+
+  /// Completes when everything queued so far has been applied (tests).
+  Future<void> get idle => _tail;
+
+  Future<T> _serial<T>(Future<T> Function() op) {
+    final result = _tail.then((_) => op());
+    _tail = result.then<void>((_) {}, onError: (_) {});
+    return result;
+  }
 
   /// Subscribes to engine events, starts the engine and repairs rows that
   /// no longer match reality (killed tasks, deleted files).
   Future<void> start() async {
-    _sub ??= _engine.events.listen(
-      (e) => _events = _events.then((_) => _apply(e)),
-    );
+    _sub ??= _engine.events.listen((e) => unawaited(_serial(() => _apply(e))));
     await _engine.start();
-    await _events;
-    await _reconcile();
+    await _applyWifiOnly();
+    await _serial(_reconcile);
+  }
+
+  /// Pushes the current Wi-Fi-only setting to the platform, which also
+  /// reschedules tasks that are already queued.
+  Future<void> wifiOnlyChanged() => _applyWifiOnly();
+
+  Future<void> _applyWifiOnly() async {
+    try {
+      await _engine.setWifiOnly(_wifiOnly());
+    } on Object catch (e) {
+      _log.warning('Applying the Wi-Fi setting failed', e);
+    }
   }
 
   Future<void> dispose() async {
@@ -77,7 +100,9 @@ class DownloadManager {
   }
 
   /// Starts, resumes or retries the download of [episode].
-  Future<void> download(Episode episode) async {
+  Future<void> download(Episode episode) => _serial(() => _download(episode));
+
+  Future<void> _download(Episode episode) async {
     final existing = await _repo.get(episode.id);
     if (existing != null) {
       if (existing.status == DownloadStatus.queued ||
@@ -119,6 +144,7 @@ class DownloadManager {
       return;
     }
     await _repo.upsert(base);
+    await _engine.requestNotificationPermission();
     var scheduled = false;
     try {
       scheduled = await _engine.enqueue(
@@ -148,17 +174,19 @@ class DownloadManager {
   Future<void> cancel(String episodeId) => remove(episodeId);
 
   /// Removes the download (active, failed or complete): task, file and row.
-  Future<void> remove(String episodeId) async {
+  Future<void> remove(String episodeId) => _serial(() => _remove(episodeId));
+
+  Future<void> _remove(String episodeId) async {
     final info = await _repo.get(episodeId);
     if (info != null) await _discard(info);
   }
 
   /// Removes every download of [feedUrl] (after unfollowing).
-  Future<void> removeForPodcast(String feedUrl) async {
+  Future<void> removeForPodcast(String feedUrl) => _serial(() async {
     for (final id in await _repo.episodeIdsForFeed(feedUrl)) {
-      await remove(id);
+      await _remove(id);
     }
-  }
+  });
 
   /// Stable, filesystem-safe location for [episode]'s audio.
   static String relativePathFor(Episode episode) =>
@@ -199,9 +227,16 @@ class DownloadManager {
         _log.warning('Canceling ${info.episodeId} failed', e);
       }
     }
-    await _deleteFile(info);
     _lastWrittenFraction.remove(taskId);
     await _repo.delete(info.episodeId);
+    if (info.isComplete) {
+      try {
+        await onBeforeFileRemoval?.call(info.episodeId);
+      } on Object catch (e) {
+        _log.warning('Leaving ${info.episodeId} before deleting failed', e);
+      }
+    }
+    await _deleteFile(info);
   }
 
   Future<void> _deleteFile(DownloadInfo info) async {
@@ -217,14 +252,32 @@ class DownloadManager {
   Future<void> _reconcile() async {
     final known = await _engine.activeTaskIds();
     for (final info in await _repo.all()) {
+      final rel = info.relativePath;
+      final path = rel == null ? null : await _files.resolve(rel);
       if (info.isComplete) {
-        final rel = info.relativePath;
-        final present =
-            rel != null && await _files.exists(await _files.resolve(rel));
+        final present = path != null && await _files.exists(path);
         if (!present) await _repo.delete(info.episodeId);
       } else if (info.isActive &&
           (info.taskId == null || !known.contains(info.taskId))) {
-        // The platform lost the task (data cleared, app reinstalled).
+        // The platform no longer lists the task. It may have finished while
+        // the app was not running (its final update is replayed later), so a
+        // complete file wins over failing and deleting it.
+        final size = path == null ? null : await _files.length(path);
+        final expected = info.bytesTotal;
+        if (size != null &&
+            size > 0 &&
+            (expected == null || expected <= 0 || expected == size)) {
+          await _repo.upsert(
+            info.copyWith(
+              status: DownloadStatus.complete,
+              bytesTotal: size,
+              bytesDone: size,
+              clearError: true,
+              updatedAt: _clock().toUtc(),
+            ),
+          );
+          continue;
+        }
         await _deleteFile(info);
         await _repo.upsert(
           info.copyWith(
@@ -235,6 +288,14 @@ class DownloadManager {
         );
       }
     }
+  }
+
+  /// Writes [updated] unless the row was removed or replaced by a newer task
+  /// since [original] was read.
+  Future<void> _save(DownloadInfo original, DownloadInfo updated) async {
+    final current = await _repo.get(original.episodeId);
+    if (current == null || current.taskId != original.taskId) return;
+    await _repo.upsert(updated);
   }
 
   Future<void> _apply(EngineEvent event) async {
@@ -260,7 +321,8 @@ class DownloadManager {
     _lastWrittenFraction[e.taskId] = e.fraction;
     final expected = e.expectedBytes;
     final total = expected != null && expected > 0 ? expected : info.bytesTotal;
-    await _repo.upsert(
+    await _save(
+      info,
       info.copyWith(
         status: DownloadStatus.running,
         bytesTotal: total,
@@ -275,12 +337,14 @@ class DownloadManager {
     switch (e.state) {
       case EngineState.enqueued || EngineState.waitingToRetry:
         if (info.status == DownloadStatus.paused) {
-          await _repo.upsert(
+          await _save(
+            info,
             info.copyWith(status: DownloadStatus.queued, updatedAt: now),
           );
         }
       case EngineState.running:
-        await _repo.upsert(
+        await _save(
+          info,
           info.copyWith(
             status: DownloadStatus.running,
             clearError: true,
@@ -288,7 +352,8 @@ class DownloadManager {
           ),
         );
       case EngineState.paused:
-        await _repo.upsert(
+        await _save(
+          info,
           info.copyWith(status: DownloadStatus.paused, updatedAt: now),
         );
       case EngineState.complete:
@@ -296,7 +361,8 @@ class DownloadManager {
       case EngineState.failed:
         await _deleteFile(info);
         _lastWrittenFraction.remove(info.taskId);
-        await _repo.upsert(
+        await _save(
+          info,
           info.copyWith(
             status: DownloadStatus.failed,
             bytesDone: 0,
@@ -318,7 +384,8 @@ class DownloadManager {
     final size = path == null ? null : await _files.length(path);
     _lastWrittenFraction.remove(info.taskId);
     if (path == null || size == null || size <= 0) {
-      await _repo.upsert(
+      await _save(
+        info,
         info.copyWith(
           status: DownloadStatus.failed,
           bytesDone: 0,
@@ -328,7 +395,8 @@ class DownloadManager {
       );
       return;
     }
-    await _repo.upsert(
+    await _save(
+      info,
       info.copyWith(
         status: DownloadStatus.complete,
         bytesTotal: size,

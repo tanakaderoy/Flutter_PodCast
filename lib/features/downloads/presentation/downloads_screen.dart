@@ -106,6 +106,7 @@ class _DownloadTile extends ConsumerWidget {
     final percent = info.fraction == null
         ? null
         : (info.fraction! * 100).round();
+    final wifiOnly = ref.watch(downloadWifiOnlyProvider);
     final (String status, bool isError) = switch (info.status) {
       DownloadStatus.complete => (formatBytes(l10n, info.bytesDone), false),
       DownloadStatus.running when percent != null => (
@@ -114,7 +115,7 @@ class _DownloadTile extends ConsumerWidget {
       ),
       DownloadStatus.paused => (l10n.downloadPaused, false),
       DownloadStatus.failed => (downloadErrorMessage(l10n, info.error), true),
-      _ => (l10n.downloadQueued, false),
+      _ => (wifiOnly ? l10n.downloadQueuedWifi : l10n.downloadQueued, false),
     };
     final colors = context.colors;
     final canPlay = info.isComplete;
