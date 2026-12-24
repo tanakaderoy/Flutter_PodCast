@@ -26,6 +26,12 @@ ChaptersClient clientReturning(
   );
 }
 
+final class FakeChaptersApi implements ChaptersApi {
+  @override
+  Future<Result<ChapterList>> fetch(String url) async =>
+      Ok(ChapterList(chapters: const []));
+}
+
 void main() {
   const parser = ChaptersParser();
 
@@ -469,6 +475,13 @@ void main() {
   });
 
   group('ChaptersClient', () {
+    test('can be faked through ChaptersApi', () async {
+      expect(clientReturning('{}'), isA<ChaptersApi>());
+      final ChaptersApi api = FakeChaptersApi();
+      final result = await api.fetch('https://example.com/c.json');
+      expect(result.valueOrNull!.chapters, isEmpty);
+    });
+
     test('fetches over HTTPS, upgrades http URL, and parses JSON', () async {
       final requests = <http.Request>[];
       final client = clientReturning(

@@ -5,8 +5,14 @@ import '../net/safe_url.dart';
 import '../result.dart';
 import 'chapters_parser.dart';
 
-/// Fetches and parses Podcasting 2.0 JSON chapters over HTTPS.
-final class ChaptersClient {
+/// Chapter loading. The app depends on this interface so tests can fake it.
+abstract interface class ChaptersApi {
+  Future<Result<ChapterList>> fetch(String url);
+}
+
+/// HTTP implementation of [ChaptersApi]: Podcasting 2.0 JSON chapters over
+/// HTTPS.
+final class ChaptersClient implements ChaptersApi {
   const ChaptersClient(
     this._client, {
     this.maxBytes = BodyLimits.apiBytes,
@@ -23,6 +29,7 @@ final class ChaptersClient {
   ///
   /// Upgrades `http` URLs to `https` and rejects unsafe URLs with
   /// [ParseFailure].
+  @override
   Future<Result<ChapterList>> fetch(String url) async {
     final uri = SafeUrl.parseHttps(url);
     if (uri == null) {
