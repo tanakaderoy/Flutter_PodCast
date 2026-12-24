@@ -164,12 +164,13 @@ class RefreshFailedCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                '${l10n.podcastRefreshFailed}\n$reason',
-                style: context.text.bodyMedium?.copyWith(
-                  color: colors.onErrorContainer,
+              for (final line in [l10n.podcastRefreshFailed, reason])
+                Text(
+                  line,
+                  style: context.text.bodyMedium?.copyWith(
+                    color: colors.onErrorContainer,
+                  ),
                 ),
-              ),
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: TextButton(
