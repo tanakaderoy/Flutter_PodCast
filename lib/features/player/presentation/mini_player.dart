@@ -42,7 +42,7 @@ class MiniPlayer extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final colors = context.colors;
-    final skip = ref.watch(appPreferencesProvider).skipForwardSeconds;
+    final skip = ref.watch(playbackSettingsProvider).skipForwardSeconds;
     final showSkip = MediaQuery.sizeOf(context).width >= 360;
     final panel = PlayerPanelScope.maybeOf(context);
     final failed = ref.watch(playbackFailedProvider);

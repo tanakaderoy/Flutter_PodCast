@@ -70,6 +70,30 @@ void main() {
     );
   });
 
+  test('usage and playedEpisodeIds follow the played state', () async {
+    await repo.upsert(info(ep1, DownloadStatus.complete, done: 700));
+    await repo.upsert(info(ep2, DownloadStatus.running, done: 300));
+    final seen = <DownloadUsage>[];
+    final sub = repo.watchUsage().listen(seen.add);
+    await pumpEventQueue();
+    expect(seen.last.playedCount, 0);
+
+    for (final e in [ep1, ep2]) {
+      await db.insert('episode_state', {
+        'episode_id': e.id,
+        'feed_url': feed,
+        'position_ms': 0,
+        'played': 1,
+        'updated_at': 1,
+      });
+    }
+    bus.notify({'episode_state'});
+    await pumpEventQueue();
+    expect(seen.last.playedCount, 1);
+    expect(await repo.playedEpisodeIds(), [ep1.id]);
+    await sub.cancel();
+  });
+
   test('watchers re-emit after writes', () async {
     final seen = <Map<String, DownloadInfo>>[];
     final sub = repo.watchAll().listen(seen.add);

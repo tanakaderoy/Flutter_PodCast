@@ -1,4 +1,5 @@
 // Fakes shared by widget and provider tests; grows with each feature.
+
 import 'dart:async';
 
 import 'package:pod_cast_app/core/utils/streams.dart';
@@ -136,6 +137,7 @@ class FakePlaybackEngine implements PlaybackEngine {
   final _snapshots = StreamController<PlayerSnapshot>.broadcast();
   final _now = StreamController<NowPlaying?>.broadcast();
   final calls = <String>[];
+  final speeds = <double>[];
   NowPlaying? _current;
   PlayerSnapshot _snapshot = PlayerSnapshot.idle;
   Duration? lastStartAt;
@@ -220,7 +222,10 @@ class FakePlaybackEngine implements PlaybackEngine {
   Future<void> saveProgress() async => calls.add('save');
 
   @override
-  Future<void> setSpeed(double speed) async {}
+  void refreshControls() => calls.add('refreshControls');
+
+  @override
+  Future<void> setSpeed(double speed) async => speeds.add(speed);
 
   @override
   Future<void> setSkipSilence(bool enabled) async {}
@@ -327,6 +332,15 @@ class FakeDownloadRepository implements DownloadRepository {
     ],
   );
 
+  /// Episode ids marked played.
+  final played = <String>{};
+
+  @override
+  Future<List<String>> playedEpisodeIds() async => [
+    for (final i in rows.values)
+      if (i.isComplete && played.contains(i.episodeId)) i.episodeId,
+  ];
+
   /// Episodes shown by [watchEntries].
   final entryEpisodes = <String, Episode>{};
 
@@ -336,6 +350,7 @@ class FakeDownloadRepository implements DownloadRepository {
     return DownloadUsage(
       count: done.length,
       bytes: done.fold(0, (a, i) => a + i.bytesDone),
+      playedCount: done.where((i) => played.contains(i.episodeId)).length,
     );
   });
 
@@ -440,6 +455,9 @@ class FakeDownloadEngine implements DownloadEngine {
 class FakeDownloadFiles implements DownloadFiles {
   final sizes = <String, int>{};
 
+  /// Paths whose deletion throws.
+  final undeletable = <String>{};
+
   @override
   Future<String> resolve(String relativePath) async => '/files/$relativePath';
 
@@ -451,5 +469,10 @@ class FakeDownloadFiles implements DownloadFiles {
   Future<int?> length(String absolutePath) async => sizes[absolutePath];
 
   @override
-  Future<void> delete(String absolutePath) async => sizes.remove(absolutePath);
+  Future<void> delete(String absolutePath) async {
+    if (undeletable.contains(absolutePath)) {
+      throw StateError('cannot delete $absolutePath');
+    }
+    sizes.remove(absolutePath);
+  }
 }

@@ -47,11 +47,13 @@ Future<void> importOpmlWithUi(BuildContext context, WidgetRef ref) async {
       xml = value;
   }
 
-  if (!context.mounted) return;
+  // The tile that started this may be gone by now (a resize across 600dp
+  // rebuilds Settings), so dialogs go on the navigator.
+  if (!navigator.mounted) return;
 
   final progress = ValueNotifier<OpmlImportProgress?>(null);
   final dialogRoute = DialogRoute<void>(
-    context: context,
+    context: navigator.context,
     barrierDismissible: false,
     builder: (dialogContext) => _OpmlProgressDialog(progress: progress),
   );
@@ -89,9 +91,9 @@ Future<void> importOpmlWithUi(BuildContext context, WidgetRef ref) async {
         bottomOffset: bottomOffset,
       );
     case Ok(:final value):
-      if (context.mounted) {
+      if (navigator.mounted) {
         await showDialog<void>(
-          context: context,
+          context: navigator.context,
           builder: (dialogContext) => _OpmlImportSummaryDialog(summary: value),
         );
       }
