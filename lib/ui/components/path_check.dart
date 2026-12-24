@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-
 import 'package:pod_cast_app/core/theme/tokens.dart';
 
 /// A check mark drawn by path animation (download done, played, synced).

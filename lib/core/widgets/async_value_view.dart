@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/ui/components/error_state.dart';
 import 'package:pod_cast_app/ui/components/skeleton.dart';

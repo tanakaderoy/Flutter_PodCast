@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
 import 'package:pod_cast_app/core/utils/format_duration.dart';

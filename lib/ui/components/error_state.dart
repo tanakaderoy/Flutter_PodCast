@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:podcast_core/podcast_core.dart';
-
 import 'package:pod_cast_app/ui/components/empty_state.dart';
+import 'package:podcast_core/podcast_core.dart';
 
 /// Full-region error with a Retry action (DESIGN_SYSTEM 8.12).
 class ErrorState extends StatelessWidget {

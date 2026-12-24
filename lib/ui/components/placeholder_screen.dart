@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 
 /// A screen whose feature ticket has not landed yet.

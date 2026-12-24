@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
-
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
 
 /// Typed app settings over a [KeyValueStore].
