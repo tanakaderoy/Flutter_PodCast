@@ -105,6 +105,21 @@ class PlayerController extends Notifier<void> {
     return playEpisode(episodeId);
   }
 
+  /// Jumps to [position] in [episodeId] and plays: seeks if it is the loaded
+  /// episode, otherwise starts it there.
+  Future<void> playEpisodeAt(String episodeId, Duration position) async {
+    if (_engine.currentNowPlaying?.episode.id == episodeId) {
+      await _engine.seek(position);
+      if (!_engine.currentSnapshot.playing) await _engine.play();
+      return;
+    }
+    final repo = ref.read(podcastRepositoryProvider);
+    final episode = await repo.episode(episodeId);
+    if (episode == null) return;
+    final podcast = await repo.podcast(episode.feedUrl);
+    await _engine.playEpisode(episode, podcast: podcast, startAt: position);
+  }
+
   Future<void> toggle() =>
       _engine.currentSnapshot.playing ? _engine.pause() : _engine.play();
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
@@ -10,7 +12,9 @@ import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/podcast/presentation/episode_actions.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
+import 'package:pod_cast_app/features/podcast/presentation/share_button.dart';
 import 'package:pod_cast_app/ui/components/episode_row.dart';
+import 'package:pod_cast_app/ui/components/timestamp_text.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 /// Episode detail with plain-text show notes (rich notes arrive with #3).
@@ -23,7 +27,15 @@ class EpisodeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final episode = ref.watch(episodeProvider(episodeId));
     return Scaffold(
-      appBar: AppBar(),
+      appBar: AppBar(
+        actions: [
+          if (episode.value case final e?)
+            ShareButton(
+              episode: e,
+              podcast: ref.watch(podcastProvider(e.feedUrl)).value,
+            ),
+        ],
+      ),
       body: AsyncValueView<Episode?>(
         value: episode,
         onRetry: () => ref.invalidate(episodeProvider(episodeId)),
@@ -103,7 +115,19 @@ class _EpisodeBody extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: Space.xl),
-        SelectableText(notes, style: context.text.bodyLarge),
+        TimestampText(
+          text: notes,
+          style: context.text.bodyLarge,
+          maxPosition: e.duration,
+          onTimestamp: (position) {
+            unawaited(AppHaptics.selectionClick());
+            unawaited(
+              ref
+                  .read(playerControllerProvider.notifier)
+                  .playEpisodeAt(e.id, position),
+            );
+          },
+        ),
         if (e.link case final link?) ...[
           const SizedBox(height: Space.lg),
           Align(

@@ -10,6 +10,7 @@ import 'package:pod_cast_app/core/theme/typography.dart';
 import 'package:pod_cast_app/core/utils/format_duration.dart';
 import 'package:pod_cast_app/features/player/presentation/play_pause_button.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
+import 'package:pod_cast_app/features/podcast/presentation/share_button.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 
@@ -30,6 +31,14 @@ class NowPlayingScreen extends ConsumerWidget {
           icon: const Icon(Icons.keyboard_arrow_down_rounded),
           onPressed: () => Navigator.of(context).maybePop(),
         ),
+        actions: [
+          if (now != null)
+            ShareButton(
+              episode: now.episode,
+              podcast: now.podcast,
+              alwaysAtCurrentTime: true,
+            ),
+        ],
       ),
       body: now == null
           ? EmptyState(
