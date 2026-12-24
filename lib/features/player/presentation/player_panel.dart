@@ -4,8 +4,10 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
@@ -59,9 +61,14 @@ class PlayerPanelHost extends ConsumerStatefulWidget {
 }
 
 class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
-    with TickerProviderStateMixin
+    with TickerProviderStateMixin, WidgetsBindingObserver
     implements PlayerPanelHandle {
-  late final AnimationController _t = AnimationController(vsync: this);
+  /// Reduced motion already picks its own short durations (DESIGN_SYSTEM
+  /// 9.8), so the controller must not shorten them further.
+  late final AnimationController _t = AnimationController(
+    vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
+  );
   late final AnimationController _appear = AnimationController(
     vsync: this,
     duration: Durations.medium2,
@@ -71,7 +78,24 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
     curve: Easing.emphasizedDecelerate,
     reverseCurve: Easing.emphasizedAccelerate,
   );
+
+  /// Predictive back progress (0 to 1) while the expanded panel is being
+  /// swiped back (DESIGN_SYSTEM 9.3.5).
+  late final AnimationController _back = AnimationController(vsync: this);
   final _scroll = ScrollController(keepScrollOffset: false);
+
+  /// Parents of the Now Playing and mini-player focus trees, used to move
+  /// focus between them when the panel settles.
+  final _nowPlayingFocus = FocusNode(
+    debugLabel: 'now-playing',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+  final _miniFocus = FocusNode(
+    debugLabel: 'mini-player',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
 
   /// The loaded episode, kept while the mini-player animates away.
   NowPlaying? _now;
@@ -92,6 +116,17 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
   /// `t == 1` and at rest: the shell underneath is covered.
   bool _expanded = false;
 
+  /// Reduced motion, tap or programmatic: the two states crossfade instead
+  /// of morphing (DESIGN_SYSTEM 9.8).
+  bool _crossfade = false;
+
+  /// Focus was inside Now Playing when it started to collapse.
+  bool _restoreMiniFocus = false;
+
+  /// A predictive back gesture on the expanded panel is in progress.
+  bool _backActive = false;
+  bool _backFromLeft = true;
+
   /// False while `initState` replays the current providers.
   bool _initialized = false;
 
@@ -110,14 +145,19 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
     );
     _initialized = true;
     _t.addListener(_sync);
+    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _t.dispose();
+    _back.dispose();
     _appearCurve.dispose();
     _appear.dispose();
     _scroll.dispose();
+    _nowPlayingFocus.dispose();
+    _miniFocus.dispose();
     super.dispose();
   }
 
@@ -155,17 +195,24 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
       return;
     }
     if (!_initialized || _now == null) return;
-    // Playback stopped: drop straight to the mini-player, then let it leave.
-    _dragging = false;
-    _target = false;
-    _t.stop();
-    _t.value = 0;
-    _appear.duration = context.motion(Durations.short3);
-    _appear.reverse().whenCompleteOrCancel(() {
-      if (mounted && ref.read(nowPlayingProvider).value == null) {
-        setState(() => _now = null);
-      }
-    });
+    // Playback stopped: collapse into the mini-player, then let it leave.
+    _pendingExpandAt = null;
+    void leave() {
+      if (!mounted || ref.read(nowPlayingProvider).value != null) return;
+      _appear.duration = context.motion(Durations.short3);
+      _appear.reverse().whenCompleteOrCancel(() {
+        if (mounted && ref.read(nowPlayingProvider).value == null) {
+          setState(() => _now = null);
+        }
+      });
+    }
+
+    final collapsing = _animateTo(false);
+    if (collapsing == null) {
+      leave();
+    } else {
+      collapsing.whenCompleteOrCancel(leave);
+    }
   }
 
   void _onRequest(PlayerPanelRequest request) {
@@ -194,6 +241,7 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
     _open = true;
     _expanded = true;
     _t.value = 1;
+    _focusAfterSettle();
   }
 
   void _sync() {
@@ -212,20 +260,81 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
       final rest = _target ? 1.0 : 0.0;
       // Springs stop within tolerance of the target; snap the last bit.
       if ((_t.value - rest).abs() < 0.02) _t.value = rest;
+      if (_t.value == rest) {
+        _crossfade = false;
+        _focusAfterSettle();
+      }
     }
     _sync();
   }
 
-  void _animateTo(bool expanded, {double velocity = 0}) {
+  /// After the frame that shows the settled state, moves focus to Now
+  /// Playing's first control (expanded) or back to the mini-player
+  /// (collapsed, if focus was in Now Playing).
+  void _focusAfterSettle() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _t.isAnimating || _dragging) return;
+      if (_target && _expanded) {
+        if (!_nowPlayingFocus.hasFocus) {
+          _firstFocusable(_nowPlayingFocus)?.requestFocus();
+        }
+      } else if (!_target && _restoreMiniFocus) {
+        _restoreMiniFocus = false;
+        _firstFocusable(_miniFocus)?.requestFocus();
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// The top, then start-most, focusable node under [parent].
+  FocusNode? _firstFocusable(FocusNode parent) {
+    final ltr = Directionality.of(context) == TextDirection.ltr;
+    FocusNode? best;
+    for (final node in parent.traversalDescendants) {
+      if (node.context == null) continue;
+      final b = best;
+      if (b == null) {
+        best = node;
+        continue;
+      }
+      final r = node.rect;
+      final br = b.rect;
+      if (r.top < br.top - 0.5 ||
+          ((r.top - br.top).abs() <= 0.5 &&
+              (ltr ? r.left < br.left : r.right > br.right))) {
+        best = node;
+      }
+    }
+    return best;
+  }
+
+  /// Starts the settle animation toward [expanded]. Returns null if the
+  /// panel is already there.
+  TickerFuture? _animateTo(
+    bool expanded, {
+    double velocity = 0,
+    bool fromDrag = false,
+  }) {
+    // Any settle ends a drag, even one whose pointer-up never arrived.
+    _dragging = false;
+    if (!expanded && _nowPlayingFocus.hasFocus) _restoreMiniFocus = true;
     _target = expanded;
     final to = expanded ? 1.0 : 0.0;
     if (_t.value == to) {
       _t.stop();
+      _crossfade = false;
       _sync();
-      return;
+      _focusAfterSettle();
+      return null;
     }
-    // Reduced motion: no spring, a short linear settle (DESIGN_SYSTEM 9.8).
-    final run = _reduceMotion
+    final reduceMotion = _reduceMotion;
+    // Reduced motion: taps and requests crossfade between the two states;
+    // drags settle with a short linear tween, no spring (DESIGN_SYSTEM 9.8).
+    _crossfade =
+        reduceMotion &&
+        !fromDrag &&
+        (_crossfade || _t.value == 0 || _t.value == 1);
+    final run = reduceMotion
         ? _t.animateTo(to, duration: Durations.short3, curve: Curves.linear)
         : _t.animateWith(
             SpringSimulation(
@@ -237,6 +346,7 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
           );
     run.whenCompleteOrCancel(_settle);
     _sync();
+    return run;
   }
 
   @override
@@ -259,6 +369,7 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
     if (_now == null) return;
     if (!_dragging) {
       _dragging = true;
+      _crossfade = false;
       _t.stop();
     }
     _t.value = (_t.value - dy / _travel).clamp(0.0, 1.0);
@@ -268,26 +379,70 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
   @override
   void dragEnd(double velocity) {
     if (!_dragging) return;
-    _dragging = false;
     final expand = velocity.abs() >= _flingVelocity
         ? velocity < 0
         : _t.value > 0.5;
     if (expand && _t.value < 1) unawaited(AppHaptics.lightImpact());
-    _animateTo(expand, velocity: -velocity / _travel);
+    _animateTo(expand, velocity: -velocity / _travel, fromDrag: true);
   }
 
   @override
   void dragCancel() {
     if (!_dragging) return;
-    _dragging = false;
-    _animateTo(_target);
+    _animateTo(_target, fromDrag: true);
   }
 
   Future<bool> _onBack() async {
-    if (!_open && !_target) return false;
+    // Only an expanded (or expanding) panel takes back; a second back while
+    // it collapses goes on to the navigator.
+    if (!_target) return false;
     if (ModalRoute.of(context)?.isCurrent == false) return false;
     collapse();
     return true;
+  }
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) {
+    if (!mounted || !_expanded || !_target) return false;
+    if (ModalRoute.of(context)?.isCurrent == false) return false;
+    _backActive = true;
+    _backFromLeft = backEvent.swipeEdge == SwipeEdge.left;
+    _back.value = backEvent.progress;
+    return true;
+  }
+
+  @override
+  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
+    if (_backActive) _back.value = backEvent.progress;
+  }
+
+  @override
+  void handleCommitBackGesture() {
+    if (!_backActive) return;
+    _backActive = false;
+    collapse();
+    _releaseBack();
+  }
+
+  @override
+  void handleCancelBackGesture() {
+    if (!_backActive) return;
+    _backActive = false;
+    _releaseBack();
+  }
+
+  void _releaseBack() {
+    if (!mounted || _reduceMotion) {
+      _back.value = 0;
+      return;
+    }
+    unawaited(
+      _back.animateTo(
+        0,
+        duration: Durations.short4,
+        curve: Easing.emphasizedDecelerate,
+      ),
+    );
   }
 
   void _setNavHeight(Size size) {
@@ -309,7 +464,13 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
     final bar = widget.navigationBar;
     final rail = widget.rail;
     final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
-    final dock = bar != null ? _navHeight : safeBottom;
+    // Until the bar reports its size, assume the themed height so a restored
+    // mini-player starts in place instead of jumping on the next frame.
+    final navHeight = _navHeight > 0
+        ? _navHeight
+        : (NavigationBarTheme.of(context).height ?? Sizes.navBar) +
+              MediaQuery.paddingOf(context).bottom;
+    final dock = bar != null ? navHeight : safeBottom;
     final collapsedHeight =
         miniPlayerRowHeight(context) + miniPlayerProgressHeight;
     // Space the content leaves free for the docked mini-player.
@@ -361,7 +522,7 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
                   child: bar,
                   // Slides down and fades as the panel expands.
                   builder: (context, child) => Transform.translate(
-                    offset: Offset(0, _t.value * _navHeight),
+                    offset: Offset(0, _t.value * navHeight),
                     child: Opacity(
                       opacity: (1 - _t.value).clamp(0.0, 1.0),
                       child: child,
@@ -372,18 +533,28 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
             ),
     );
 
-    final layer = now == null
+    Widget layer = now == null
         ? const SizedBox.shrink()
         : LayoutBuilder(
             builder: (context, c) =>
                 _buildPanel(context, c.biggest, now, dock, collapsedHeight),
           );
+    if (rail != null) {
+      // The rail already pads for the start-side inset.
+      final ltr = Directionality.of(context) == TextDirection.ltr;
+      layer = MediaQuery.removePadding(
+        context: context,
+        removeLeft: ltr,
+        removeRight: !ltr,
+        child: layer,
+      );
+    }
 
     return PlayerPanelScope(
       handle: this,
       expanded: _expanded,
       child: PopScope(
-        canPop: !(_open || _target),
+        canPop: !_target,
         child: BackButtonListener(
           onBackButtonPressed: _onBack,
           child: Stack(
@@ -424,107 +595,162 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
     _travel = math.max(1.0, collapsed.top);
     final full = Offset.zero & size;
     // Built once per layout so animation ticks do not rebuild them.
-    final mini = MiniPlayer(now: now);
+    final mini = RepaintBoundary(child: MiniPlayer(now: now));
     final nowPlaying = _open
-        ? NowPlayingScreen(scrollController: _scroll)
+        ? Actions(
+            actions: {
+              DismissIntent: CallbackAction<DismissIntent>(
+                onInvoke: (_) {
+                  collapse();
+                  return null;
+                },
+              ),
+            },
+            child: Focus(
+              focusNode: _nowPlayingFocus,
+              child: RepaintBoundary(
+                child: NowPlayingScreen(scrollController: _scroll),
+              ),
+            ),
+          )
         : null;
+    final nowPlayingLabel = context.l10n.playerNowPlayingTitle;
 
-    return AnimatedBuilder(
-      animation: Listenable.merge([_t, _appear]),
-      builder: (context, _) {
-        final t = _t.value;
-        final rect = Rect.lerp(collapsed, full, t)!;
-        final radius = lerpDouble(Radii.lg, 0, t)!;
-        final appear = _appearCurve.value;
-        final slide = reduceMotion
-            ? 0.0
-            : (1 - appear) * (collapsedHeight + Space.sm);
-        final miniOpacity = (1 - t / 0.25).clamp(0.0, 1.0);
-        final content = ((t - 0.35) / 0.65).clamp(0.0, 1.0);
+    /// The panel surface drawn at geometry [g] (0 mini, 1 full).
+    Widget surfaceAt(double g, {required bool main}) {
+      final rect = Rect.lerp(collapsed, full, g)!;
+      final miniOpacity = (1 - g / 0.25).clamp(0.0, 1.0);
+      final content = ((g - 0.35) / 0.65).clamp(0.0, 1.0);
 
-        // Shared artwork: one widget flying from the mini thumbnail to the
-        // Now Playing artwork, on the emphasized curve.
-        final e = Curves.easeInOutCubicEmphasized.transform(t);
-        final miniArt = Rect.fromLTWH(
-          direction == TextDirection.ltr
-              ? Space.sm
-              : rect.width - Space.sm - miniPlayerArtworkSize,
-          (rowHeight - miniPlayerArtworkSize) / 2,
-          miniPlayerArtworkSize,
-          miniPlayerArtworkSize,
-        );
-        final fullArt = nowPlayingArtworkRect(
-          size,
-          padding,
-          direction,
-          scrollOffset: _scroll.hasClients ? _scroll.offset : 0,
-        ).shift(Offset(-rect.left, 0));
-        final art = Rect.lerp(miniArt, fullArt, e)!;
-        final artRadius = lerpDouble(Radii.sm, Radii.xl, e)!;
-        final artBase = math.max(fullArt.width, miniPlayerArtworkSize);
-        final artScale = art.width / artBase;
+      // Shared artwork: one widget flying from the mini thumbnail to the
+      // Now Playing artwork, on the emphasized curve.
+      final e = Curves.easeInOutCubicEmphasized.transform(g);
+      final miniArt = Rect.fromLTWH(
+        direction == TextDirection.ltr
+            ? Space.sm
+            : rect.width - Space.sm - miniPlayerArtworkSize,
+        (rowHeight - miniPlayerArtworkSize) / 2,
+        miniPlayerArtworkSize,
+        miniPlayerArtworkSize,
+      );
+      final fullArt = nowPlayingArtworkRect(
+        size,
+        padding,
+        direction,
+        scrollOffset: _scroll.hasClients ? _scroll.offset : 0,
+      ).shift(Offset(-rect.left, 0));
+      final art = Rect.lerp(miniArt, fullArt, e)!;
+      final artRadius = lerpDouble(Radii.sm, Radii.xl, e)!;
+      final artBase = math.max(fullArt.width, miniPlayerArtworkSize);
+      final artScale = art.width / artBase;
+      final np = main ? nowPlaying : null;
 
-        final surface = ColoredBox(
-          color: Color.lerp(colors.surfaceContainerHighest, colors.surface, t)!,
-          child: Material(
-            type: MaterialType.transparency,
-            child: Stack(
-              children: [
-                if (nowPlaying != null)
-                  Positioned(
-                    key: const ValueKey('now-playing'),
-                    left: -rect.left,
-                    top: 0,
-                    width: size.width,
-                    height: size.height,
-                    child: IgnorePointer(
-                      ignoring: !_expanded,
-                      child: ExcludeSemantics(
-                        excluding: !_expanded,
+      return ColoredBox(
+        color: Color.lerp(colors.surfaceContainerHighest, colors.surface, g)!,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Stack(
+            children: [
+              if (np != null)
+                Positioned(
+                  key: const ValueKey('now-playing'),
+                  left: -rect.left,
+                  top: 0,
+                  width: size.width,
+                  height: size.height,
+                  child: IgnorePointer(
+                    ignoring: !_expanded,
+                    child: ExcludeSemantics(
+                      excluding: !_expanded,
+                      child: Semantics(
+                        scopesRoute: true,
+                        namesRoute: true,
+                        explicitChildNodes: true,
+                        label: nowPlayingLabel,
                         child: Opacity(
                           opacity: content,
                           child: Transform.translate(
                             offset: Offset(0, 24 * (1 - content)),
-                            child: nowPlaying,
+                            child: np,
                           ),
                         ),
                       ),
                     ),
                   ),
-                Positioned(
-                  key: const ValueKey('mini'),
-                  left: 0,
-                  top: 0,
-                  right: 0,
-                  height: collapsedHeight,
-                  child: Offstage(
-                    offstage: _expanded,
-                    child: IgnorePointer(
-                      ignoring: t > 0.25,
-                      child: ExcludeSemantics(
-                        excluding: t > 0,
-                        child: Opacity(opacity: miniOpacity, child: mini),
+                ),
+              Positioned(
+                key: const ValueKey('mini'),
+                left: 0,
+                top: 0,
+                right: 0,
+                height: collapsedHeight,
+                child: Offstage(
+                  offstage: _expanded || (main && g >= 1),
+                  child: IgnorePointer(
+                    ignoring: g > 0.25,
+                    child: ExcludeSemantics(
+                      excluding: g > 0,
+                      child: Opacity(
+                        opacity: miniOpacity,
+                        child: main
+                            ? Focus(focusNode: _miniFocus, child: mini)
+                            : mini,
                       ),
                     ),
                   ),
                 ),
-                if (!_expanded && artScale > 0)
-                  Positioned.fromRect(
-                    key: const ValueKey('artwork'),
-                    rect: art,
-                    child: IgnorePointer(
-                      child: FittedBox(
-                        fit: BoxFit.fill,
-                        child: ArtworkImage(
-                          url: now.artworkUrl,
-                          size: artBase,
-                          radius: artRadius / artScale,
-                        ),
+              ),
+              if (!_expanded && artScale > 0)
+                Positioned.fromRect(
+                  key: const ValueKey('artwork'),
+                  rect: art,
+                  child: IgnorePointer(
+                    child: FittedBox(
+                      fit: BoxFit.fill,
+                      child: ArtworkImage(
+                        url: now.artworkUrl,
+                        size: artBase,
+                        radius: artRadius / artScale,
                       ),
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return AnimatedBuilder(
+      animation: Listenable.merge([_t, _appear, _back]),
+      builder: (context, _) {
+        final t = _t.value;
+        final appear = _appearCurve.value;
+        final slide = reduceMotion
+            ? 0.0
+            : (1 - appear) * (collapsedHeight + Space.sm);
+        final crossfade = _crossfade && t > 0 && t < 1;
+        // Geometry of the main panel: crossfades show it full size.
+        final g = crossfade ? 1.0 : t;
+        final rect = Rect.lerp(collapsed, full, g)!;
+        final back = reduceMotion ? 0.0 : _back.value;
+        final radius = math.max(lerpDouble(Radii.lg, 0, g)!, back * Radii.xl);
+        final edge = _backFromLeft ? -1.0 : 1.0;
+
+        Widget card(
+          Widget child, {
+          required double radius,
+          required bool shadow,
+          Key? key,
+        }) => DecoratedBox(
+          key: key,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(radius),
+            boxShadow: shadow ? kElevationToShadow[1] : null,
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(radius),
+            child: child,
           ),
         );
 
@@ -534,26 +760,50 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
           clipBehavior: appear < 1 ? Clip.hardEdge : Clip.none,
           child: Stack(
             children: [
+              // Scrim: also swallows taps meant for the shell while the
+              // panel is anywhere above the mini-player.
               Positioned.fill(
+                key: const ValueKey('scrim'),
                 child: IgnorePointer(
-                  child: ColoredBox(
-                    color: Colors.black.withValues(alpha: 0.32 * t),
+                  ignoring: t == 0 && !_dragging,
+                  child: AbsorbPointer(
+                    child: ColoredBox(
+                      color: Colors.black.withValues(alpha: 0.32 * t),
+                      child: const SizedBox.expand(),
+                    ),
                   ),
                 ),
               ),
-              Positioned.fromRect(
-                rect: rect.shift(Offset(0, slide)),
-                child: Opacity(
-                  opacity: _appear.value,
-                  child: DecoratedBox(
-                    key: playerPanelKey,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(radius),
-                      boxShadow: t < 1 ? kElevationToShadow[1] : null,
+              if (crossfade)
+                Positioned.fromRect(
+                  key: const ValueKey('panel-fade-out'),
+                  rect: collapsed.shift(Offset(0, slide)),
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: ((1 - t) * _appear.value).clamp(0.0, 1.0),
+                      child: card(
+                        surfaceAt(0, main: false),
+                        radius: Radii.lg,
+                        shadow: true,
+                      ),
                     ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(radius),
-                      child: surface,
+                  ),
+                ),
+              Positioned.fromRect(
+                key: const ValueKey('panel'),
+                rect: rect.shift(Offset(0, slide)),
+                child: Transform.translate(
+                  offset: Offset(edge * 8 * back, 0),
+                  child: Transform.scale(
+                    scale: 1 - 0.1 * back,
+                    child: Opacity(
+                      opacity: crossfade ? t : _appear.value,
+                      child: card(
+                        surfaceAt(g, main: true),
+                        radius: radius,
+                        shadow: g < 1,
+                        key: playerPanelKey,
+                      ),
                     ),
                   ),
                 ),

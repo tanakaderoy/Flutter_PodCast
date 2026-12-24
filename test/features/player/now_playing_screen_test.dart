@@ -11,6 +11,7 @@ import 'package:pod_cast_app/features/player/presentation/now_playing_screen.dar
 import 'package:pod_cast_app/features/player/presentation/play_pause_button.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
+import 'package:pod_cast_app/ui/components/timestamp_text.dart';
 
 import '../../helpers/fakes.dart';
 import '../../helpers/pump_app.dart';
@@ -293,10 +294,10 @@ void main() {
     await settle(tester);
 
     expect(find.text('Episode notes'), findsOneWidget);
-    final notes = find.byType(SelectableText);
+    final notes = find.byType(TimestampText);
     expect(notes, findsOneWidget);
     expect(
-      tester.widget<SelectableText>(notes).data,
+      tester.widget<TimestampText>(notes).text,
       allOf(contains('Show notes here.'), contains('Second line.')),
     );
     // Below the transport controls.
@@ -321,6 +322,6 @@ void main() {
 
     expect(find.byType(NowPlayingScreen), findsOneWidget);
     expect(find.text('Episode notes'), findsNothing);
-    expect(find.byType(SelectableText), findsNothing);
+    expect(find.byType(TimestampText), findsNothing);
   });
 }

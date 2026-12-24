@@ -38,3 +38,19 @@ Future<void> togglePlayback(
     panel.expand();
   }
 }
+
+/// Plays [episodeId] from [position] (a tapped timestamp). Stays on the
+/// current screen; failures show a snackbar.
+Future<void> playAtPosition(
+  BuildContext context,
+  WidgetRef ref,
+  String episodeId,
+  Duration position,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final message = context.l10n.playFailed;
+  final ok = await ref
+      .read(playerControllerProvider.notifier)
+      .tryPlayEpisodeAt(episodeId, position);
+  if (!ok) messenger.showSnackBar(SnackBar(content: Text(message)));
+}

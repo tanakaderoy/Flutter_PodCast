@@ -108,4 +108,20 @@ void main() {
       'save',
     ]);
   });
+
+  test(
+    'playEpisodeAt throws for unknown episodes, tryPlayEpisodeAt is false',
+    () async {
+      final ctrl = c.read(playerControllerProvider.notifier);
+      await expectLater(
+        ctrl.playEpisodeAt('missing', const Duration(seconds: 5)),
+        throwsA(isA<PlaybackUnavailable>()),
+      );
+      expect(
+        await ctrl.tryPlayEpisodeAt('missing', const Duration(seconds: 5)),
+        isFalse,
+      );
+      expect(engine.calls, isEmpty);
+    },
+  );
 }
