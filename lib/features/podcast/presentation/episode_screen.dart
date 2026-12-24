@@ -10,6 +10,7 @@ import 'package:pod_cast_app/core/widgets/async_value_view.dart';
 import 'package:pod_cast_app/features/downloads/presentation/download_button.dart';
 import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
+import 'package:pod_cast_app/features/podcast/data/notes_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/podcast/presentation/episode_actions.dart';
 import 'package:pod_cast_app/features/podcast/presentation/share_button.dart';
@@ -67,7 +68,7 @@ class _EpisodeBody extends ConsumerWidget {
     final loadedDuration = isLoaded
         ? ref.watch(playerSnapshotProvider.select((s) => s.value?.duration))
         : null;
-    final notes = htmlToPlainText(e.contentHtml ?? e.description);
+    final notes = ref.watch(richNotesProvider(e.contentHtml ?? e.description));
     final meta = [
       if (e.publishedAt case final d?) context.formatDate(d),
       if (e.duration case final d?) formatMinutes(context.l10n, d),
@@ -131,12 +132,15 @@ class _EpisodeBody extends ConsumerWidget {
           alignment: Alignment.centerLeft,
           child: DownloadButton(episode: e, labeled: true),
         ),
-        if (notes.trim().isNotEmpty) ...[
+        if (notes.text.isNotEmpty) ...[
           const SizedBox(height: Space.xl),
           ConstrainedBox(
             constraints: const BoxConstraints(minHeight: Sizes.minTouch),
             child: TimestampText(
-              text: notes,
+              text: notes.text,
+              links: notes.links,
+              onLink: (uri) =>
+                  unawaited(ref.read(linkOpenerProvider)(context, uri)),
               style: context.text.bodyLarge,
               maxPosition: loadedDuration ?? e.duration,
               onTimestamp: (position) {
