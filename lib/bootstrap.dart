@@ -13,6 +13,7 @@ import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/logging/log.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
+import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/account/data/auth_providers.dart';
 import 'package:pod_cast_app/features/player/data/podcast_audio_handler.dart';
 import 'package:pod_cast_app/features/player/data/sqflite_progress_store.dart';
@@ -33,6 +34,7 @@ Future<void> bootstrap() async {
   final db = await AppDatabase.open();
   final bus = TableChangeBus();
   final appPrefs = AppPreferences(SharedPrefsKeyValueStore(prefs));
+  AppHaptics.enabled = appPrefs.hapticFeedback;
   final engine = await _initAudio(SqfliteProgressStore(db, bus), appPrefs);
   runApp(
     ProviderScope(
@@ -76,8 +78,8 @@ Future<PodcastAudioHandler> _initAudio(
         androidNotificationIcon: 'mipmap/ic_launcher',
         androidNotificationOngoing: true,
         androidStopForegroundOnPause: true,
-        fastForwardInterval: Duration(seconds: 30),
-        rewindInterval: Duration(seconds: 10),
+        fastForwardInterval: Duration(seconds: prefs.skipForwardSeconds),
+        rewindInterval: Duration(seconds: prefs.skipBackSeconds),
       ),
     );
   } on Object catch (e) {

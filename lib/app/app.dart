@@ -54,13 +54,16 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
   Widget build(BuildContext context) {
     // Restores the last episode (paused) on launch.
     ref.watch(playerControllerProvider);
+    // Keeps AppHaptics.enabled synced with stored preference.
+    ref.watch(appBehaviorSettingsProvider);
     final appearance = ref.watch(appearanceProvider);
     final router = ref.watch(routerProvider);
-    final reduceMotion = WidgetsBinding
+    final osDisableAnimations = WidgetsBinding
         .instance
         .platformDispatcher
         .accessibilityFeatures
         .disableAnimations;
+    final reduceMotion = osDisableAnimations || appearance.reduceAnimations;
 
     ThemeData themed(ThemeData t) => reduceMotion
         ? t.copyWith(pageTransitionsTheme: reducedMotionPageTransitions)
@@ -81,6 +84,12 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
       highContrastDarkTheme: themed(
         AppTheme.dark(dynamicPrimary: darkSeed, highContrast: true),
       ),
+      builder: appearance.reduceAnimations
+          ? (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child ?? const SizedBox.shrink(),
+            )
+          : null,
       routerConfig: router,
     );
 

@@ -88,7 +88,7 @@ class NowPlayingScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = ref.watch(nowPlayingProvider).value;
-    final prefs = ref.watch(appPreferencesProvider);
+    final playback = ref.watch(playbackSettingsProvider);
     final controller = ref.read(playerControllerProvider.notifier);
     final panel = PlayerPanelScope.maybeOf(context);
     final showArtwork = panel?.expanded ?? true;
@@ -135,14 +135,14 @@ class NowPlayingScreen extends ConsumerWidget {
                               ? _LandscapeBody(
                                   body: body,
                                   now: now,
-                                  prefs: prefs,
+                                  playback: playback,
                                   controller: controller,
                                   showArtwork: showArtwork,
                                 )
                               : _PortraitBody(
                                   body: body,
                                   now: now,
-                                  prefs: prefs,
+                                  playback: playback,
                                   controller: controller,
                                   showArtwork: showArtwork,
                                   scrollController: scrollController,
@@ -209,7 +209,7 @@ class _PortraitBody extends StatelessWidget {
   const _PortraitBody({
     required this.body,
     required this.now,
-    required this.prefs,
+    required this.playback,
     required this.controller,
     required this.showArtwork,
     this.scrollController,
@@ -217,7 +217,7 @@ class _PortraitBody extends StatelessWidget {
 
   final Size body;
   final NowPlaying now;
-  final AppPreferences prefs;
+  final PlaybackSettings playback;
   final PlayerController controller;
   final bool showArtwork;
   final ScrollController? scrollController;
@@ -255,7 +255,7 @@ class _PortraitBody extends StatelessWidget {
           const _Scrubber(),
           const SizedBox(height: Space.lg),
           _TransportRow(
-            prefs: prefs,
+            playback: playback,
             controller: controller,
             playSize: Sizes.playButtonLarge,
             gap: Space.xl,
@@ -279,14 +279,14 @@ class _LandscapeBody extends StatelessWidget {
   const _LandscapeBody({
     required this.body,
     required this.now,
-    required this.prefs,
+    required this.playback,
     required this.controller,
     required this.showArtwork,
   });
 
   final Size body;
   final NowPlaying now;
-  final AppPreferences prefs;
+  final PlaybackSettings playback;
   final PlayerController controller;
   final bool showArtwork;
 
@@ -333,7 +333,7 @@ class _LandscapeBody extends StatelessWidget {
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     child: _TransportRow(
-                      prefs: prefs,
+                      playback: playback,
                       controller: controller,
                       playSize: playSize,
                       gap: veryShort ? Space.md : Space.xl,
@@ -360,13 +360,13 @@ class _LandscapeBody extends StatelessWidget {
 
 class _TransportRow extends StatelessWidget {
   const _TransportRow({
-    required this.prefs,
+    required this.playback,
     required this.controller,
     required this.playSize,
     required this.gap,
   });
 
-  final AppPreferences prefs;
+  final PlaybackSettings playback;
   final PlayerController controller;
   final double playSize;
   final double gap;
@@ -378,17 +378,17 @@ class _TransportRow extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton(
-          tooltip: context.l10n.playerSkipBackTooltip(prefs.skipBackSeconds),
+          tooltip: context.l10n.playerSkipBackTooltip(playback.skipBackSeconds),
           iconSize: 32,
           icon: skipIcon(
             forward: false,
-            seconds: prefs.skipBackSeconds,
+            seconds: playback.skipBackSeconds,
             size: 32,
           ),
           onPressed: () {
             unawaited(AppHaptics.selectionClick());
             unawaited(
-              controller.seekBy(Duration(seconds: -prefs.skipBackSeconds)),
+              controller.seekBy(Duration(seconds: -playback.skipBackSeconds)),
             );
           },
         ),
@@ -397,18 +397,18 @@ class _TransportRow extends StatelessWidget {
         SizedBox(width: gap),
         IconButton(
           tooltip: context.l10n.playerSkipForwardTooltip(
-            prefs.skipForwardSeconds,
+            playback.skipForwardSeconds,
           ),
           iconSize: 32,
           icon: skipIcon(
             forward: true,
-            seconds: prefs.skipForwardSeconds,
+            seconds: playback.skipForwardSeconds,
             size: 32,
           ),
           onPressed: () {
             unawaited(AppHaptics.selectionClick());
             unawaited(
-              controller.seekBy(Duration(seconds: prefs.skipForwardSeconds)),
+              controller.seekBy(Duration(seconds: playback.skipForwardSeconds)),
             );
           },
         ),
