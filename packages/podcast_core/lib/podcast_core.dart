@@ -11,4 +11,6 @@ export 'src/models/episode.dart';
 export 'src/models/podcast.dart';
 export 'src/models/podcast_search_result.dart';
 export 'src/models/transcript_ref.dart';
+export 'src/net/capped_http.dart';
+export 'src/net/safe_url.dart';
 export 'src/result.dart';

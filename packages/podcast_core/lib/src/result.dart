@@ -107,6 +107,16 @@ final class ParseFailure extends Failure {
   final String message;
 }
 
+/// The server sent more data than allowed.
+final class ResponseTooLargeFailure extends Failure {
+  const ResponseTooLargeFailure(this.maxBytes);
+
+  final int maxBytes;
+
+  @override
+  String get message => 'The response was too large.';
+}
+
 /// The requested item does not exist.
 final class NotFoundFailure extends Failure {
   const NotFoundFailure([this.what = 'Item']);

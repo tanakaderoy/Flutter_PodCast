@@ -187,11 +187,49 @@ void main() {
   test('duplicate items are deduplicated by id', () {
     const xml = '''
 <rss><channel><title>T</title>
-<item><guid>a</guid><enclosure url="u1"/></item>
-<item><guid>a</guid><enclosure url="u2"/></item>
+<item><guid>a</guid><enclosure url="https://h/u1"/></item>
+<item><guid>a</guid><enclosure url="https://h/u2"/></item>
 </channel></rss>''';
     final r = const FeedParser().parse(xml, feedUrl: 'F');
     expect(r.valueOrNull!.episodes, hasLength(1));
     expect(r.valueOrNull!.podcast.title, 'T');
+  });
+
+  group('untrusted content hardening', () {
+    ParsedFeed parse(String items) => const FeedParser()
+        .parse(
+          '<rss><channel><title>T</title><link>javascript:alert(1)</link>'
+          '$items</channel></rss>',
+          feedUrl: 'F',
+        )
+        .valueOrNull!;
+
+    test('unsafe links are dropped, http enclosures upgraded', () {
+      final feed = parse(
+        '<item><guid>g</guid><link>intent://x</link>'
+        '<enclosure url="http://h.com/a.mp3"/></item>'
+        '<item><guid>h</guid><enclosure url="file:///sdcard/x.mp3"/></item>',
+      );
+      expect(feed.podcast.websiteUrl, isNull);
+      expect(feed.episodes, hasLength(1));
+      expect(feed.episodes.single.audioUrl, 'https://h.com/a.mp3');
+      expect(feed.episodes.single.link, isNull);
+    });
+
+    test('episode count and title length are capped', () {
+      final items = StringBuffer();
+      for (var i = 0; i < FeedLimits.maxEpisodes + 3; i++) {
+        items.write(
+          '<item><guid>$i</guid><enclosure url="https://h/$i"/></item>',
+        );
+      }
+      items.write('');
+      final feed = parse(items.toString());
+      expect(feed.episodes, hasLength(FeedLimits.maxEpisodes));
+      final long = parse(
+        '<item><title>${'x' * 5000}</title><enclosure url="https://h/1"/></item>',
+      );
+      expect(long.episodes.single.title.length, FeedLimits.maxTitle);
+    });
   });
 }

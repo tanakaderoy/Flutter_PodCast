@@ -4,6 +4,7 @@ import 'package:xml/xml.dart';
 import '../models/episode.dart';
 import '../models/podcast.dart';
 import '../models/transcript_ref.dart';
+import '../net/safe_url.dart';
 import '../result.dart';
 import 'html_text.dart';
 import 'itunes_duration.dart';
@@ -14,6 +15,15 @@ abstract final class FeedNamespaces {
   static const itunes = 'http://www.itunes.com/dtds/podcast-1.0.dtd';
   static const content = 'http://purl.org/rss/1.0/modules/content/';
   static const podcast = 'https://podcastindex.org/namespace/1.0';
+}
+
+/// Limits applied to untrusted feed content.
+abstract final class FeedLimits {
+  static const maxEpisodes = 5000;
+  static const maxTitle = 1000;
+  static const maxDescription = 20000;
+  static const maxContentHtml = 200000;
+  static const maxShort = 500;
 }
 
 /// Output of [FeedParser.parse].
@@ -55,6 +65,7 @@ final class FeedParser {
       for (final item in channel.findElements('item')) {
         final episode = _episode(item, feedUrl);
         if (episode != null && seen.add(episode.id)) episodes.add(episode);
+        if (episodes.length >= FeedLimits.maxEpisodes) break;
       }
       return Ok(ParsedFeed(podcast: podcast, episodes: episodes));
     } on XmlException catch (e) {
@@ -85,16 +96,19 @@ final class FeedParser {
     }
     return Podcast(
       feedUrl: feedUrl,
-      title: _text(channel.getElement('title')) ?? feedUrl,
+      title:
+          _cap(_text(channel.getElement('title')), FeedLimits.maxTitle) ??
+          feedUrl,
       author:
           _text(
             channel.getElement('author', namespaceUri: FeedNamespaces.itunes),
           ) ??
           _text(channel.getElement('managingEditor')) ??
           '',
-      description: htmlToPlainText(summary),
-      artworkUrl: imageHref ?? fallbackImage,
-      websiteUrl: _text(channel.getElement('link')),
+      description: _cap(htmlToPlainText(summary), FeedLimits.maxDescription)!,
+      artworkUrl:
+          SafeUrl.httpsString(imageHref) ?? SafeUrl.httpsString(fallbackImage),
+      websiteUrl: SafeUrl.parse(_text(channel.getElement('link')))?.toString(),
       categories: categories,
       explicit: _explicit(
         channel.getElement('explicit', namespaceUri: FeedNamespaces.itunes),
@@ -104,9 +118,9 @@ final class FeedParser {
 
   Episode? _episode(XmlElement item, String feedUrl) {
     final enclosure = item.getElement('enclosure');
-    final audioUrl = _attr(enclosure, 'url');
+    final audioUrl = SafeUrl.httpsString(_attr(enclosure, 'url'));
     if (audioUrl == null) return null;
-    final guid = _text(item.getElement('guid'));
+    final guid = _cap(_text(item.getElement('guid')), FeedLimits.maxShort);
     final descriptionHtml =
         _text(item.getElement('description')) ??
         _text(item.getElement('summary', namespaceUri: FeedNamespaces.itunes));
@@ -118,7 +132,7 @@ final class FeedParser {
         'transcript',
         namespaceUri: FeedNamespaces.podcast,
       ))
-        if (_attr(t, 'url') case final url?)
+        if (SafeUrl.httpsString(_attr(t, 'url')) case final url?)
           TranscriptRef(
             url: url,
             type: _attr(t, 'type') ?? '',
@@ -129,19 +143,26 @@ final class FeedParser {
       id: Episode.idOf(feedUrl, guid ?? audioUrl),
       feedUrl: feedUrl,
       guid: guid,
-      title: _text(item.getElement('title')) ?? 'Untitled episode',
-      description: htmlToPlainText(descriptionHtml),
-      contentHtml: encoded ?? descriptionHtml,
+      title:
+          _cap(_text(item.getElement('title')), FeedLimits.maxTitle) ??
+          'Untitled episode',
+      description: _cap(
+        htmlToPlainText(descriptionHtml),
+        FeedLimits.maxDescription,
+      )!,
+      contentHtml: _cap(encoded ?? descriptionHtml, FeedLimits.maxContentHtml),
       audioUrl: audioUrl,
-      mimeType: _attr(enclosure, 'type'),
+      mimeType: _cap(_attr(enclosure, 'type'), 100),
       lengthBytes: _positiveInt(_attr(enclosure, 'length')),
       duration: parseItunesDuration(
         _text(item.getElement('duration', namespaceUri: FeedNamespaces.itunes)),
       ),
       publishedAt: parseRfc822(_text(item.getElement('pubDate'))),
-      artworkUrl: _attr(
-        item.getElement('image', namespaceUri: FeedNamespaces.itunes),
-        'href',
+      artworkUrl: SafeUrl.httpsString(
+        _attr(
+          item.getElement('image', namespaceUri: FeedNamespaces.itunes),
+          'href',
+        ),
       ),
       season: _positiveInt(
         _text(item.getElement('season', namespaceUri: FeedNamespaces.itunes)),
@@ -149,10 +170,12 @@ final class FeedParser {
       episodeNumber: _positiveInt(
         _text(item.getElement('episode', namespaceUri: FeedNamespaces.itunes)),
       ),
-      link: _text(item.getElement('link')),
-      chaptersUrl: _attr(
-        item.getElement('chapters', namespaceUri: FeedNamespaces.podcast),
-        'url',
+      link: SafeUrl.parse(_text(item.getElement('link')))?.toString(),
+      chaptersUrl: SafeUrl.httpsString(
+        _attr(
+          item.getElement('chapters', namespaceUri: FeedNamespaces.podcast),
+          'url',
+        ),
       ),
       transcripts: transcripts,
     );
@@ -186,3 +209,6 @@ bool _explicit(XmlElement? e) {
   final v = _text(e)?.toLowerCase();
   return v == 'yes' || v == 'true' || v == 'explicit';
 }
+
+String? _cap(String? s, int max) =>
+    (s == null || s.length <= max) ? s : s.substring(0, max);
