@@ -13,7 +13,10 @@ final class SqfliteContinueListeningRepository
   final TableChangeBus _bus;
 
   @override
-  Stream<List<InProgressEpisode>> watchInProgress({int limit = 10}) => _bus
+  Stream<List<InProgressEpisode>> watchInProgress({
+    int limit = 10,
+    String? loadedEpisodeId,
+  }) => _bus
       .watch(const {'episode_state', 'episodes', 'podcasts'}, () async {
         // Positions under minResume start from the beginning when played, so
         // there is nothing to continue.
@@ -25,11 +28,11 @@ SELECT e.id, e.title, e.artwork_url, e.duration_ms,
 FROM episode_state s
 JOIN episodes e ON e.id = s.episode_id
 LEFT JOIN podcasts p ON p.feed_url = e.feed_url
-WHERE s.played = 0 AND s.position_ms >= ?
+WHERE s.played = 0 AND (s.position_ms >= ? OR e.id = ?)
 ORDER BY s.last_played_at DESC, s.updated_at DESC, e.id
 LIMIT ?
 ''',
-          [ProgressPolicy.minResume.inMilliseconds, limit],
+          [ProgressPolicy.minResume.inMilliseconds, loadedEpisodeId, limit],
         );
         return [for (final r in rows) _item(r)];
       })

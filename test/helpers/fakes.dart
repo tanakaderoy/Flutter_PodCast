@@ -528,9 +528,18 @@ class FakeContinueListeningRepository implements ContinueListeningRepository {
   }
 
   @override
-  Stream<List<InProgressEpisode>> watchInProgress({int limit = 10}) =>
-      currentThen(
-        () => _items.take(limit).toList(),
-        _changes.stream.map((_) => _items.take(limit).toList()),
-      );
+  Stream<List<InProgressEpisode>> watchInProgress({
+    int limit = 10,
+    String? loadedEpisodeId,
+  }) {
+    List<InProgressEpisode> read() => _items
+        .where(
+          (i) =>
+              i.position >= const Duration(seconds: 5) ||
+              i.episodeId == loadedEpisodeId,
+        )
+        .take(limit)
+        .toList();
+    return currentThen(read, _changes.stream.map((_) => read()));
+  }
 }

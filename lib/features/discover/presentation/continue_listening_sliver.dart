@@ -10,6 +10,7 @@ import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/utils/format_duration.dart';
 import 'package:pod_cast_app/features/discover/data/continue_listening_providers.dart';
 import 'package:pod_cast_app/features/discover/domain/continue_listening_repository.dart';
+import 'package:pod_cast_app/features/player/domain/progress_policy.dart';
 import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
@@ -19,12 +20,82 @@ import 'package:pod_cast_app/ui/components/section_header.dart';
 /// Home's "Continue listening" row. Takes no space when nothing is in
 /// progress. Watches the list itself, so progress saves during playback only
 /// rebuild this section.
-class ContinueListeningSliver extends ConsumerWidget {
+///
+/// While on screen, cards keep their places, so that one never moves out from
+/// under a finger. The next visit shows the latest order.
+class ContinueListeningSliver extends ConsumerStatefulWidget {
   const ContinueListeningSliver({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final items = ref.watch(continueListeningProvider).value ?? const [];
+  ConsumerState<ContinueListeningSliver> createState() =>
+      _ContinueListeningSliverState();
+}
+
+class _ContinueListeningSliverState
+    extends ConsumerState<ContinueListeningSliver> {
+  /// Episode ids in the order last shown.
+  List<String> _shown = const [];
+  bool _holdOrder = false;
+  bool _visible = false;
+  bool _holdPending = false;
+
+  /// Starts holding the order once on screen, and lets go when hidden (another
+  /// tab, or a page on top).
+  void _trackVisibility(bool visible) {
+    _visible = visible;
+    if (!visible) {
+      _holdOrder = false;
+      return;
+    }
+    if (_holdOrder || _holdPending) return;
+    _holdPending = true;
+    // Changes made while hidden are delivered after the first visible frame,
+    // so the hold starts after the second.
+    final binding = WidgetsBinding.instance;
+    binding.addPostFrameCallback((_) {
+      binding.addPostFrameCallback((_) {
+        _holdPending = false;
+        _holdOrder = _visible;
+      });
+      binding.scheduleFrame();
+    });
+  }
+
+  /// [latest] (most recent first) in the order to show it.
+  List<InProgressEpisode> _arrange(List<InProgressEpisode> latest) {
+    // The loaded episode, rewound to the start, keeps a card it already has
+    // but doesn't get a new one.
+    final byId = {
+      for (final item in latest)
+        if (item.position >= ProgressPolicy.minResume ||
+            _shown.contains(item.episodeId))
+          item.episodeId: item,
+    };
+    var order = byId.keys.toList();
+    if (_holdOrder) {
+      final held = _shown.where(byId.containsKey).toList();
+      // A new entry goes after everything listened to more recently.
+      var next = 0;
+      for (final id in order) {
+        final at = held.indexOf(id);
+        if (at < 0) {
+          held.insert(next++, id);
+        } else {
+          next = math.max(next, at + 1);
+        }
+      }
+      order = held;
+    }
+    _shown = order;
+    return [for (final id in order) byId[id]!];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _trackVisibility(TickerMode.valuesOf(context).enabled);
+    final items = _arrange(
+      ref.watch(continueListeningProvider).value ?? const [],
+    );
     if (items.isEmpty) {
       return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
@@ -75,7 +146,6 @@ class _ResumeCard extends ConsumerWidget {
     final l10n = context.l10n;
     final colors = context.colors;
     final status = ref.watch(episodePlayStatusProvider(item.episodeId));
-    final largeText = MediaQuery.textScalerOf(context).scale(1.0) > 1.3;
     final duration = item.duration;
     final known = duration != null && duration > Duration.zero;
     final timeLeft = known
@@ -120,7 +190,7 @@ class _ResumeCard extends ConsumerWidget {
                             children: [
                               Text(
                                 item.title,
-                                maxLines: largeText ? 1 : 2,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: context.text.titleSmall,
                               ),

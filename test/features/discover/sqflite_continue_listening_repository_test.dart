@@ -99,6 +99,21 @@ void main() {
     expect(await titles(), unorderedEquals(['Episode 1', 'Episode 6']));
   });
 
+  test('keeps the loaded episode at any position until played', () async {
+    await save(1, positionSeconds: 0);
+    await save(2, positionSeconds: 0);
+    final id = testEpisode(_feed, 1).id;
+    Future<List<String>> withLoaded() async => [
+      for (final i in await repo.watchInProgress(loadedEpisodeId: id).first)
+        i.title,
+    ];
+
+    expect(await withLoaded(), ['Episode 1']);
+
+    await save(1, positionSeconds: 0, played: true);
+    expect(await withLoaded(), isEmpty);
+  });
+
   test('most recently listened first, at most 10', () async {
     // Listened in an order unrelated to publish date or insertion.
     int listened(int n) => (n * 7) % 15;

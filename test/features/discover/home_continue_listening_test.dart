@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/features/discover/domain/continue_listening_repository.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 import 'package:pod_cast_app/features/podcast/presentation/episode_screen.dart';
@@ -166,6 +167,125 @@ void main() {
       '/home/episode',
     );
     expect(engine.calls, isEmpty);
+  });
+
+  testWidgets('a card stays under the finger when playing it re-sorts', (
+    tester,
+  ) async {
+    final episodes = [for (var i = 1; i <= 3; i++) testEpisode(_feed, i)];
+    final engine = FakePlaybackEngine();
+    final repo = FakeContinueListeningRepository([
+      _item(1),
+      _item(2),
+      _item(3),
+    ]);
+    await pumpApp(
+      tester,
+      itunes: _charts(),
+      engine: engine,
+      podcasts: FakePodcastRepository()
+        ..put(const Podcast(feedUrl: _feed, title: 'The Show'), episodes),
+      continueListening: repo,
+      size: const Size(1000, 900),
+    );
+    await settle(tester);
+    await tester.ensureVisible(_row);
+    await settle(tester);
+
+    final spot = tester.getCenter(find.byTooltip('Resume Episode 3'));
+    await tester.tapAt(spot);
+    await settle(tester);
+    // The first progress save makes it the most recent.
+    repo.items = [_item(3, positionMinutes: 8), _item(1), _item(2)];
+    await settle(tester);
+
+    expect(tester.getCenter(find.byTooltip('Pause Episode 3')), spot);
+    expect(find.text('22 min left'), findsOneWidget);
+    await tester.tapAt(spot);
+    await settle(tester);
+    expect(engine.calls, ['playEpisode:${episodes[2].id}', 'pause']);
+  });
+
+  testWidgets('holds the order on screen and re-sorts on the next visit', (
+    tester,
+  ) async {
+    final repo = FakeContinueListeningRepository([
+      _item(1),
+      _item(2),
+      _item(3),
+    ]);
+    final container = await pumpApp(
+      tester,
+      itunes: _charts(),
+      continueListening: repo,
+      size: const Size(1400, 900),
+    );
+    await settle(tester);
+
+    List<String> shown() {
+      final titles = find.textContaining(RegExp(r'^Episode \d$'));
+      final byX = titles.evaluate().toList()
+        ..sort(
+          (a, b) => tester
+              .getTopLeft(find.byWidget(a.widget))
+              .dx
+              .compareTo(tester.getTopLeft(find.byWidget(b.widget)).dx),
+        );
+      return [for (final e in byX) (e.widget as Text).data!];
+    }
+
+    expect(shown(), ['Episode 1', 'Episode 2', 'Episode 3']);
+
+    repo.items = [_item(3), _item(1), _item(2)];
+    await settle(tester);
+    expect(shown(), ['Episode 1', 'Episode 2', 'Episode 3']);
+
+    // A new listen goes first, a finished one drops out and one that moves up
+    // into the limit goes last.
+    repo.items = [_item(4), _item(3), _item(1), _item(5)];
+    await settle(tester);
+    expect(shown(), ['Episode 4', 'Episode 1', 'Episode 3', 'Episode 5']);
+
+    // Changes made on another tab show in their own order on return.
+    routerOf(container).go(Routes.library);
+    await settle(tester);
+    repo.items = [_item(5), _item(3), _item(4), _item(1)];
+    await settle(tester);
+    routerOf(container).go(Routes.home);
+    await settle(tester);
+    expect(shown(), ['Episode 5', 'Episode 3', 'Episode 4', 'Episode 1']);
+  });
+
+  testWidgets('the loaded episode keeps its card when rewound to the start', (
+    tester,
+  ) async {
+    final episodes = [for (var i = 1; i <= 2; i++) testEpisode(_feed, i)];
+    final engine = FakePlaybackEngine();
+    final repo = FakeContinueListeningRepository([_item(1)]);
+    await pumpApp(
+      tester,
+      itunes: _charts(),
+      engine: engine,
+      continueListening: repo,
+    );
+    await settle(tester);
+
+    await engine.playEpisode(episodes[0]);
+    await settle(tester);
+    repo.items = [_item(1, positionMinutes: 0)];
+    await settle(tester);
+    expect(find.text('Episode 1'), findsWidgets);
+    expect(find.text('30 min left'), findsOneWidget);
+
+    // Something else in the player: nothing left to continue.
+    await engine.playEpisode(episodes[1]);
+    await settle(tester);
+    expect(_section, findsNothing);
+
+    // One that never had a card doesn't get one at the start.
+    repo.items = [_item(2, positionMinutes: 0)];
+    await settle(tester);
+    expect(_section, findsNothing);
   });
 
   testWidgets('updates live and keeps scroll position on progress saves', (
