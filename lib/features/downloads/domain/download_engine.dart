@@ -94,6 +94,10 @@ abstract interface class DownloadFiles {
 
   Future<int?> length(String absolutePath);
 
+  /// Relative paths (`/`-separated) of the regular files directly inside
+  /// [relativeDirectory]; empty when it does not exist.
+  Future<List<String>> list(String relativeDirectory);
+
   /// Deletes if present; never throws for a missing file.
   Future<void> delete(String absolutePath);
 }

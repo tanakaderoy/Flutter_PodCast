@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:logging/logging.dart';
+import 'package:path/path.dart' as p;
 import 'package:pod_cast_app/features/downloads/domain/download_engine.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_repository.dart';
@@ -33,6 +34,8 @@ class DownloadManager {
   /// Directory below the downloads root that holds episode files.
   static const directory = 'episodes';
 
+  static const _extensions = ['.mp3', '.m4a', '.aac', '.ogg', '.opus', '.wav'];
+
   /// Progress writes smaller than this fraction are skipped.
   static const _progressStep = 0.01;
 
@@ -63,8 +66,9 @@ class DownloadManager {
     return result;
   }
 
-  /// Subscribes to engine events, starts the engine and repairs rows that
-  /// no longer match reality (killed tasks, deleted files).
+  /// Subscribes to engine events, starts the engine, repairs rows that no
+  /// longer match reality (killed tasks, deleted files) and removes tasks and
+  /// files that have no row.
   Future<void> start() async {
     _sub ??= _engine.events.listen((e) => unawaited(_serial(() => _apply(e))));
     await _engine.start();
@@ -227,7 +231,7 @@ class DownloadManager {
 
   static String _extension(Episode e) {
     final path = Uri.tryParse(e.audioUrl)?.path.toLowerCase() ?? '';
-    for (final ext in const ['.mp3', '.m4a', '.aac', '.ogg', '.opus', '.wav']) {
+    for (final ext in _extensions) {
       if (path.endsWith(ext)) return ext;
     }
     return switch (e.mimeType?.toLowerCase()) {
@@ -293,12 +297,16 @@ class DownloadManager {
 
   Future<void> _reconcile() async {
     final known = await _engine.activeTaskIds();
-    for (final info in await _repo.all()) {
+    final rows = await _repo.all();
+    final referenced = _referencedPaths(rows);
+    for (final info in rows) {
       final rel = info.relativePath;
       final path = rel == null ? null : await _files.resolve(rel);
       if (info.isComplete) {
         final present = path != null && await _files.exists(path);
-        if (!present) await _repo.delete(info.episodeId);
+        if (!present && !await _adoptLeftover(info, referenced)) {
+          await _repo.delete(info.episodeId);
+        }
       } else if (info.isActive &&
           (info.taskId == null || !known.contains(info.taskId))) {
         // The platform no longer lists the task. It may have finished while
@@ -329,6 +337,76 @@ class DownloadManager {
           ),
         );
       }
+    }
+    await _removeOrphans(known);
+  }
+
+  static Set<String> _referencedPaths(List<DownloadInfo> rows) => {
+    for (final info in rows)
+      if (info.relativePath case final rel?) p.posix.normalize(rel),
+  };
+
+  /// Points a complete row whose file is gone at an unused file of the same
+  /// episode. Merging an http and an https copy (schema v3) keeps one row, and
+  /// the good file may be the other copy's. False when there is none.
+  Future<bool> _adoptLeftover(DownloadInfo info, Set<String> referenced) async {
+    final id = info.episodeId;
+    final ids = [
+      id,
+      if (id.startsWith('https://')) id.replaceFirst('https://', 'http://'),
+    ];
+    for (final candidateId in ids) {
+      for (final ext in _extensions) {
+        final rel = '$directory/${_fnv(candidateId)}$ext';
+        if (referenced.contains(rel)) continue;
+        final size = await _files.length(await _files.resolve(rel));
+        if (size == null || size <= 0) continue;
+        await _repo.upsert(
+          info.copyWith(
+            relativePath: rel,
+            bytesTotal: size,
+            bytesDone: size,
+            updatedAt: _clock().toUtc(),
+          ),
+        );
+        referenced.add(rel);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Cancels platform tasks and deletes episode files that no row refers to,
+  /// such as those of a duplicate download dropped by a database migration.
+  ///
+  /// Must run on the serial queue: a new download writes its row and schedules
+  /// its task in one step there, so it is never mistaken for an orphan.
+  /// Removes nothing when the rows cannot be read.
+  Future<void> _removeOrphans(Set<String> known) async {
+    try {
+      final rows = await _repo.all();
+      final taskIds = {for (final info in rows) info.taskId};
+      for (final taskId in known.difference(taskIds)) {
+        try {
+          await _engine.cancel(taskId);
+        } on Object catch (e) {
+          _log.warning('Canceling orphaned task $taskId failed', e);
+        }
+      }
+      final referenced = _referencedPaths(rows);
+      for (final file in await _files.list(directory)) {
+        final rel = p.posix.normalize(file);
+        if (!p.posix.isWithin(directory, rel) || referenced.contains(rel)) {
+          continue;
+        }
+        try {
+          await _files.delete(await _files.resolve(rel));
+        } on Object catch (e) {
+          _log.warning('Deleting orphaned $rel failed', e);
+        }
+      }
+    } on Object catch (e, s) {
+      _log.warning('Removing orphaned downloads failed', e, s);
     }
   }
 

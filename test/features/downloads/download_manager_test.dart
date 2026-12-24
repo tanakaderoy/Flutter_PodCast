@@ -420,4 +420,96 @@ void main() {
       },
     );
   });
+
+  group('startup cleanup', () {
+    final now = DateTime.utc(2026, 1, 1);
+
+    DownloadInfo row(
+      String episodeId,
+      DownloadStatus status,
+      String path, {
+      String? taskId,
+    }) => DownloadInfo(
+      episodeId: episodeId,
+      status: status,
+      relativePath: path,
+      taskId: taskId,
+      updatedAt: now,
+    );
+
+    test('cancels tasks and deletes files that have no row', () async {
+      repo.rows['done'] = row(
+        'done',
+        DownloadStatus.complete,
+        'episodes/done.mp3',
+      );
+      repo.rows['busy'] = row(
+        'busy',
+        DownloadStatus.running,
+        'episodes/./busy.mp3',
+        taskId: 'kept',
+      );
+      files.sizes.addAll({
+        '/files/episodes/done.mp3': 10,
+        '/files/episodes/busy.mp3': 5,
+        '/files/episodes/orphan.mp3': 10,
+        '/files/other.db': 10,
+      });
+      engine.active = {'kept', 'orphan-task'};
+
+      await manager.start();
+
+      expect(engine.canceled, ['orphan-task']);
+      expect(files.sizes.keys, {
+        '/files/episodes/done.mp3',
+        '/files/episodes/busy.mp3',
+        '/files/other.db',
+      });
+    });
+
+    test('removes nothing when the rows cannot be listed', () async {
+      files.sizes['/files/episodes/a.mp3'] = 10;
+      engine.active = {'task'};
+      repo.failAll = true;
+
+      await expectLater(manager.start(), throwsStateError);
+
+      expect(engine.canceled, isEmpty);
+      expect(files.sizes, hasLength(1));
+    });
+
+    test('does not remove a download that is being started', () async {
+      final downloading = manager.download(ep);
+      final starting = manager.start();
+      await Future.wait([downloading, starting]);
+
+      expect(engine.canceled, isEmpty);
+      expect(repo.rows[ep.id]!.status, DownloadStatus.queued);
+    });
+
+    test('adopts the http copy\'s file when the kept file is gone', () async {
+      const httpId = 'http://feeds.test/a.xml|g';
+      const httpsId = 'https://feeds.test/a.xml|g';
+      final leftover = DownloadManager.relativePathFor(
+        const Episode(
+          id: httpId,
+          feedUrl: feed,
+          title: 'E',
+          audioUrl: 'https://cdn.test/e.mp3',
+        ),
+      );
+      repo.rows[httpsId] = row(
+        httpsId,
+        DownloadStatus.complete,
+        'episodes/missing.mp3',
+      );
+      files.sizes['/files/$leftover'] = 700;
+
+      await manager.start();
+
+      expect(repo.rows[httpsId]!.relativePath, leftover);
+      expect(repo.rows[httpsId]!.bytesDone, 700);
+      expect(await manager.localFile(httpsId), '/files/$leftover');
+    });
+  });
 }
