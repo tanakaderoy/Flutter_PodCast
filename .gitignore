@@ -213,3 +213,15 @@ key.properties
 **/android/key.properties
 # Apps should commit pubspec.lock for reproducible CI builds (overrides *.lock above)
 !pubspec.lock
+
+# Lockfiles: the app's pubspec.lock is committed (reproducible builds, osv-scanner).
+!/pubspec.lock
+
+# Secrets and local credentials
+.env
+.env.*
+*.pem
+*service-account*.json
+*-adminsdk-*.json
+*.mobileprovision
+firebase-debug.log

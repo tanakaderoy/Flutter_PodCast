@@ -34,7 +34,9 @@ jobs:
       signed-with: ${{ steps.setup.outputs.signed-with }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Java + Flutter
         id: setup
@@ -70,9 +72,28 @@ jobs:
           dart analyze --fatal-infos
           dart test
 
+      # Lets the lockfile CI resolved be downloaded and committed (gh run download).
+      - name: Upload resolved pubspec.lock
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pubspec-lock
+          path: pubspec.lock
+          retention-days: 7
+
+      - name: Dependency vulnerability scan (osv-scanner)
+        env:
+          OSV_VERSION: v2.8.1
+          OSV_SHA256: 57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/osv-scanner" \
+            "https://github.com/google/osv-scanner/releases/download/${OSV_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SHA256}  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          "$RUNNER_TEMP/osv-scanner" scan source --lockfile=pubspec.lock
+
       - name: Upload coverage
         if: hashFiles('coverage/lcov.info') != ''
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-${{ github.run_id }}
           path: coverage/lcov.info
@@ -102,7 +123,7 @@ jobs:
       # plain .apk it can install directly. The artifact name is the file name.
       - name: Upload APK
         id: upload
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/${{ steps.apk.outputs.name }}
           archive: false
