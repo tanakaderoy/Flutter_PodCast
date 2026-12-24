@@ -11,6 +11,7 @@ import 'package:pod_cast_app/core/preferences/key_value_store.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
+import 'package:pod_cast_app/features/settings/data/settings_providers.dart';
 
 import 'fakes.dart';
 
@@ -25,6 +26,7 @@ Future<ProviderContainer> pumpApp(
   FakePlaybackEngine? engine,
   FakeProgressStore? progress,
   FakeLibraryRepository? library,
+  FakeDownloadStorageRepository? downloadStorage,
   Size size = const Size(412, 892),
 }) async {
   tester.view.physicalSize = size;
@@ -44,6 +46,9 @@ Future<ProviderContainer> pumpApp(
       progressStoreProvider.overrideWithValue(progress ?? FakeProgressStore()),
       libraryRepositoryProvider.overrideWithValue(
         library ?? FakeLibraryRepository(),
+      ),
+      downloadStorageRepositoryProvider.overrideWithValue(
+        downloadStorage ?? FakeDownloadStorageRepository(),
       ),
       ...overrides,
     ],

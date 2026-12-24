@@ -8,6 +8,7 @@ import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/domain/playback_engine.dart';
 import 'package:pod_cast_app/features/player/domain/progress_store.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
+import 'package:pod_cast_app/features/settings/domain/download_storage_repository.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 /// In-memory [ItunesApi].
@@ -287,5 +288,50 @@ class FakeAuthRepository implements AuthRepository {
     signOuts++;
     _user = null;
     _changes.add(null);
+  }
+}
+
+/// In-memory [DownloadStorageRepository].
+class FakeDownloadStorageRepository implements DownloadStorageRepository {
+  FakeDownloadStorageRepository({this.summary = DownloadStorageSummary.empty});
+
+  DownloadStorageSummary summary;
+  int deletePlayedCalls = 0;
+  int deleteAllCalls = 0;
+  Object? deleteError;
+  final _changes = StreamController<void>.broadcast();
+
+  void emitSummary(DownloadStorageSummary next) {
+    summary = next;
+    _changes.add(null);
+  }
+
+  @override
+  Stream<DownloadStorageSummary> watchSummary() =>
+      currentThen(() => summary, _changes.stream.map((_) => summary));
+
+  @override
+  Future<int> deletePlayedDownloads() async {
+    deletePlayedCalls++;
+    if (deleteError case final err?) throw err;
+    final deleted = summary.playedDownloadedCount;
+    final remaining = summary.downloadedCount - deleted;
+    emitSummary(
+      DownloadStorageSummary(
+        totalBytes: remaining == 0 ? 0 : summary.totalBytes ~/ 2,
+        downloadedCount: remaining,
+        playedDownloadedCount: 0,
+      ),
+    );
+    return deleted;
+  }
+
+  @override
+  Future<int> deleteAllDownloads() async {
+    deleteAllCalls++;
+    if (deleteError case final err?) throw err;
+    final deleted = summary.downloadedCount;
+    emitSummary(DownloadStorageSummary.empty);
+    return deleted;
   }
 }

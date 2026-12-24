@@ -1,0 +1,526 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/preferences/app_preferences.dart';
+import 'package:pod_cast_app/core/preferences/key_value_store.dart';
+import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:pod_cast_app/features/account/data/auth_providers.dart';
+import 'package:pod_cast_app/features/account/domain/auth_repository.dart';
+import 'package:pod_cast_app/features/account/presentation/account_screen.dart';
+import 'package:pod_cast_app/features/player/data/podcast_audio_handler.dart';
+import 'package:pod_cast_app/features/settings/data/settings_providers.dart';
+import 'package:pod_cast_app/features/settings/domain/download_storage_repository.dart';
+import 'package:pod_cast_app/features/settings/presentation/about_section.dart';
+import 'package:pod_cast_app/features/settings/presentation/format_storage_bytes.dart';
+import 'package:pod_cast_app/features/settings/presentation/settings_screen.dart';
+
+import '../../helpers/fakes.dart';
+import '../../helpers/pump_app.dart';
+
+class _SeekRecordingPlayer implements AudioPlayer {
+  Duration _pos = const Duration(seconds: 60);
+  final _dur = const Duration(minutes: 30);
+  final seeks = <Duration>[];
+  final _events = StreamController<PlaybackEvent>.broadcast();
+  final _playing = StreamController<bool>.broadcast();
+  final _speed = StreamController<double>.broadcast();
+  final _duration = StreamController<Duration?>.broadcast();
+  final _processing = StreamController<ProcessingState>.broadcast();
+  final _position = StreamController<Duration>.broadcast();
+
+  @override
+  bool get playing => false;
+  @override
+  Duration get position => _pos;
+  @override
+  Duration get bufferedPosition => _pos;
+  @override
+  Duration? get duration => _dur;
+  @override
+  double get speed => 1.0;
+  @override
+  ProcessingState get processingState => ProcessingState.ready;
+  @override
+  Stream<PlaybackEvent> get playbackEventStream => _events.stream;
+  @override
+  Stream<bool> get playingStream => _playing.stream;
+  @override
+  Stream<double> get speedStream => _speed.stream;
+  @override
+  Stream<Duration?> get durationStream => _duration.stream;
+  @override
+  Stream<ProcessingState> get processingStateStream => _processing.stream;
+  @override
+  Stream<Duration> get positionStream => _position.stream;
+
+  @override
+  Future<void> seek(Duration? position, {int? index}) async {
+    final target = position ?? Duration.zero;
+    seeks.add(target);
+    _pos = target;
+  }
+
+  @override
+  Future<void> dispose() async {
+    await _events.close();
+    await _playing.close();
+    await _speed.close();
+    await _duration.close();
+    await _processing.close();
+    await _position.close();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
+  await tester.scrollUntilVisible(
+    finder,
+    200,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  test('formatStorageBytes and formatPlaybackSpeed', () {
+    expect(formatStorageBytes(0), '0 B');
+    expect(formatStorageBytes(512), '512 B');
+    expect(formatStorageBytes(1536), '1.5 KB');
+    expect(formatStorageBytes(1024 * 1024 * 5), '5.0 MB');
+    expect(formatStorageBytes(1024 * 1024 * 1024 * 2), '2.00 GB');
+    expect(formatPlaybackSpeed(1.0), '1.0');
+    expect(formatPlaybackSpeed(1.2), '1.2');
+    expect(formatPlaybackSpeed(1.25), '1.25');
+  });
+
+  testWidgets('account card shows signed-out prompt and signed-in user', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      initialLocation: '/settings',
+      overrides: [
+        wallpaperColorsSupportedProvider.overrideWith((_) async => false),
+      ],
+    );
+    await settle(tester);
+
+    expect(find.text('Sign in to sync'), findsOneWidget);
+    await tester.tap(find.text('Sign in to sync'));
+    await settle(tester);
+    expect(find.byType(AccountScreen), findsOneWidget);
+
+    await pumpApp(
+      tester,
+      initialLocation: '/settings',
+      overrides: [
+        wallpaperColorsSupportedProvider.overrideWith((_) async => false),
+        authRepositoryProvider.overrideWithValue(
+          FakeAuthRepository(
+            user: const AppUser(
+              uid: 'u1',
+              displayName: 'Ada Lovelace',
+              email: 'ada@example.com',
+            ),
+          ),
+        ),
+      ],
+    );
+    await settle(tester);
+    expect(find.text('Ada Lovelace'), findsOneWidget);
+    expect(find.text('ada@example.com'), findsOneWidget);
+  });
+
+  testWidgets(
+    'theme mode updates MaterialApp and wallpaper toggle respects support',
+    (tester) async {
+      final store = InMemoryKeyValueStore(onboardingDone: true);
+      await pumpApp(
+        tester,
+        initialLocation: '/settings',
+        store: store,
+        overrides: [
+          wallpaperColorsSupportedProvider.overrideWith((_) async => false),
+        ],
+      );
+      await settle(tester);
+
+      expect(find.text('Use wallpaper colors'), findsNothing);
+      await tester.tap(find.text('Dark'));
+      await settle(tester);
+
+      final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(app.themeMode, ThemeMode.dark);
+      expect(store.getString('theme_mode'), 'dark');
+
+      await pumpApp(
+        tester,
+        initialLocation: '/settings',
+        store: store,
+        overrides: [
+          wallpaperColorsSupportedProvider.overrideWith((_) async => true),
+        ],
+      );
+      await settle(tester);
+
+      expect(find.text('Use wallpaper colors'), findsOneWidget);
+      await tester.tap(find.text('Use wallpaper colors'));
+      await settle(tester);
+      expect(store.getBool('use_wallpaper_colors'), isTrue);
+    },
+  );
+
+  testWidgets(
+    'skip sheets update playbackSettingsProvider and PodcastAudioHandler',
+    (tester) async {
+      final store = InMemoryKeyValueStore(onboardingDone: true);
+      final prefs = AppPreferences(store);
+      final player = _SeekRecordingPlayer();
+      final handler = PodcastAudioHandler(
+        progressStore: FakeProgressStore(),
+        skipForward: () => Duration(seconds: prefs.skipForwardSeconds),
+        skipBack: () => Duration(seconds: prefs.skipBackSeconds),
+        player: player,
+      );
+      addTearDown(handler.dispose);
+
+      final c = await pumpApp(
+        tester,
+        initialLocation: '/settings',
+        store: store,
+        overrides: [
+          wallpaperColorsSupportedProvider.overrideWith((_) async => false),
+        ],
+      );
+      await settle(tester);
+
+      await _scrollTo(tester, find.text('Skip back'));
+      await tester.tap(find.text('Skip back'));
+      await settle(tester);
+      await tester.tap(find.text('30 seconds'));
+      await settle(tester);
+      expect(c.read(playbackSettingsProvider).skipBackSeconds, 30);
+      expect(store.getInt('skip_back_seconds'), 30);
+
+      await _scrollTo(tester, find.text('Skip forward'));
+      await tester.tap(find.text('Skip forward'));
+      await settle(tester);
+      await tester.tap(find.text('45 seconds'));
+      await settle(tester);
+      expect(c.read(playbackSettingsProvider).skipForwardSeconds, 45);
+      expect(store.getInt('skip_forward_seconds'), 45);
+
+      await handler.fastForward();
+      expect(player.seeks.last, const Duration(seconds: 105));
+      await handler.rewind();
+      expect(player.seeks.last, const Duration(seconds: 75));
+    },
+  );
+
+  testWidgets(
+    'MiniPlayer and NowPlayingScreen react to skip interval changes',
+    (tester) async {
+      final engine = FakePlaybackEngine();
+      final c = await pumpApp(tester, engine: engine);
+      await engine.playEpisode(testEpisode('https://feeds.test/1.xml', 1));
+      await settle(tester);
+
+      expect(find.byTooltip('Skip forward 30 seconds'), findsOneWidget);
+
+      await c.read(playbackSettingsProvider.notifier).setSkipForwardSeconds(45);
+      await c.read(playbackSettingsProvider.notifier).setSkipBackSeconds(15);
+      await tester.pump();
+      expect(find.byTooltip('Skip forward 45 seconds'), findsOneWidget);
+
+      // Expand panel to verify NowPlayingScreen transport tooltips too.
+      await tester.tap(find.text('Episode 1'));
+      await settle(tester);
+      expect(find.byTooltip('Skip back 15 seconds'), findsOneWidget);
+      expect(find.byTooltip('Skip forward 45 seconds'), findsWidgets);
+    },
+  );
+
+  testWidgets('default speed sheet presets, slider clamping, and auto-play', (
+    tester,
+  ) async {
+    final store = InMemoryKeyValueStore(onboardingDone: true);
+    final c = await pumpApp(
+      tester,
+      initialLocation: '/settings',
+      store: store,
+      overrides: [
+        wallpaperColorsSupportedProvider.overrideWith((_) async => false),
+      ],
+    );
+    await settle(tester);
+
+    await _scrollTo(tester, find.text('Default speed'));
+    await tester.tap(find.text('Default speed'));
+    await settle(tester);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, '1.5×'));
+    await settle(tester);
+    expect(c.read(playbackSettingsProvider).playbackSpeed, 1.5);
+    expect(store.getDouble('playback_speed'), 1.5);
+
+    await tester.tap(find.text('Reset'));
+    await settle(tester);
+    expect(c.read(playbackSettingsProvider).playbackSpeed, 1.0);
+
+    await tester.tap(find.text('Done'));
+    await settle(tester);
+
+    await c.read(playbackSettingsProvider.notifier).setPlaybackSpeed(9.0);
+    expect(c.read(playbackSettingsProvider).playbackSpeed, kMaxPlaybackSpeed);
+    await c.read(playbackSettingsProvider.notifier).setPlaybackSpeed(0.1);
+    expect(c.read(playbackSettingsProvider).playbackSpeed, kMinPlaybackSpeed);
+
+    await _scrollTo(tester, find.text('Continue playing'));
+    await tester.tap(find.text('Continue playing'));
+    await settle(tester);
+    expect(c.read(playbackSettingsProvider).autoPlayNext, isFalse);
+    expect(store.getBool('auto_play_next'), isFalse);
+  });
+
+  testWidgets(
+    'wi-fi, notifications, reduce animations, and haptics persist and apply',
+    (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: false);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      addTearDown(() => AppHaptics.enabled = true);
+
+      final store = InMemoryKeyValueStore(onboardingDone: true);
+      final c = await pumpApp(
+        tester,
+        initialLocation: '/settings',
+        store: store,
+        overrides: [
+          wallpaperColorsSupportedProvider.overrideWith((_) async => false),
+        ],
+      );
+      await settle(tester);
+
+      await _scrollTo(tester, find.text('Download on Wi-Fi only'));
+      await tester.tap(find.text('Download on Wi-Fi only'));
+      await settle(tester);
+      expect(store.getBool('download_wifi_only'), isFalse);
+
+      await _scrollTo(tester, find.text('New episodes'));
+      await tester.tap(find.text('New episodes'));
+      await settle(tester);
+      expect(store.getBool('notify_new_episodes'), isFalse);
+
+      await _scrollTo(tester, find.text('Reduce animations'));
+      final beforeCtx = tester.element(find.byType(SettingsScreen));
+      expect(MediaQuery.disableAnimationsOf(beforeCtx), isFalse);
+
+      await tester.tap(find.text('Reduce animations'));
+      await settle(tester);
+      final afterCtx = tester.element(find.byType(SettingsScreen));
+      expect(store.getBool('reduce_animations'), isTrue);
+      expect(MediaQuery.disableAnimationsOf(afterCtx), isTrue);
+      expect(
+        Theme.of(afterCtx)
+            .pageTransitionsTheme
+            .builders[TargetPlatform.android],
+        isA<FadePageTransitionsBuilder>(),
+      );
+
+      await _scrollTo(tester, find.text('Haptic feedback'));
+      expect(AppHaptics.enabled, isTrue);
+      await tester.tap(find.text('Haptic feedback'));
+      await settle(tester);
+      expect(store.getBool('haptic_feedback'), isFalse);
+      expect(AppHaptics.enabled, isFalse);
+      expect(c.read(appBehaviorSettingsProvider).hapticFeedback, isFalse);
+    },
+  );
+
+  testWidgets('storage usage, delete played, and delete all confirmations', (
+    tester,
+  ) async {
+    final storage = FakeDownloadStorageRepository(
+      summary: const DownloadStorageSummary(
+        totalBytes: 4 * 1024 * 1024,
+        downloadedCount: 3,
+        playedDownloadedCount: 1,
+      ),
+    );
+    await pumpApp(
+      tester,
+      initialLocation: '/settings',
+      downloadStorage: storage,
+      overrides: [
+        wallpaperColorsSupportedProvider.overrideWith((_) async => false),
+      ],
+    );
+    await settle(tester);
+
+    await _scrollTo(tester, find.text('Delete all downloads'));
+    expect(find.text('4.0 MB · 3 episodes'), findsOneWidget);
+
+    await tester.tap(find.text('Delete played downloads'));
+    await settle(tester);
+    expect(find.text('Delete played downloads?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    expect(storage.deletePlayedCalls, 0);
+
+    await tester.tap(find.text('Delete played downloads'));
+    await settle(tester);
+    await tester.tap(find.text('Delete'));
+    await settle(tester);
+    expect(storage.deletePlayedCalls, 1);
+    expect(find.text('Deleted 1 download'), findsOneWidget);
+    expect(find.text('2.0 MB · 2 episodes'), findsOneWidget);
+
+    // Dismiss previous snackbar so the next message is visible cleanly.
+    ScaffoldMessenger.of(tester.element(find.byType(SettingsScreen)))
+        .clearSnackBars();
+    await tester.pump();
+
+    await tester.tap(find.text('Delete all downloads'));
+    await settle(tester);
+    expect(find.text('Delete all downloads?'), findsOneWidget);
+    await tester.tap(find.text('Delete'));
+    await settle(tester);
+    expect(storage.deleteAllCalls, 1);
+    expect(find.text('Deleted 2 downloads'), findsOneWidget);
+    expect(find.text('0 B · No episodes'), findsOneWidget);
+  });
+
+  testWidgets(
+    'about section displays version, opens licenses, and launches source repo',
+    (tester) async {
+      Uri? launched;
+      var shouldFail = false;
+
+      await pumpApp(
+        tester,
+        initialLocation: '/settings',
+        overrides: [
+          wallpaperColorsSupportedProvider.overrideWith((_) async => false),
+          appVersionProvider.overrideWith((_) async => '2.4.1'),
+          openUrlProvider.overrideWithValue((uri) async {
+            launched = uri;
+            return !shouldFail;
+          }),
+        ],
+      );
+      await settle(tester);
+
+      await _scrollTo(tester, find.text('Source repository'));
+      expect(find.text('2.4.1'), findsOneWidget);
+
+      await tester.tap(find.text('Source repository'));
+      await settle(tester);
+      expect(launched.toString(), kSourceRepoUrl);
+
+      shouldFail = true;
+      await tester.tap(find.text('Source repository'));
+      await settle(tester);
+      expect(find.text("Couldn't open that link."), findsOneWidget);
+
+      await tester.tap(find.text('Open-source licenses'));
+      await settle(tester);
+      expect(find.byType(LicensePage), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'wide layout shows list-detail navigation and switches sections',
+    (tester) async {
+      await pumpApp(
+        tester,
+        initialLocation: '/settings',
+        size: const Size(840, 800),
+        overrides: [
+          wallpaperColorsSupportedProvider.overrideWith((_) async => true),
+        ],
+      );
+      await settle(tester);
+
+      expect(find.byType(VerticalDivider), findsOneWidget);
+      expect(find.text('Sign in to sync'), findsOneWidget);
+
+      await tester.tap(find.text('Appearance'));
+      await settle(tester);
+      expect(find.byType(SegmentedButton<ThemeMode>), findsOneWidget);
+      expect(find.text('Use wallpaper colors'), findsOneWidget);
+
+      await tester.tap(find.text('About'));
+      await settle(tester);
+      expect(find.text('Source repository'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'meets accessibility guidelines in light, dark, and 2x text scale',
+    (tester) async {
+      final storage = FakeDownloadStorageRepository(
+        summary: const DownloadStorageSummary(
+          totalBytes: 12 * 1024 * 1024,
+          downloadedCount: 4,
+          playedDownloadedCount: 2,
+        ),
+      );
+
+      for (final mode in ['light', 'dark']) {
+        final handle = tester.ensureSemantics();
+        try {
+          await pumpApp(
+            tester,
+            initialLocation: '/settings',
+            store: InMemoryKeyValueStore(
+              onboardingDone: true,
+              values: {'theme_mode': mode},
+            ),
+            downloadStorage: storage,
+            size: const Size(412, 915),
+            overrides: [
+              wallpaperColorsSupportedProvider.overrideWith((_) async => true),
+            ],
+          );
+          await settle(tester);
+          // Let nested ButtonStyleButton AnimatedDefaultTextStyle settle after
+          // AnimatedTheme finishes switching from light to dark.
+          await tester.pump(const Duration(milliseconds: 400));
+
+          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+          await expectLater(
+            tester,
+            meetsGuideline(textContrastGuideline),
+            reason: 'mode=$mode',
+          );
+        } finally {
+          handle.dispose();
+        }
+      }
+
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final size in [const Size(360, 640), const Size(700, 800)]) {
+        await pumpApp(
+          tester,
+          initialLocation: '/settings',
+          downloadStorage: storage,
+          size: size,
+          overrides: [
+            wallpaperColorsSupportedProvider.overrideWith((_) async => true),
+          ],
+        );
+        await settle(tester);
+        expect(tester.takeException(), isNull, reason: 'Settings @ $size 2x');
+      }
+    },
+  );
+}
