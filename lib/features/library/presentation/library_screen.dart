@@ -51,7 +51,11 @@ class LibraryScreen extends ConsumerWidget {
                       artworkUrl: p.artworkUrl,
                       subscribed: true,
                       onTap: () => context.push(
-                        Routes.podcast(p.feedUrl, itunesId: p.itunesId),
+                        Routes.podcast(
+                          p.feedUrl,
+                          itunesId: p.itunesId,
+                          base: Routes.branchOf(context),
+                        ),
                       ),
                     ),
                   );

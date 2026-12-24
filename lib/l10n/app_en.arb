@@ -223,6 +223,10 @@
   "@episodeNotFoundTitle": {
     "description": "Episode screen empty state title."
   },
+  "playFailed": "Couldn't play this episode.",
+  "@playFailed": {
+    "description": "Snackbar when an episode fails to start playing."
+  },
   "episodePlay": "Play",
   "@episodePlay": {
     "description": "Play button label."

@@ -138,6 +138,9 @@ class FakePlaybackEngine implements PlaybackEngine {
   Duration? lastStartAt;
   bool? lastAutoplay;
 
+  /// When set, [playEpisode] throws it (simulates an audio load failure).
+  Object? playError;
+
   void emit(PlayerSnapshot s) {
     _snapshot = s;
     _snapshots.add(s);
@@ -168,6 +171,7 @@ class FakePlaybackEngine implements PlaybackEngine {
     bool autoplay = true,
   }) async {
     calls.add('playEpisode:${episode.id}');
+    if (playError case final error?) throw error;
     lastStartAt = startAt;
     lastAutoplay = autoplay;
     _current = NowPlaying(episode: episode, podcast: podcast);

@@ -12,7 +12,14 @@ import 'package:podcast_core/podcast_core.dart';
 void openSearchResult(BuildContext context, PodcastSearchResult r) {
   final feedUrl = r.feedUrl;
   if (feedUrl == null) return;
-  context.push(Routes.podcast(feedUrl, itunesId: r.itunesId), extra: r);
+  context.push(
+    Routes.podcast(
+      feedUrl,
+      itunesId: r.itunesId,
+      base: Routes.branchOf(context),
+    ),
+    extra: r,
+  );
 }
 
 /// Chart rows have no feed URL: look it up first, then open the detail.
