@@ -176,6 +176,19 @@ void main() {
       ]);
     });
 
+    test('drops times that would wrap when converted to milliseconds', () {
+      // 18446744073709552 * 1000 wraps a 64-bit int to 384.
+      const raw =
+          '{"chapters": ['
+          '{"startTime": 18446744073709552, "title": "wraps"},'
+          '{"startTime": 3153600001, "title": "over the cap"},'
+          '{"startTime": 1, "endTime": 18446744073709552, "title": "end"}'
+          ']}';
+      expect(parser.parseJson(raw).valueOrNull!.chapters, const [
+        Chapter(start: Duration(seconds: 1), title: 'end'),
+      ]);
+    });
+
     test('rejects invalid JSON, non-object root and missing chapters list', () {
       expect(parser.parseJson('not json').failureOrNull, isA<ParseFailure>());
       expect(parser.parseJson('').failureOrNull, isA<ParseFailure>());

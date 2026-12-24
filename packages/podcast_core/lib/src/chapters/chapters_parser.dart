@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:meta/meta.dart';
 
+import '../duration_limits.dart';
 import '../models/chapter.dart';
 import '../net/safe_url.dart';
 import '../result.dart';
@@ -186,14 +187,9 @@ final class ChaptersParser {
   }
 }
 
-/// 100 years in milliseconds; fits safely inside IEEE-754 integer precision.
-const _maxDurationMs = 100 * 365 * 24 * 60 * 60 * 1000;
-
 Duration? _secondsToDuration(Object? raw) {
-  if (raw is! num || raw.isNaN || raw.isInfinite || raw < 0) return null;
-  final ms = raw * 1000;
-  if (ms.isNaN || ms.isInfinite || ms > _maxDurationMs) return null;
-  return Duration(milliseconds: ms.round());
+  if (raw is! num || raw.isNaN || raw < 0 || raw > maxMediaSeconds) return null;
+  return Duration(milliseconds: (raw * 1000).round());
 }
 
 String _stripBomAndLeadingWhitespace(String raw) {
