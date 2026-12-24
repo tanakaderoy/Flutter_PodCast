@@ -1,0 +1,787 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/preferences/app_preferences.dart';
+import 'package:pod_cast_app/core/theme/pod_colors.dart';
+import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:pod_cast_app/core/theme/typography.dart';
+import 'package:pod_cast_app/core/utils/format_duration.dart';
+import 'package:pod_cast_app/features/player/domain/now_playing.dart';
+import 'package:pod_cast_app/features/player/presentation/now_playing_notes.dart';
+import 'package:pod_cast_app/features/player/presentation/play_pause_button.dart';
+import 'package:pod_cast_app/features/player/presentation/playback_error.dart';
+import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
+import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
+import 'package:pod_cast_app/features/player/presentation/skip_icon.dart';
+import 'package:pod_cast_app/features/podcast/presentation/share_button.dart';
+import 'package:pod_cast_app/ui/components/artwork_image.dart';
+import 'package:pod_cast_app/ui/components/empty_state.dart';
+
+/// Height of the bar holding the collapse button.
+const _topBarHeight = kToolbarHeight;
+
+bool _useLandscape(Size body) =>
+    body.height < 480 || (body.width > body.height && body.height < 520);
+
+double _portraitArtSize(Size body) {
+  final upper = math.max(0.0, body.height * 0.45);
+  final lower = math.min(120.0, upper);
+  return (body.width - Space.xxl * 2).clamp(lower, upper);
+}
+
+bool _veryShort(Size body) => body.height < 260;
+
+double _landscapePadding(Size body) => _veryShort(body) ? Space.md : Space.lg;
+
+double _landscapeArtSize(Size body) {
+  final padding = _landscapePadding(body);
+  final maxArt = math.min(
+    body.width * (_veryShort(body) ? 0.32 : 0.36),
+    body.height - padding * 2,
+  );
+  return math.max(0.0, math.min(280.0, maxArt));
+}
+
+/// Where [NowPlayingScreen] lays out its artwork when it fills [size] with
+/// [padding] as the safe-area insets. The player panel flies the mini-player
+/// artwork to this rect while it expands.
+Rect nowPlayingArtworkRect(
+  Size size,
+  EdgeInsets padding,
+  TextDirection direction, {
+  double scrollOffset = 0,
+}) {
+  final body = Size(
+    math.max(0, size.width - padding.horizontal),
+    math.max(0, size.height - padding.vertical - _topBarHeight),
+  );
+  final top = padding.top + _topBarHeight;
+  if (_useLandscape(body)) {
+    final p = _landscapePadding(body);
+    final art = _landscapeArtSize(body);
+    final y = top + p + math.max(0.0, (body.height - p * 2 - art) / 2);
+    final x = direction == TextDirection.ltr
+        ? padding.left + p
+        : size.width - padding.right - p - art;
+    return Rect.fromLTWH(x, y, art, art);
+  }
+  final art = _portraitArtSize(body);
+  return Rect.fromLTWH(
+    padding.left + (body.width - art) / 2,
+    top + Space.xl - scrollOffset,
+    art,
+    art,
+  );
+}
+
+/// Expanded content of the player panel (DESIGN_SYSTEM 11.6). The panel
+/// (`PlayerPanelHost`) owns expansion; this widget only lays out the player.
+class NowPlayingScreen extends ConsumerWidget {
+  const NowPlayingScreen({super.key, this.scrollController});
+
+  /// Controller for the portrait scroll view, so the panel can find the
+  /// artwork when the content is scrolled.
+  final ScrollController? scrollController;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(nowPlayingProvider).value;
+    final playback = ref.watch(playbackSettingsProvider);
+    final controller = ref.read(playerControllerProvider.notifier);
+    final panel = PlayerPanelScope.maybeOf(context);
+    final showArtwork = panel?.expanded ?? true;
+    return Material(
+      type: MaterialType.transparency,
+      child: _DragDownToCollapse(
+        panel: panel?.handle,
+        child: SafeArea(
+          child: Column(
+            children: [
+              SizedBox(
+                height: _topBarHeight,
+                child: Row(
+                  children: [
+                    SizedBox.square(
+                      dimension: _topBarHeight,
+                      child: Center(
+                        child: IconButton(
+                          tooltip: context.l10n.playerCloseTooltip,
+                          icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                          onPressed: () {
+                            if (panel != null) {
+                              panel.handle.collapse();
+                            } else {
+                              unawaited(Navigator.of(context).maybePop());
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                    const Spacer(),
+                    if (now != null)
+                      ShareButton(
+                        episode: now.episode,
+                        podcast: now.podcast,
+                        alwaysAtCurrentTime: true,
+                      ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: now == null
+                    ? EmptyState(
+                        icon: Icons.headphones_rounded,
+                        title: context.l10n.playerNothingPlayingTitle,
+                        message: context.l10n.playerNothingPlayingMessage,
+                      )
+                    : LayoutBuilder(
+                        builder: (context, c) {
+                          final body = c.biggest;
+                          return _useLandscape(body)
+                              ? _LandscapeBody(
+                                  body: body,
+                                  now: now,
+                                  playback: playback,
+                                  controller: controller,
+                                  showArtwork: showArtwork,
+                                )
+                              : _PortraitBody(
+                                  body: body,
+                                  now: now,
+                                  playback: playback,
+                                  controller: controller,
+                                  showArtwork: showArtwork,
+                                  scrollController: scrollController,
+                                );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The in-layout artwork. Hidden (but keeping its space) while the panel
+/// animates, when the panel draws the flying artwork instead.
+class _Artwork extends StatelessWidget {
+  const _Artwork({required this.now, required this.size, required this.show});
+
+  final NowPlaying now;
+  final double size;
+  final bool show;
+
+  @override
+  Widget build(BuildContext context) {
+    final artworkLabel = now.subtitle.trim().isEmpty
+        ? null
+        : context.l10n.artworkSemanticLabel(now.subtitle);
+    return Visibility(
+      visible: show,
+      maintainSize: true,
+      maintainAnimation: true,
+      maintainState: true,
+      child: RepaintBoundary(
+        child: ArtworkImage(
+          url: now.artworkUrl,
+          size: size,
+          radius: Radii.xl,
+          semanticLabel: artworkLabel,
+        ),
+      ),
+    );
+  }
+}
+
+/// Keeps drags that start on [child] from collapsing the panel.
+class _BlockPanelDrag extends StatelessWidget {
+  const _BlockPanelDrag({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (e) =>
+        _BlockDragNotification(e.pointer, true).dispatch(context),
+    onPointerUp: (e) =>
+        _BlockDragNotification(e.pointer, false).dispatch(context),
+    onPointerCancel: (e) =>
+        _BlockDragNotification(e.pointer, false).dispatch(context),
+    child: child,
+  );
+}
+
+class _PortraitBody extends StatelessWidget {
+  const _PortraitBody({
+    required this.body,
+    required this.now,
+    required this.playback,
+    required this.controller,
+    required this.showArtwork,
+    this.scrollController,
+  });
+
+  final Size body;
+  final NowPlaying now;
+  final PlaybackSettings playback;
+  final PlayerController controller;
+  final bool showArtwork;
+  final ScrollController? scrollController;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      controller: scrollController,
+      padding: const EdgeInsets.all(Space.xl),
+      child: Column(
+        children: [
+          _Artwork(now: now, size: _portraitArtSize(body), show: showArtwork),
+          const SizedBox(height: Space.xl),
+          Semantics(
+            header: true,
+            child: Text(
+              now.title,
+              textAlign: TextAlign.center,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: context.text.titleLarge,
+            ),
+          ),
+          if (now.subtitle.isNotEmpty) ...[
+            const SizedBox(height: Space.xs),
+            Text(
+              now.subtitle,
+              textAlign: TextAlign.center,
+              style: context.text.bodyMedium?.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+          const SizedBox(height: Space.xl),
+          const _ScrubberOrError(),
+          const SizedBox(height: Space.lg),
+          _TransportRow(
+            playback: playback,
+            controller: controller,
+            playSize: Sizes.playButtonLarge,
+            gap: Space.xl,
+          ),
+          SizedBox(
+            width: double.infinity,
+            child: _BlockPanelDrag(
+              child: NowPlayingNotes(
+                episode: now.episode,
+                padding: const EdgeInsets.only(top: Space.xxl),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LandscapeBody extends StatelessWidget {
+  const _LandscapeBody({
+    required this.body,
+    required this.now,
+    required this.playback,
+    required this.controller,
+    required this.showArtwork,
+  });
+
+  final Size body;
+  final NowPlaying now;
+  final PlaybackSettings playback;
+  final PlayerController controller;
+  final bool showArtwork;
+
+  @override
+  Widget build(BuildContext context) {
+    final veryShort = _veryShort(body);
+    final playSize = veryShort ? 64.0 : Sizes.playButtonLarge;
+    return Padding(
+      padding: EdgeInsets.all(_landscapePadding(body)),
+      child: Row(
+        children: [
+          _Artwork(now: now, size: _landscapeArtSize(body), show: showArtwork),
+          SizedBox(width: veryShort ? Space.md : Space.xl),
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      now.title,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.text.titleLarge,
+                    ),
+                  ),
+                  if (now.subtitle.isNotEmpty) ...[
+                    const SizedBox(height: Space.xs),
+                    Text(
+                      now.subtitle,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.text.bodyMedium?.copyWith(
+                        color: context.colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  SizedBox(height: veryShort ? Space.xs : Space.md),
+                  const _ScrubberOrError(),
+                  SizedBox(height: veryShort ? Space.xs : Space.sm),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: _TransportRow(
+                      playback: playback,
+                      controller: controller,
+                      playSize: playSize,
+                      gap: veryShort ? Space.md : Space.xl,
+                    ),
+                  ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: _BlockPanelDrag(
+                      child: NowPlayingNotes(
+                        episode: now.episode,
+                        padding: const EdgeInsets.only(top: Space.xl),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TransportRow extends StatelessWidget {
+  const _TransportRow({
+    required this.playback,
+    required this.controller,
+    required this.playSize,
+    required this.gap,
+  });
+
+  final PlaybackSettings playback;
+  final PlayerController controller;
+  final double playSize;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: context.l10n.playerSkipBackTooltip(playback.skipBackSeconds),
+          iconSize: 32,
+          icon: skipIcon(
+            forward: false,
+            seconds: playback.skipBackSeconds,
+            size: 32,
+          ),
+          onPressed: () {
+            unawaited(AppHaptics.selectionClick());
+            unawaited(
+              controller.seekBy(Duration(seconds: -playback.skipBackSeconds)),
+            );
+          },
+        ),
+        SizedBox(width: gap),
+        PlayPauseButton(size: playSize, large: true),
+        SizedBox(width: gap),
+        IconButton(
+          tooltip: context.l10n.playerSkipForwardTooltip(
+            playback.skipForwardSeconds,
+          ),
+          iconSize: 32,
+          icon: skipIcon(
+            forward: true,
+            seconds: playback.skipForwardSeconds,
+            size: 32,
+          ),
+          onPressed: () {
+            unawaited(AppHaptics.selectionClick());
+            unawaited(
+              controller.seekBy(Duration(seconds: playback.skipForwardSeconds)),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// Signals pointer activity on the scrubber or the notes so
+/// [_DragDownToCollapse] never captures drags (seeking, text selection) that
+/// begin there.
+class _BlockDragNotification extends Notification {
+  const _BlockDragNotification(this.pointer, this.active);
+
+  /// The pointer that went down (or up) on the blocking area.
+  final int pointer;
+  final bool active;
+}
+
+/// The scrubber, or the error card after a playback error.
+class _ScrubberOrError extends ConsumerWidget {
+  const _ScrubberOrError();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ref.watch(playbackFailedProvider)
+      ? const PlaybackErrorCard()
+      : const _Scrubber();
+}
+
+/// Position slider; only this subtree rebuilds on position ticks.
+class _Scrubber extends ConsumerStatefulWidget {
+  const _Scrubber();
+
+  @override
+  ConsumerState<_Scrubber> createState() => _ScrubberState();
+}
+
+class _ScrubberState extends ConsumerState<_Scrubber> {
+  static const _step = Duration(seconds: 30);
+
+  double? _dragValue;
+
+  Duration _clampDuration(Duration value, Duration max) {
+    if (value < Duration.zero) return Duration.zero;
+    if (value > max) return max;
+    return value;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final position =
+        ref.watch(positionProvider).value ??
+        ref.watch(playerSnapshotProvider).value?.position ??
+        Duration.zero;
+    final duration =
+        ref.watch(playerSnapshotProvider).value?.duration ??
+        ref.watch(nowPlayingProvider).value?.episode.duration;
+    final totalMs = (duration?.inMilliseconds ?? 0).toDouble();
+    final raw = _dragValue ?? position.inMilliseconds.toDouble();
+    final clampedMs = totalMs <= 0
+        ? math.max(0.0, raw)
+        : raw.clamp(0.0, totalMs);
+    final shown = Duration(milliseconds: clampedMs.round());
+    final remaining = duration == null
+        ? null
+        : (duration - shown).isNegative
+        ? Duration.zero
+        : duration - shown;
+    final enabled = totalMs > 0 && duration != null;
+    final labelStyle = context.text.labelMedium?.copyWith(
+      fontFeatures: tabular,
+      color: context.colors.onSurfaceVariant,
+    );
+    final spokenShown = formatSpokenDuration(l10n, shown);
+    final spokenTotal = duration == null
+        ? l10n.playerDurationUnknown
+        : formatSpokenDuration(l10n, duration);
+    final spokenRemaining = remaining == null
+        ? null
+        : formatSpokenDuration(l10n, remaining);
+
+    return RepaintBoundary(
+      child: Column(
+        children: [
+          Listener(
+            onPointerDown: (e) =>
+                _BlockDragNotification(e.pointer, true).dispatch(context),
+            onPointerUp: (e) =>
+                _BlockDragNotification(e.pointer, false).dispatch(context),
+            onPointerCancel: (e) =>
+                _BlockDragNotification(e.pointer, false).dispatch(context),
+            child: Semantics(
+              slider: true,
+              enabled: enabled,
+              label: l10n.playerScrubberLabel,
+              value: l10n.playerPositionSemantics(spokenShown, spokenTotal),
+              increasedValue: enabled
+                  ? formatSpokenDuration(
+                      l10n,
+                      _clampDuration(shown + _step, duration),
+                    )
+                  : null,
+              decreasedValue: enabled
+                  ? formatSpokenDuration(
+                      l10n,
+                      _clampDuration(shown - _step, duration),
+                    )
+                  : null,
+              onIncrease: enabled
+                  ? () => unawaited(
+                      ref
+                          .read(playerControllerProvider.notifier)
+                          .seekTo(_clampDuration(shown + _step, duration)),
+                    )
+                  : null,
+              onDecrease: enabled
+                  ? () => unawaited(
+                      ref
+                          .read(playerControllerProvider.notifier)
+                          .seekTo(_clampDuration(shown - _step, duration)),
+                    )
+                  : null,
+              child: ExcludeSemantics(
+                child: Slider(
+                  value: totalMs <= 0 ? 0 : clampedMs,
+                  max: totalMs <= 0 ? 1 : totalMs,
+                  onChangeStart: totalMs <= 0
+                      ? null
+                      : (v) {
+                          unawaited(AppHaptics.selectionClick());
+                          setState(() => _dragValue = v);
+                        },
+                  onChanged: totalMs <= 0
+                      ? null
+                      : (v) => setState(() => _dragValue = v),
+                  onChangeEnd: totalMs <= 0
+                      ? null
+                      : (v) {
+                          setState(() => _dragValue = null);
+                          unawaited(
+                            ref
+                                .read(playerControllerProvider.notifier)
+                                .seekTo(Duration(milliseconds: v.round())),
+                          );
+                        },
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Semantics(
+                      label: l10n.playerClockElapsed(spokenShown),
+                      child: ExcludeSemantics(
+                        child: Text(
+                          formatClock(shown),
+                          maxLines: 1,
+                          style: labelStyle,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: Space.sm),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Semantics(
+                      label: spokenRemaining == null
+                          ? l10n.playerClockRemainingUnknown
+                          : l10n.playerClockRemaining(spokenRemaining),
+                      child: ExcludeSemantics(
+                        child: Text(
+                          remaining == null
+                              ? '--:--'
+                              : remaining == Duration.zero
+                              ? '0:00'
+                              : formatClock(-remaining),
+                          maxLines: 1,
+                          style: labelStyle,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+enum _DragLock { undecided, pullDown, ignored }
+
+/// Shared switch that freezes the Now Playing scroll views while a pull-down
+/// moves the panel, so content never scrolls, stretches or bounces with it.
+class _ScrollLock {
+  bool active = false;
+}
+
+/// Scroll physics that ignore the user's drag and fling while [lock] is
+/// active (DESIGN_SYSTEM 9.3: the pull moves the panel, not the content).
+class _PullLockPhysics extends ScrollPhysics {
+  const _PullLockPhysics(this.lock, {super.parent});
+
+  final _ScrollLock lock;
+
+  @override
+  _PullLockPhysics applyTo(ScrollPhysics? ancestor) =>
+      _PullLockPhysics(lock, parent: buildParent(ancestor));
+
+  @override
+  double applyPhysicsToUserOffset(ScrollMetrics position, double offset) =>
+      lock.active ? 0 : super.applyPhysicsToUserOffset(position, offset);
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) => super.createBallisticSimulation(position, lock.active ? 0 : velocity);
+}
+
+/// Pulling down while the content is at the top collapses the panel back into
+/// the mini-player (DESIGN_SYSTEM 9.3 collapse by drag); the panel follows the
+/// finger. Uses raw pointer tracking so it works on Android even when
+/// `maxScrollExtent == 0` and `ClampingScrollPhysics` emits no overscroll
+/// notifications. While pulling, the scroll views below are frozen.
+class _DragDownToCollapse extends StatefulWidget {
+  const _DragDownToCollapse({required this.panel, required this.child});
+
+  final PlayerPanelHandle? panel;
+  final Widget child;
+
+  @override
+  State<_DragDownToCollapse> createState() => _DragDownToCollapseState();
+}
+
+class _DragDownToCollapseState extends State<_DragDownToCollapse> {
+  final _scrollLock = _ScrollLock();
+  bool _atTop = true;
+
+  /// Pointers currently down on the scrubber or the notes.
+  final _blocked = <int>{};
+  int? _pointerId;
+  Offset? _startPos;
+  _DragLock _lock = _DragLock.undecided;
+  VelocityTracker? _tracker;
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.metrics.axis == Axis.vertical) _atTop = n.metrics.pixels <= 0.5;
+    return false;
+  }
+
+  bool _onBlock(_BlockDragNotification n) {
+    if (n.active) {
+      _blocked.add(n.pointer);
+      // Only the tracked finger can veto its own pull; another finger
+      // touching the scrubber or notes mid-pull must not freeze the panel.
+      if (n.pointer == _pointerId && _lock != _DragLock.pullDown) {
+        _lock = _DragLock.ignored;
+      }
+    } else {
+      _blocked.remove(n.pointer);
+    }
+    return true;
+  }
+
+  void _reset() {
+    _pointerId = null;
+    _startPos = null;
+    _tracker = null;
+    _lock = _DragLock.undecided;
+  }
+
+  void _onPointerDown(PointerDownEvent e) {
+    if (_pointerId != null) return;
+    // A new gesture: the scroll views respond again. (The lock outlives the
+    // pull's pointer-up so the scroll view's release fling is dropped too.)
+    _scrollLock.active = false;
+    _pointerId = e.pointer;
+    _startPos = e.position;
+    _lock = (_atTop && !_blocked.contains(e.pointer))
+        ? _DragLock.undecided
+        : _DragLock.ignored;
+    _tracker = VelocityTracker.withKind(e.kind)
+      ..addPosition(e.timeStamp, e.position);
+  }
+
+  void _onPointerMove(PointerMoveEvent e) {
+    if (e.pointer != _pointerId) return;
+    _tracker?.addPosition(e.timeStamp, e.position);
+    if (_lock == _DragLock.ignored) return;
+    if (_lock == _DragLock.undecided) {
+      final start = _startPos;
+      if (start == null) return;
+      final total = e.position - start;
+      if (total.distance < kTouchSlop) return;
+      if (total.dx.abs() >= total.dy.abs() || total.dy <= 0 || !_atTop) {
+        _lock = _DragLock.ignored;
+        return;
+      }
+      _lock = _DragLock.pullDown;
+      _scrollLock.active = true;
+    }
+    widget.panel?.dragBy(e.delta.dy);
+  }
+
+  void _onPointerUp(PointerUpEvent e) {
+    _blocked.remove(e.pointer);
+    if (e.pointer != _pointerId) return;
+    _tracker?.addPosition(e.timeStamp, e.position);
+    final velocity = _tracker?.getVelocityEstimate()?.pixelsPerSecond.dy ?? 0.0;
+    final wasPull = _lock == _DragLock.pullDown;
+    _reset();
+    if (wasPull) widget.panel?.dragEnd(velocity);
+  }
+
+  void _onPointerCancel(PointerCancelEvent e) {
+    _blocked.remove(e.pointer);
+    if (e.pointer != _pointerId) return;
+    final wasPull = _lock == _DragLock.pullDown;
+    _reset();
+    if (wasPull) widget.panel?.dragCancel();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final behavior = ScrollConfiguration.of(context);
+    return ScrollConfiguration(
+      behavior: behavior.copyWith(
+        physics: _PullLockPhysics(
+          _scrollLock,
+          parent: behavior.getScrollPhysics(context),
+        ),
+      ),
+      child: NotificationListener<_BlockDragNotification>(
+        onNotification: _onBlock,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _onScroll,
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: _onPointerDown,
+            onPointerMove: _onPointerMove,
+            onPointerUp: _onPointerUp,
+            onPointerCancel: _onPointerCancel,
+            child: widget.child,
+          ),
+        ),
+      ),
+    );
+  }
+}

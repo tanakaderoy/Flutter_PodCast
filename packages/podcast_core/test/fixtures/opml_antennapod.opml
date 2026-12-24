@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>AntennaPod Subscriptions</title>
+    <dateCreated>Thu, 24 Dec 2026 09:30:00 +0000</dateCreated>
+  </head>
+  <body>
+    <outline text="Q&amp;A &lt;Live&gt; &quot;Café&quot; — 日本語" title="Q&amp;A &lt;Live&gt; &quot;Café&quot; — 日本語" type="rss" xmlUrl="https://example.com/qa.xml" htmlUrl="https://example.com/qa?a=1&amp;b=2" />
+    <outline text="Local HTTP Feed" title="Local HTTP Feed" type="rss" xmlUrl="http://example.com/http-feed.xml" htmlUrl="http://example.com/site" />
+    <outline text="Bad Script" type="rss" xmlUrl="javascript:alert(1)" />
+    <outline text="Duplicate Show" title="Duplicate Show" type="rss" xmlUrl="https://example.com/http-feed.xml" />
+  </body>
+</opml>

@@ -1,0 +1,143 @@
+import 'dart:async';
+
+import 'package:audio_service/audio_service.dart';
+import 'package:audio_session/audio_session.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/app/app.dart';
+import 'package:pod_cast_app/core/database/app_database.dart';
+import 'package:pod_cast_app/core/database/database_providers.dart';
+import 'package:pod_cast_app/core/database/table_change_bus.dart';
+import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/logging/log.dart';
+import 'package:pod_cast_app/core/preferences/app_preferences.dart';
+import 'package:pod_cast_app/core/preferences/key_value_store.dart';
+import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:pod_cast_app/features/account/data/auth_providers.dart';
+import 'package:pod_cast_app/features/downloads/data/background_download_engine.dart';
+import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
+import 'package:pod_cast_app/features/downloads/data/sqflite_download_repository.dart';
+import 'package:pod_cast_app/features/downloads/domain/download_manager.dart';
+import 'package:pod_cast_app/features/player/data/podcast_audio_handler.dart';
+import 'package:pod_cast_app/features/player/data/sqflite_progress_store.dart';
+import 'package:pod_cast_app/features/player/domain/progress_store.dart';
+import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
+import 'package:pod_cast_app/firebase_options.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Initializes services, then runs the app.
+Future<void> bootstrap() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  GoogleFonts.config.allowRuntimeFetching = false;
+  setUpLogging();
+  final prefs = await SharedPreferencesWithCache.create(
+    cacheOptions: const SharedPreferencesWithCacheOptions(),
+  );
+  final firebaseAvailable = await _initFirebase();
+  final db = await AppDatabase.open();
+  final bus = TableChangeBus();
+  final appPrefs = AppPreferences(SharedPrefsKeyValueStore(prefs));
+  AppHaptics.enabled = appPrefs.hapticFeedback;
+  final downloads = DownloadManager(
+    repo: SqfliteDownloadRepository(db, bus),
+    engine: BackgroundDownloadEngine(),
+    files: AppSupportDownloadFiles(),
+    clock: DateTime.now,
+    wifiOnly: () => appPrefs.downloadWifiOnly,
+  );
+  final engine = await _initAudio(
+    SqfliteProgressStore(db, bus),
+    appPrefs,
+    downloads,
+  );
+  downloads.onBeforeFileRemoval = (id) => leaveDownloadedFile(engine, id);
+  unawaited(_startDownloads(downloads));
+  runApp(
+    ProviderScope(
+      retry: (_, _) => null,
+      overrides: [
+        appPreferencesProvider.overrideWithValue(appPrefs),
+        databaseProvider.overrideWithValue(db),
+        downloadManagerProvider.overrideWithValue(downloads),
+        tableChangeBusProvider.overrideWithValue(bus),
+        playbackEngineProvider.overrideWithValue(engine),
+        firebaseAvailableProvider.overrideWithValue(firebaseAvailable),
+      ],
+      child: const PodcastApp(),
+    ),
+  );
+}
+
+/// Audio session (ducking, interruptions, becoming-noisy pause) and the
+/// audio_service handler. Called exactly once.
+Future<PodcastAudioHandler> _initAudio(
+  ProgressStore store,
+  AppPreferences prefs,
+  DownloadManager downloads,
+) async {
+  PodcastAudioHandler create() => PodcastAudioHandler(
+    progressStore: store,
+    localFiles: downloads.localFile,
+    skipForward: () => Duration(seconds: prefs.skipForwardSeconds),
+    skipBack: () => Duration(seconds: prefs.skipBackSeconds),
+    skipForwardLabel: (s) => deviceL10n().playerSkipForwardTooltip(s),
+    skipBackLabel: (s) => deviceL10n().playerSkipBackTooltip(s),
+  );
+  try {
+    final session = await AudioSession.instance;
+    await session.configure(const AudioSessionConfiguration.speech());
+  } on Object catch (e) {
+    _log.warning('Audio session setup failed', e);
+  }
+  try {
+    return await AudioService.init(
+      builder: create,
+      config: AudioServiceConfig(
+        androidNotificationChannelId:
+            'com.mazivanhanga.tanaka.pod_cast_app.playback',
+        androidNotificationChannelName: deviceL10n().notificationChannelName,
+        androidNotificationIcon: 'mipmap/ic_launcher',
+        androidNotificationOngoing: true,
+        androidStopForegroundOnPause: true,
+        // Fixed for the life of the process: the iOS lock screen shows these
+        // numbers, so a changed setting appears there after a restart (the
+        // skip itself already uses the new value).
+        fastForwardInterval: Duration(seconds: prefs.skipForwardSeconds),
+        rewindInterval: Duration(seconds: prefs.skipBackSeconds),
+      ),
+    );
+  } on Object catch (e) {
+    // Playback still works in the foreground without the service.
+    _log.severe('AudioService.init failed', e);
+    return create();
+  }
+}
+
+/// Hooks up the download service and repairs stale rows; a failure only
+/// disables downloads, never startup.
+Future<void> _startDownloads(DownloadManager downloads) async {
+  try {
+    await downloads.start();
+  } on Object catch (e) {
+    _log.warning('Download service unavailable', e);
+  }
+}
+
+/// Firebase is optional: without it sign-in is hidden and everything else
+/// keeps working.
+Future<bool> _initFirebase() async {
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    return true;
+  } on Object catch (e) {
+    _log.warning('Firebase unavailable: ${e.runtimeType}');
+    return false;
+  }
+}
+
+final _log = Logger('bootstrap');

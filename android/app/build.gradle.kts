@@ -1,0 +1,70 @@
+plugins {
+    id("com.android.application")
+    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    id("dev.flutter.flutter-gradle-plugin")
+}
+
+// PR/preview builds: `flutter build apk --android-project-arg=preview=true`
+// installs side by side with the real app as "Podcast Preview".
+val isPreview = (project.findProperty("preview") as String?)?.toBoolean() == true
+
+android {
+    namespace = "com.mazivanhanga.tanaka.pod_cast_app"
+    compileSdk = flutter.compileSdkVersion
+    ndkVersion = flutter.ndkVersion
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        applicationId = "com.mazivanhanga.tanaka.pod_cast_app"
+        minSdk = flutter.minSdkVersion
+        targetSdk = flutter.targetSdkVersion
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
+        if (isPreview) {
+            applicationIdSuffix = ".preview"
+        }
+        manifestPlaceholders["appLabel"] = if (isPreview) "Podcast Preview" else "Podcasts"
+    }
+
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
+                storeFile = file(ksPath)
+                storeType = "PKCS12"
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
+    lint {
+        // Android lint crashes analyzing some plugin sources under AGP 9
+        // (firebase_core). Dart code is checked by `flutter analyze` in CI.
+        checkReleaseBuilds = false
+    }
+
+    buildTypes {
+        release {
+            // Release keystore when CI provides it, otherwise debug keys so local/fork builds still work.
+            val release = signingConfigs.getByName("release")
+            signingConfig =
+                if (release.storeFile != null) release else signingConfigs.getByName("debug")
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
+flutter {
+    source = "../.."
+}

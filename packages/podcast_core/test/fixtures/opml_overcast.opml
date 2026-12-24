@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<opml version="1.0">
+  <head>
+    <title>Overcast Podcast Subscriptions</title>
+  </head>
+  <body>
+    <outline text="Technology">
+      <outline type="rss" text="The Talk Show" title="The Talk Show With John Gruber" xmlUrl="https://daringfireball.net/thetalkshow/rss" htmlUrl="https://daringfireball.net/thetalkshow/" />
+      <outline text="Apple" title="Apple &amp; Swift">
+        <outline type="rss" text="Swift by Sundell" xmlUrl="https://www.swiftbysundell.com/podcast/feed.rss" htmlUrl="https://www.swiftbysundell.com/podcast" />
+      </outline>
+    </outline>
+    <outline text="Science &amp; Culture">
+      <outline type="rss" text="Radiolab" xmlUrl="https://feeds.simplecast.com/EmVW7VGp" />
+    </outline>
+    <outline type="rss" text="Top Level Show" xmlUrl="https://example.com/top.xml" />
+  </body>
+</opml>

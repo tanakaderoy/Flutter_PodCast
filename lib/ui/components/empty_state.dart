@@ -1,0 +1,152 @@
+import 'package:flutter/physics.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/theme/pod_colors.dart';
+import 'package:pod_cast_app/core/theme/tokens.dart';
+
+/// Centered illustration + message + one action (DESIGN_SYSTEM 8.12).
+/// The circle springs in and the icon floats gently for three cycles.
+class EmptyState extends StatefulWidget {
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.message,
+    this.actionLabel,
+    this.onAction,
+    this.secondaryActionLabel,
+    this.onSecondaryAction,
+    this.isError = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final String? secondaryActionLabel;
+  final VoidCallback? onSecondaryAction;
+
+  /// Uses the error container colors.
+  final bool isError;
+
+  @override
+  State<EmptyState> createState() => _EmptyStateState();
+}
+
+class _EmptyStateState extends State<EmptyState> with TickerProviderStateMixin {
+  late final AnimationController _enter = AnimationController.unbounded(
+    vsync: this,
+    value: 0,
+  );
+  late final AnimationController _float = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 4),
+  );
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (context.reduceMotion) {
+      _enter.value = 1;
+      return;
+    }
+    _enter.animateWith(SpringSimulation(Motion.springBouncy, 0, 1, 0));
+    // Float for three cycles, then rest.
+    _float.repeat(count: 3);
+  }
+
+  @override
+  void dispose() {
+    _enter.dispose();
+    _float.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final circleColor = widget.isError
+        ? colors.errorContainer
+        : colors.secondaryContainer;
+    final iconColor = widget.isError
+        ? colors.onErrorContainer
+        : colors.onSecondaryContainer;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(Space.xl),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedBuilder(
+                animation: Listenable.merge([_enter, _float]),
+                builder: (context, child) {
+                  final scale = 0.8 + 0.2 * _enter.value;
+                  final dy =
+                      4 *
+                      Curves.easeInOutSine.transform(
+                        (_float.value * 2 - 1).abs(),
+                      );
+                  return Transform.translate(
+                    offset: Offset(0, dy - 2),
+                    child: Transform.scale(scale: scale, child: child),
+                  );
+                },
+                child: Container(
+                  width: 160,
+                  height: 160,
+                  decoration: BoxDecoration(
+                    color: circleColor,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(widget.icon, size: 96, color: iconColor),
+                ),
+              ),
+              const SizedBox(height: Space.xl),
+              Semantics(
+                header: true,
+                child: Text(
+                  widget.title,
+                  style: context.text.titleLarge,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              if (widget.message case final message?) ...[
+                const SizedBox(height: Space.sm),
+                Text(
+                  message,
+                  style: context.text.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+              if (widget.actionLabel != null && widget.onAction != null) ...[
+                const SizedBox(height: Space.xl),
+                FilledButton.tonal(
+                  onPressed: widget.onAction,
+                  child: Text(widget.actionLabel!),
+                ),
+              ],
+              if (widget.secondaryActionLabel != null &&
+                  widget.onSecondaryAction != null) ...[
+                const SizedBox(height: Space.sm),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, Sizes.minTouch),
+                  ),
+                  onPressed: widget.onSecondaryAction,
+                  child: Text(widget.secondaryActionLabel!),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

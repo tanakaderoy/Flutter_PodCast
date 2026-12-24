@@ -1,0 +1,235 @@
+# CI for every pull request (any base branch) and every push to main.
+# Two jobs run in parallel: checks (format, analyze, test, dependency scan)
+# and build (release-mode arm64 APK). Then a sticky PR comment with a
+# mobile-friendly download link. See docs/ci/CI.md.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A new push to the same PR/branch cancels the superseded run.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+# Least privilege by default; jobs opt in to more.
+permissions:
+  contents: read
+
+env:
+  # Keep in sync with release.yml. Bump deliberately when upgrading Flutter.
+  FLUTTER_VERSION: "3.50.4"
+
+jobs:
+  checks:
+    name: Analyze & test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Java + Flutter
+        id: setup
+        uses: ./.github/actions/flutter-setup
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+
+      - name: Check formatting
+        run: |
+          # dart format has no exclude flag: check tracked .dart files except generated ones.
+          git ls-files -z -- '*.dart' \
+            | grep -zvE '\.(g|freezed|mocks|gr|config)\.dart$|^lib/generated/|\.pb(json|enum|server)?\.dart$' \
+            | xargs -0 --no-run-if-empty dart format --output=none --set-exit-if-changed
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: |
+          if [ -d test ] && [ -n "$(find test -name '*_test.dart' -print -quit)" ]; then
+            flutter test --coverage
+          else
+            echo "::warning::No tests found under test/."
+          fi
+
+      - name: podcast_core (pure Dart) analyze + test
+        if: hashFiles('packages/podcast_core/pubspec.yaml') != ''
+        working-directory: packages/podcast_core
+        run: |
+          dart pub get
+          dart analyze --fatal-infos
+          dart test
+
+      # Lets the lockfile CI resolved be downloaded and committed (gh run download).
+      - name: Upload resolved pubspec.lock
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pubspec-lock
+          path: pubspec.lock
+          retention-days: 7
+
+      - name: Dependency vulnerability scan (osv-scanner)
+        env:
+          OSV_VERSION: v2.8.1
+          OSV_SHA256: 57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/osv-scanner" \
+            "https://github.com/google/osv-scanner/releases/download/${OSV_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SHA256}  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          "$RUNNER_TEMP/osv-scanner" scan source --lockfile=pubspec.lock
+
+      - name: Upload coverage
+        if: hashFiles('coverage/lcov.info') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ github.run_id }}
+          path: coverage/lcov.info
+          retention-days: 7
+
+
+  build:
+    name: Build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      artifact-url: ${{ steps.upload.outputs.artifact-url }}
+      apk-name: ${{ steps.apk.outputs.name }}
+      apk-size: ${{ steps.apk.outputs.size }}
+      signed-with: ${{ steps.setup.outputs.signed-with }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Java + Flutter
+        id: setup
+        uses: ./.github/actions/flutter-setup
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          # PR builds use the separate PREVIEW keystore only (never the release
+          # key). Secrets are empty for PRs from forks -> debug-signing fallback.
+          keystore-base64: ${{ secrets.PREVIEW_KEYSTORE_BASE64 }}
+          keystore-name: pr-build-key
+
+      - name: Build release APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.PREVIEW_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.PREVIEW_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.PREVIEW_KEY_PASSWORD }}
+        # Preview app: separate application id (".preview") and label, so it
+        # installs next to the real app and never replaces it.
+        # arm64 only: covers current Android devices and compiles one ABI
+        # instead of three. Release builds (release.yml) stay universal.
+        run: |
+          flutter build apk --release --build-number="$BUILD_NUMBER" \
+            --target-platform android-arm64 \
+            --android-project-arg=preview=true \
+            --dart-define=FLAVOR=preview
+
+      - name: Name APK
+        id: apk
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ -n "$PR_NUMBER" ]; then prefix="pr${PR_NUMBER}"; else prefix="${GITHUB_REF_NAME//\//-}"; fi
+          name="podcast-${prefix}-${HEAD_SHA::7}.apk"
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "size=$(du -h "dist/$name" | cut -f1)" >> "$GITHUB_OUTPUT"
+
+      # archive: false uploads the raw .apk (no zip), so a browser downloads a
+      # plain .apk it can install directly. The artifact name is the file name.
+      - name: Upload APK
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/${{ steps.apk.outputs.name }}
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Job summary
+        env:
+          URL: ${{ steps.upload.outputs.artifact-url }}
+          NAME: ${{ steps.apk.outputs.name }}
+          SIGNED: ${{ steps.setup.outputs.signed-with }}
+        run: |
+          {
+            echo "### APK: [$NAME]($URL)"
+            echo "Signed with: \`$SIGNED\` | versionCode: \`$BUILD_NUMBER\` | Flutter \`$FLUTTER_VERSION\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  comment:
+    name: PR comment with APK link
+    needs: [checks, build]
+    # Fork PRs get a read-only token, so only comment for same-repo PRs.
+    if: >-
+      !cancelled() &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Create or update sticky comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          # APK link only when checks and build both pass.
+          RESULT: ${{ needs.checks.result != 'success' && needs.checks.result || needs.build.result }}
+          URL: ${{ needs.build.outputs.artifact-url }}
+          NAME: ${{ needs.build.outputs.apk-name }}
+          SIZE: ${{ needs.build.outputs.apk-size }}
+          SIGNED: ${{ needs.build.outputs.signed-with }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          marker='<!-- ci-apk-comment -->'
+          short="${SHA::7}"
+          if [ "$RESULT" = "success" ] && [ -n "$URL" ]; then
+            if [ "$SIGNED" = "pr-build-key" ]; then
+              sign_note="**Podcast Preview** app (separate package, installs next to the real app). Signed with the preview keystore: installs over earlier preview builds."
+            else
+              sign_note="**Warning:** signed with a throwaway debug key. Uninstall the existing app first, or add the signing secrets (run scripts/setup_signing.sh, see docs/ci/CI.md)."
+            fi
+            body="$marker
+          ## APK for ${short}
+
+          ### [Download ${NAME}](${URL})
+          ${SIZE}, release build (arm64). Open the link in a browser that is signed in to GitHub; it downloads the \`.apk\` directly (no zip). Tap it to install.
+
+          Not signed in to GitHub? Try the [nightly.link mirror](https://nightly.link/${REPO}/actions/runs/${RUN_ID}).
+
+          ${sign_note}
+
+          Link expires in 14 days. [Workflow run](${RUN_URL})"
+          else
+            body="$marker
+          ## CI ${RESULT} for ${short}
+
+          No APK was produced. See the [workflow run](${RUN_URL}) for logs."
+          fi
+
+          id="$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+                  --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"$marker\"))) | .id" \
+                | head -n1)"
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -f body="$body" > /dev/null
+            echo "Updated comment $id"
+          else
+            gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="$body" > /dev/null
+            echo "Created comment"
+          fi

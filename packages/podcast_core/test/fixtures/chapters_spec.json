@@ -1,0 +1,35 @@
+{
+  "version": "1.2.0",
+  "author": "Jane Host",
+  "title": "Episode 42: Deep Dive",
+  "podcastName": "Example Pod",
+  "chapters": [
+    {
+      "startTime": 120.5,
+      "title": "  Main Topic  ",
+      "img": "http://cdn.example.com/topic.png",
+      "url": "https://example.com/topic"
+    },
+    {
+      "startTime": 0,
+      "endTime": 60,
+      "title": "Intro",
+      "img": "https://cdn.example.com/intro.jpg",
+      "url": "javascript:alert(1)"
+    },
+    {
+      "startTime": 60,
+      "endTime": 90,
+      "title": "Hidden Sponsor Image",
+      "img": "file:///etc/passwd",
+      "url": "http://sponsor.example.com/deal",
+      "toc": false
+    },
+    {
+      "startTime": 300,
+      "endTime": 250,
+      "title": "Bad End Time Ignored",
+      "url": "https://example.com/outro"
+    }
+  ]
+}

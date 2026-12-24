@@ -1,0 +1,515 @@
+// Fakes shared by widget and provider tests; grows with each feature.
+
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:pod_cast_app/core/utils/streams.dart';
+import 'package:pod_cast_app/features/account/domain/auth_repository.dart';
+import 'package:pod_cast_app/features/downloads/domain/download_engine.dart';
+import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
+import 'package:pod_cast_app/features/downloads/domain/download_repository.dart';
+import 'package:pod_cast_app/features/library/domain/library_repository.dart';
+import 'package:pod_cast_app/features/player/domain/now_playing.dart';
+import 'package:pod_cast_app/features/player/domain/playback_engine.dart';
+import 'package:pod_cast_app/features/player/domain/progress_store.dart';
+import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
+import 'package:podcast_core/podcast_core.dart';
+
+/// In-memory [ItunesApi].
+class FakeItunesApi implements ItunesApi {
+  FakeItunesApi({
+    this.charts = const Ok([]),
+    this.searchResults = const {},
+    this.lookups = const {},
+  });
+
+  Result<List<ChartEntry>> charts;
+  Map<String, Result<List<PodcastSearchResult>>> searchResults;
+  Map<int, PodcastSearchResult> lookups;
+  final searches = <String>[];
+
+  /// When set, searches wait for this before answering.
+  Completer<void>? gate;
+
+  @override
+  Future<Result<List<ChartEntry>>> topCharts({
+    int limit = 50,
+    int? genreId,
+  }) async => charts;
+
+  @override
+  Future<Result<List<PodcastSearchResult>>> search(
+    String term, {
+    int limit = 50,
+  }) async {
+    searches.add(term);
+    await gate?.future;
+    return searchResults[term] ?? const Ok([]);
+  }
+
+  @override
+  Future<Result<List<PodcastSearchResult>>> lookup(List<int> ids) async =>
+      Ok([for (final id in ids) ?lookups[id]]);
+}
+
+PodcastSearchResult searchResult(int id, {String? title}) =>
+    PodcastSearchResult(
+      itunesId: id,
+      title: title ?? 'Show $id',
+      author: 'Author $id',
+      feedUrl: 'https://feeds.test/$id.xml',
+    );
+
+ChartEntry chartEntry(int id) =>
+    ChartEntry(itunesId: id, title: 'Chart $id', author: 'Author $id');
+
+/// In-memory [PodcastRepository].
+class FakePodcastRepository implements PodcastRepository {
+  final podcasts = <String, Podcast>{};
+  final episodes = <String, List<EpisodeWithState>>{};
+  Result<void> refreshResult = const Ok(null);
+  bool stale = true;
+  int refreshes = 0;
+  final _changes = StreamController<void>.broadcast();
+
+  void put(Podcast p, List<Episode> eps) {
+    podcasts[p.feedUrl] = p;
+    episodes[p.feedUrl] = [for (final e in eps) EpisodeWithState(e)];
+    _changes.add(null);
+  }
+
+  @override
+  Future<Result<void>> refresh(String feedUrl) async {
+    refreshes++;
+    return refreshResult;
+  }
+
+  @override
+  Future<bool> isStale(String feedUrl, {Duration? maxAge}) async => stale;
+
+  @override
+  Future<void> ensurePodcast(Podcast podcast) async {
+    podcasts.putIfAbsent(podcast.feedUrl, () => podcast);
+    _changes.add(null);
+  }
+
+  Stream<T> _watch<T>(T Function() read) async* {
+    yield read();
+    await for (final _ in _changes.stream) {
+      yield read();
+    }
+  }
+
+  @override
+  Stream<Podcast?> watchPodcast(String feedUrl) =>
+      _watch(() => podcasts[feedUrl]);
+
+  @override
+  Stream<List<EpisodeWithState>> watchEpisodes(String feedUrl) =>
+      _watch(() => episodes[feedUrl] ?? const []);
+
+  @override
+  Future<Episode?> episode(String id) async {
+    for (final list in episodes.values) {
+      for (final e in list) {
+        if (e.episode.id == id) return e.episode;
+      }
+    }
+    return null;
+  }
+
+  @override
+  Future<Podcast?> podcast(String feedUrl) async => podcasts[feedUrl];
+}
+
+Episode testEpisode(String feedUrl, int n) => Episode(
+  id: Episode.idOf(feedUrl, 'g$n'),
+  feedUrl: feedUrl,
+  guid: 'g$n',
+  title: 'Episode $n',
+  description: 'About episode $n',
+  audioUrl: 'https://cdn.test/$n.mp3',
+  duration: const Duration(minutes: 30),
+  publishedAt: DateTime.utc(2026, 1, n),
+);
+
+/// [PlaybackEngine] backed by StreamControllers; records calls.
+class FakePlaybackEngine implements PlaybackEngine {
+  final _snapshots = StreamController<PlayerSnapshot>.broadcast();
+  final _now = StreamController<NowPlaying?>.broadcast();
+  final calls = <String>[];
+  final speeds = <double>[];
+  NowPlaying? _current;
+  PlayerSnapshot _snapshot = PlayerSnapshot.idle;
+  Duration? lastStartAt;
+  bool? lastAutoplay;
+
+  /// When set, [playEpisode] throws it (simulates an audio load failure).
+  Object? playError;
+
+  void emit(PlayerSnapshot s) {
+    _snapshot = s;
+    _snapshots.add(s);
+  }
+
+  @override
+  Stream<PlayerSnapshot> get snapshots =>
+      currentThen(() => _snapshot, _snapshots.stream);
+
+  @override
+  Stream<NowPlaying?> get nowPlaying =>
+      currentThen(() => _current, _now.stream);
+
+  @override
+  Stream<Duration> get position => const Stream.empty();
+
+  @override
+  NowPlaying? get currentNowPlaying => _current;
+
+  @override
+  PlayerSnapshot get currentSnapshot => _snapshot;
+
+  @override
+  Future<void> playEpisode(
+    Episode episode, {
+    Podcast? podcast,
+    Duration? startAt,
+    bool autoplay = true,
+  }) async {
+    calls.add('playEpisode:${episode.id}');
+    if (playError case final error?) throw error;
+    lastStartAt = startAt;
+    lastAutoplay = autoplay;
+    _current = NowPlaying(episode: episode, podcast: podcast);
+    _now.add(_current);
+    emit(_snapshot.copyWith(playing: autoplay, position: startAt));
+  }
+
+  @override
+  void restoreEpisode(
+    Episode episode, {
+    Podcast? podcast,
+    Duration position = Duration.zero,
+    Duration? duration,
+  }) {
+    calls.add('restoreEpisode:${episode.id}');
+    _current = NowPlaying(episode: episode, podcast: podcast);
+    _now.add(_current);
+    emit(PlayerSnapshot(position: position, duration: duration));
+  }
+
+  @override
+  Future<void> play() async {
+    calls.add('play');
+    emit(_snapshot.copyWith(playing: true));
+  }
+
+  @override
+  Future<void> pause() async {
+    calls.add('pause');
+    emit(_snapshot.copyWith(playing: false));
+  }
+
+  @override
+  Future<void> stop() async => calls.add('stop');
+
+  @override
+  Future<void> seek(Duration position) async => calls.add('seek:$position');
+
+  @override
+  Future<void> seekBy(Duration delta) async => calls.add('seekBy:$delta');
+
+  @override
+  Future<void> saveProgress() async => calls.add('save');
+
+  @override
+  void refreshControls() => calls.add('refreshControls');
+
+  @override
+  Future<void> setSpeed(double speed) async => speeds.add(speed);
+
+  @override
+  Future<void> setSkipSilence(bool enabled) async {}
+
+  @override
+  Future<void> setVolumeBoost(bool enabled) async {}
+}
+
+/// In-memory [ProgressStore].
+class FakeProgressStore implements ProgressStore {
+  final states = <String, EpisodeState>{};
+  (Episode, Podcast?, EpisodeState)? last;
+
+  @override
+  Future<EpisodeState?> load(String episodeId) async => states[episodeId];
+
+  @override
+  Future<void> save(EpisodeState state) async =>
+      states[state.episodeId] = state;
+
+  @override
+  Future<(Episode, Podcast?, EpisodeState)?> lastPlayed() async => last;
+}
+
+/// In-memory [LibraryRepository].
+class FakeLibraryRepository implements LibraryRepository {
+  final subscribed = <String, Podcast>{};
+  final subscribedAt = <String, int>{};
+  final lastPlayedAt = <String, int>{};
+  var _seq = 0;
+  final _changes = StreamController<void>.broadcast();
+
+  Stream<T> _watch<T>(T Function() read) =>
+      currentThen(read, _changes.stream.map((_) => read()));
+
+  @override
+  Stream<List<Podcast>> watchSubscriptions() =>
+      _watch(() => subscribed.values.toList().reversed.toList());
+
+  @override
+  Stream<List<Podcast>> watchRecentShows({int limit = 12}) => _watch(() {
+    int recency(Podcast p) =>
+        math.max(subscribedAt[p.feedUrl] ?? 0, lastPlayedAt[p.feedUrl] ?? 0);
+    final items = subscribed.values.toList()
+      ..sort((a, b) {
+        final cmp = recency(b).compareTo(recency(a));
+        if (cmp != 0) return cmp;
+        final titleCmp = a.title.toLowerCase().compareTo(b.title.toLowerCase());
+        return titleCmp != 0 ? titleCmp : a.feedUrl.compareTo(b.feedUrl);
+      });
+    return items.take(limit).toList();
+  }).distinct(listEquals);
+
+  @override
+  Stream<bool> watchIsSubscribed(String feedUrl) =>
+      _watch(() => subscribed.containsKey(feedUrl));
+
+  @override
+  Future<void> subscribe(Podcast podcast) async {
+    subscribed[podcast.feedUrl] = podcast;
+    subscribedAt[podcast.feedUrl] = ++_seq;
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> unsubscribe(String feedUrl) async {
+    subscribed.remove(feedUrl);
+    _changes.add(null);
+  }
+
+  /// Records a playback timestamp for [feedUrl] and notifies watchers.
+  void recordPlayed(String feedUrl, [int? timestamp]) {
+    lastPlayedAt[feedUrl] = timestamp ?? ++_seq;
+    _changes.add(null);
+  }
+}
+
+/// Scriptable [AuthRepository].
+class FakeAuthRepository implements AuthRepository {
+  FakeAuthRepository({this._user});
+
+  AppUser? _user;
+  final _changes = StreamController<void>.broadcast();
+  Result<AppUser> nextSignIn = const Ok(
+    AppUser(uid: 'u1', email: 'a@example.com', displayName: 'Ada'),
+  );
+  var signOuts = 0;
+
+  @override
+  Stream<AppUser?> authStateChanges() =>
+      currentThen(() => _user, _changes.stream.map((_) => _user));
+
+  @override
+  Future<Result<AppUser>> signInWithGoogle() async {
+    if (nextSignIn case Ok(:final value)) {
+      _user = value;
+      _changes.add(null);
+    }
+    return nextSignIn;
+  }
+
+  @override
+  Future<void> signOut() async {
+    signOuts++;
+    _user = null;
+    _changes.add(null);
+  }
+}
+
+/// In-memory [DownloadRepository].
+class FakeDownloadRepository implements DownloadRepository {
+  final rows = <String, DownloadInfo>{};
+  final feeds = <String, String>{}; // episodeId -> feedUrl
+  final _changes = StreamController<void>.broadcast(sync: true);
+
+  Stream<T> _watch<T>(T Function() read) =>
+      currentThen(read, _changes.stream.map((_) => read()));
+
+  @override
+  Stream<Map<String, DownloadInfo>> watchAll() => _watch(() => Map.of(rows));
+
+  @override
+  Stream<List<DownloadEntry>> watchEntries() => _watch(
+    () => [
+      for (final i in rows.values)
+        if (entryEpisodes[i.episodeId] case final e?)
+          DownloadEntry(info: i, episode: e),
+    ],
+  );
+
+  /// Episode ids marked played.
+  final played = <String>{};
+
+  @override
+  Future<List<String>> playedEpisodeIds() async => [
+    for (final i in rows.values)
+      if (i.isComplete && played.contains(i.episodeId)) i.episodeId,
+  ];
+
+  /// Episodes shown by [watchEntries].
+  final entryEpisodes = <String, Episode>{};
+
+  @override
+  Stream<DownloadUsage> watchUsage() => _watch(() {
+    final done = rows.values.where((i) => i.isComplete);
+    return DownloadUsage(
+      count: done.length,
+      bytes: done.fold(0, (a, i) => a + i.bytesDone),
+      playedCount: done.where((i) => played.contains(i.episodeId)).length,
+    );
+  });
+
+  @override
+  Future<DownloadInfo?> get(String episodeId) async => rows[episodeId];
+
+  @override
+  Future<DownloadInfo?> byTaskId(String taskId) async =>
+      rows.values.where((i) => i.taskId == taskId).firstOrNull;
+
+  /// Makes [all] throw.
+  var failAll = false;
+
+  @override
+  Future<List<DownloadInfo>> all() async =>
+      failAll ? throw StateError('cannot list') : rows.values.toList();
+
+  @override
+  Future<List<String>> episodeIdsForFeed(String feedUrl) async => [
+    for (final e in rows.keys)
+      if (feeds[e] == feedUrl) e,
+  ];
+
+  @override
+  Future<int> downloadCountForFeed(String feedUrl) async => rows.values
+      .where(
+        (i) =>
+            i.status != DownloadStatus.failed && feeds[i.episodeId] == feedUrl,
+      )
+      .length;
+
+  @override
+  Future<int> completeCountForFeed(String feedUrl) async => rows.values
+      .where((i) => i.isComplete && feeds[i.episodeId] == feedUrl)
+      .length;
+
+  @override
+  Future<void> upsert(DownloadInfo info) async {
+    rows[info.episodeId] = info;
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> delete(String episodeId) async {
+    rows.remove(episodeId);
+    _changes.add(null);
+  }
+}
+
+/// Scriptable [DownloadEngine]; tests push [EngineEvent]s.
+class FakeDownloadEngine implements DownloadEngine {
+  final _events = StreamController<EngineEvent>.broadcast(sync: true);
+  final requests = <EngineRequest>[];
+  final canceled = <String>[];
+  final resumed = <String>[];
+  var started = 0;
+  var enqueueResult = true;
+  var resumeResult = true;
+  Set<String>? active;
+  final replay = <EngineEvent>[];
+  final wifiSettings = <bool>[];
+  var notificationRequests = 0;
+
+  void emit(EngineEvent e) => _events.add(e);
+
+  @override
+  Stream<EngineEvent> get events => _events.stream;
+
+  @override
+  Future<void> start() async {
+    started++;
+    // Like the platform: missed updates arrive asynchronously after start.
+    for (final e in replay) {
+      scheduleMicrotask(() => emit(e));
+    }
+  }
+
+  @override
+  Future<bool> enqueue(EngineRequest request) async {
+    requests.add(request);
+    return enqueueResult;
+  }
+
+  @override
+  Future<void> cancel(String taskId) async => canceled.add(taskId);
+
+  @override
+  Future<bool> resume(String taskId) async {
+    resumed.add(taskId);
+    return resumeResult;
+  }
+
+  @override
+  Future<void> setWifiOnly(bool wifiOnly) async => wifiSettings.add(wifiOnly);
+
+  @override
+  Future<void> requestNotificationPermission() async => notificationRequests++;
+
+  @override
+  Future<Set<String>> activeTaskIds() async =>
+      active ??
+      {for (final r in requests) r.taskId}.difference(canceled.toSet());
+}
+
+/// In-memory [DownloadFiles] rooted at `/files`.
+class FakeDownloadFiles implements DownloadFiles {
+  final sizes = <String, int>{};
+
+  /// Paths whose deletion throws.
+  final undeletable = <String>{};
+
+  @override
+  Future<String> resolve(String relativePath) async => '/files/$relativePath';
+
+  @override
+  Future<bool> exists(String absolutePath) async =>
+      sizes.containsKey(absolutePath);
+
+  @override
+  Future<int?> length(String absolutePath) async => sizes[absolutePath];
+
+  @override
+  Future<List<String>> list(String relativeDirectory) async => [
+    for (final path in sizes.keys)
+      if (path.startsWith('/files/$relativeDirectory/'))
+        path.substring('/files/'.length),
+  ];
+
+  @override
+  Future<void> delete(String absolutePath) async {
+    if (undeletable.contains(absolutePath)) {
+      throw StateError('cannot delete $absolutePath');
+    }
+    sizes.remove(absolutePath);
+  }
+}

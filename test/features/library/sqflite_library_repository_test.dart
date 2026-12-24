@@ -1,0 +1,280 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pod_cast_app/core/database/table_change_bus.dart';
+import 'package:pod_cast_app/features/library/data/sqflite_library_repository.dart';
+import 'package:podcast_core/podcast_core.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import '../../helpers/test_database.dart';
+
+void main() {
+  late Database db;
+  late TableChangeBus bus;
+  late SqfliteLibraryRepository repo;
+  var now = DateTime.utc(2026, 1, 1);
+
+  setUp(() async {
+    db = await openTestDatabase();
+    bus = TableChangeBus();
+    now = DateTime.utc(2026, 1, 1);
+    repo = SqfliteLibraryRepository(db, bus, clock: () => now);
+  });
+  tearDown(() async {
+    await bus.dispose();
+    await db.close();
+  });
+
+  const a = Podcast(feedUrl: 'https://a', title: 'Alpha');
+  const b = Podcast(feedUrl: 'https://b', title: 'Beta');
+
+  test('subscribe inserts a missing podcast and sets LWW clock', () async {
+    await repo.subscribe(a);
+    final row = (await db.query('podcasts')).single;
+    expect(row['title'], 'Alpha');
+    expect(row['subscribed'], 1);
+    expect(row['subscribed_at'], now.millisecondsSinceEpoch);
+    expect(row['subscription_updated_at'], now.millisecondsSinceEpoch);
+  });
+
+  test('subscribe keeps existing feed metadata', () async {
+    await db.insert('podcasts', {
+      'feed_url': 'https://a',
+      'title': 'From feed',
+      'description': 'kept',
+    });
+    await repo.subscribe(a);
+    final row = (await db.query('podcasts')).single;
+    expect(row['title'], 'From feed');
+    expect(row['description'], 'kept');
+  });
+
+  test('watchSubscriptions orders newest first and reacts', () async {
+    final emitted = <List<String>>[];
+    final sub = repo.watchSubscriptions().listen(
+      (l) => emitted.add([for (final p in l) p.title]),
+    );
+    await pumpEventQueue();
+    await repo.subscribe(a);
+    now = now.add(const Duration(minutes: 1));
+    await repo.subscribe(b);
+    await pumpEventQueue();
+    expect(emitted.last, ['Beta', 'Alpha']);
+
+    now = now.add(const Duration(minutes: 1));
+    await repo.unsubscribe('https://b');
+    await pumpEventQueue();
+    expect(emitted.last, ['Alpha']);
+    final row = (await db.query(
+      'podcasts',
+      where: 'feed_url = ?',
+      whereArgs: ['https://b'],
+    )).single;
+    expect(row['subscribed'], 0);
+    expect(row['subscription_updated_at'], now.millisecondsSinceEpoch);
+    await sub.cancel();
+  });
+
+  test('watchIsSubscribed', () async {
+    expect(await repo.watchIsSubscribed('https://a').first, isFalse);
+    await repo.subscribe(a);
+    expect(await repo.watchIsSubscribed('https://a').first, isTrue);
+  });
+
+  test('http and https share one subscription row', () async {
+    await repo.subscribe(
+      const Podcast(feedUrl: 'https://show.test/f', title: 'S'),
+    );
+    expect(await repo.watchIsSubscribed('http://show.test/f').first, isTrue);
+    await repo.unsubscribe('http://show.test/f');
+    expect(await db.query('podcasts'), hasLength(1));
+    expect(await repo.watchIsSubscribed('https://show.test/f').first, isFalse);
+  });
+
+  group('watchRecentShows', () {
+    Future<void> recordPlay(
+      String episodeId,
+      String feedUrl, {
+      required int lastPlayedAt,
+      int positionMs = 1000,
+    }) async {
+      await db.insert('episode_state', {
+        'episode_id': episodeId,
+        'feed_url': feedUrl,
+        'position_ms': positionMs,
+        'played': 0,
+        'last_played_at': lastPlayedAt,
+        'updated_at': lastPlayedAt,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      bus.notify(const {'episode_state'});
+    }
+
+    test('returns only followed shows', () async {
+      await db.insert('podcasts', {
+        'feed_url': 'https://unfollowed',
+        'title': 'Not Followed',
+        'subscribed': 0,
+      });
+      await repo.subscribe(a);
+      await recordPlay('ep-u', 'https://unfollowed', lastPlayedAt: 999999999);
+
+      final shows = await repo.watchRecentShows().first;
+      expect([for (final s in shows) s.feedUrl], ['https://a']);
+    });
+
+    test('orders by max(subscribed_at, last_played_at) desc then title', () async {
+      final base = DateTime.utc(2026, 1, 1);
+      final t1 = base.millisecondsSinceEpoch;
+      final t2 = base.add(const Duration(minutes: 1)).millisecondsSinceEpoch;
+      final t3 = base.add(const Duration(minutes: 2)).millisecondsSinceEpoch;
+      final t4 = base.add(const Duration(minutes: 3)).millisecondsSinceEpoch;
+
+      // Show C played BEFORE following; follow time t3 should win over t1.
+      await db.insert('podcasts', {
+        'feed_url': 'https://c',
+        'title': 'gamma',
+        'subscribed': 1,
+        'subscribed_at': t3,
+      });
+      await recordPlay('c1', 'https://c', lastPlayedAt: t1);
+
+      // Show A followed at t1, played two episodes (t1 and t4) -> max t4 wins,
+      // and no duplicate rows are produced.
+      await db.insert('podcasts', {
+        'feed_url': 'https://a',
+        'title': 'Alpha',
+        'subscribed': 1,
+        'subscribed_at': t1,
+      });
+      await recordPlay('a1', 'https://a', lastPlayedAt: t1);
+      await recordPlay('a2', 'https://a', lastPlayedAt: t4);
+
+      // Shows B and D tie at t2 -> ordered by title case-insensitively.
+      await db.insert('podcasts', {
+        'feed_url': 'https://d',
+        'title': 'delta',
+        'subscribed': 1,
+        'subscribed_at': t2,
+      });
+      await db.insert('podcasts', {
+        'feed_url': 'https://b',
+        'title': 'Beta',
+        'subscribed': 1,
+        'subscribed_at': t2,
+      });
+
+      // Show with null subscribed_at and no plays sorts last.
+      await db.insert('podcasts', {
+        'feed_url': 'https://n',
+        'title': 'Never',
+        'subscribed': 1,
+      });
+
+      final shows = await repo.watchRecentShows().first;
+      expect(
+        [for (final s in shows) s.feedUrl],
+        [
+          'https://a', // t4 (listen > follow)
+          'https://c', // t3 (follow > listen)
+          'https://b', // t2, 'Beta' < 'delta'
+          'https://d', // t2
+          'https://n', // 0
+        ],
+      );
+    });
+
+    test('caps results at 12 by default', () async {
+      for (var i = 1; i <= 15; i++) {
+        now = DateTime.utc(2026, 1, 1, 0, i);
+        await repo.subscribe(
+          Podcast(feedUrl: 'https://show/$i', title: 'Show $i'),
+        );
+      }
+      final shows = await repo.watchRecentShows().first;
+      expect(shows, hasLength(12));
+      expect(shows.first.feedUrl, 'https://show/15');
+      expect(shows.last.feedUrl, 'https://show/4');
+    });
+
+    test('emits on follow, unfollow and reordering progress; skips unchanged emissions', () async {
+      final emissions = <List<String>>[];
+      final sub = repo.watchRecentShows().listen(
+        (l) => emissions.add([for (final p in l) p.feedUrl]),
+      );
+      await pumpEventQueue();
+      expect(emissions, [<String>[]]);
+
+      // Follow A, then B.
+      now = DateTime.utc(2026, 1, 1, 0, 1);
+      await repo.subscribe(a);
+      await pumpEventQueue();
+      expect(emissions, [
+        <String>[],
+        ['https://a'],
+      ]);
+
+      now = DateTime.utc(2026, 1, 1, 0, 2);
+      await repo.subscribe(b);
+      await pumpEventQueue();
+      expect(emissions.last, ['https://b', 'https://a']);
+      expect(emissions, hasLength(3));
+
+      // Progress save on B (already first) does NOT emit again.
+      await recordPlay(
+        'b1',
+        'https://b',
+        lastPlayedAt: DateTime.utc(2026, 1, 1, 0, 3).millisecondsSinceEpoch,
+        positionMs: 5000,
+      );
+      await pumpEventQueue();
+      expect(emissions, hasLength(3));
+
+      // Progress save on A moving it ahead of B DOES emit.
+      await recordPlay(
+        'a1',
+        'https://a',
+        lastPlayedAt: DateTime.utc(2026, 1, 1, 0, 4).millisecondsSinceEpoch,
+      );
+      await pumpEventQueue();
+      expect(emissions, hasLength(4));
+      expect(emissions.last, ['https://a', 'https://b']);
+
+      // Subsequent progress tick on A does NOT emit again.
+      await recordPlay(
+        'a1',
+        'https://a',
+        lastPlayedAt: DateTime.utc(2026, 1, 1, 0, 5).millisecondsSinceEpoch,
+        positionMs: 15000,
+      );
+      await pumpEventQueue();
+      expect(emissions, hasLength(4));
+
+      // Progress on an unfollowed show does NOT emit.
+      await recordPlay(
+        'u1',
+        'https://unfollowed',
+        lastPlayedAt: DateTime.utc(2026, 1, 1, 0, 6).millisecondsSinceEpoch,
+      );
+      await pumpEventQueue();
+      expect(emissions, hasLength(4));
+
+      // Unrelated table notify does NOT emit.
+      bus.notify(const {'downloads'});
+      await pumpEventQueue();
+      expect(emissions, hasLength(4));
+
+      // Unfollow A -> emits [B]; unfollow B -> emits [].
+      now = DateTime.utc(2026, 1, 1, 0, 7);
+      await repo.unsubscribe('https://a');
+      await pumpEventQueue();
+      expect(emissions, hasLength(5));
+      expect(emissions.last, ['https://b']);
+
+      now = DateTime.utc(2026, 1, 1, 0, 8);
+      await repo.unsubscribe('https://b');
+      await pumpEventQueue();
+      expect(emissions, hasLength(6));
+      expect(emissions.last, isEmpty);
+
+      await sub.cancel();
+    });
+  });
+}

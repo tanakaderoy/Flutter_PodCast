@@ -1,0 +1,44 @@
+# Config for actions/labeler v5+ (see .github/workflows/labeler.yml).
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: ['docs/**', '**/*.md']
+
+ci:
+  - changed-files:
+      - any-glob-to-any-file: ['.github/**', 'scripts/**']
+
+android:
+  - changed-files:
+      - any-glob-to-any-file: ['android/**']
+
+ios:
+  - changed-files:
+      - any-glob-to-any-file: ['ios/**']
+
+dependencies:
+  - changed-files:
+      - any-glob-to-any-file: ['pubspec.yaml', 'pubspec.lock', 'android/**/libs.versions.toml', 'android/gradle/wrapper/**']
+
+tests:
+  - changed-files:
+      - any-glob-to-any-file: ['test/**', 'integration_test/**']
+
+'area:playback':
+  - changed-files:
+      - any-glob-to-any-file: ['lib/**/player/**', 'lib/**/playback/**', 'lib/**/audio/**']
+
+'area:discovery':
+  - changed-files:
+      - any-glob-to-any-file: ['lib/**/discover*/**', 'lib/**/search/**', 'lib/**/podcast_detail/**']
+
+'area:library':
+  - changed-files:
+      - any-glob-to-any-file: ['lib/**/library/**', 'lib/**/subscriptions/**']
+
+'area:downloads':
+  - changed-files:
+      - any-glob-to-any-file: ['lib/**/download*/**']
+
+'area:settings':
+  - changed-files:
+      - any-glob-to-any-file: ['lib/**/settings/**']
