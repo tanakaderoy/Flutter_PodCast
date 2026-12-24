@@ -20,21 +20,23 @@ final podcastRepositoryProvider = Provider<PodcastRepository>(
   ),
 );
 
-final podcastProvider = StreamProvider.family<Podcast?, String>(
+final podcastProvider = StreamProvider.autoDispose.family<Podcast?, String>(
   (ref, feedUrl) => ref.watch(podcastRepositoryProvider).watchPodcast(feedUrl),
 );
 
-final episodesProvider = StreamProvider.family<List<EpisodeWithState>, String>(
-  (ref, feedUrl) => ref.watch(podcastRepositoryProvider).watchEpisodes(feedUrl),
-);
+final episodesProvider = StreamProvider.autoDispose
+    .family<List<EpisodeWithState>, String>(
+      (ref, feedUrl) =>
+          ref.watch(podcastRepositoryProvider).watchEpisodes(feedUrl),
+    );
 
-final episodeProvider = FutureProvider.family<Episode?, String>(
+final episodeProvider = FutureProvider.autoDispose.family<Episode?, String>(
   (ref, id) => ref.watch(podcastRepositoryProvider).episode(id),
 );
 
 /// Refreshes the feed when the screen opens and the copy is stale.
 /// Errors surface as [AsyncError] with the [Failure].
-final refreshOnOpenProvider = FutureProvider.family<void, String>((
+final refreshOnOpenProvider = FutureProvider.autoDispose.family<void, String>((
   ref,
   feedUrl,
 ) async {

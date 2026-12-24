@@ -27,6 +27,15 @@ class _PlayPauseButtonState extends ConsumerState<PlayPauseButton>
     vsync: this,
     duration: Durations.short4,
   );
+  bool? _lastPlaying;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = ref.read(playerSnapshotProvider).value?.playing ?? false;
+    _lastPlaying = initial;
+    _icon.value = initial ? 1.0 : 0.0;
+  }
 
   @override
   void dispose() {
@@ -36,25 +45,41 @@ class _PlayPauseButtonState extends ConsumerState<PlayPauseButton>
 
   @override
   Widget build(BuildContext context) {
-    final snapshot = ref.watch(playerSnapshotProvider).value;
-    final playing = snapshot?.playing ?? false;
-    final buffering = snapshot?.isBuffering ?? false;
-    final target = playing ? 1.0 : 0.0;
-    if (_icon.value != target) {
+    ref.listen(playerSnapshotProvider, (_, next) {
+      final playing = next.value?.playing ?? false;
+      if (playing == _lastPlaying) return;
+      _lastPlaying = playing;
+      final target = playing ? 1.0 : 0.0;
       if (context.reduceMotion) {
         _icon.value = target;
       } else {
         _icon.animateTo(target, curve: Curves.easeInOutCubicEmphasized);
       }
-    }
+    });
+
+    final snapshot = ref.watch(playerSnapshotProvider).value;
+    final playing = snapshot?.playing ?? false;
+    final buffering = snapshot?.isBuffering ?? false;
     final colors = Theme.of(context).colorScheme;
     final iconColor = widget.large
         ? colors.onPrimary
         : colors.onSecondaryContainer;
-    final Widget icon = buffering && playing
-        ? SizedBox.square(
-            dimension: widget.size * 0.4,
-            child: CircularProgressIndicator(strokeWidth: 3, color: iconColor),
+    final tooltip = buffering
+        ? (playing
+              ? context.l10n.playerPauseBufferingTooltip
+              : context.l10n.playerBufferingTooltip)
+        : (playing
+              ? context.l10n.playerPauseTooltip
+              : context.l10n.playerPlayTooltip);
+    final Widget icon = buffering
+        ? ExcludeSemantics(
+            child: SizedBox.square(
+              dimension: widget.size * 0.4,
+              child: CircularProgressIndicator(
+                strokeWidth: 3,
+                color: iconColor,
+              ),
+            ),
           )
         : AnimatedIcon(
             icon: AnimatedIcons.play_pause,
@@ -69,9 +94,7 @@ class _PlayPauseButtonState extends ConsumerState<PlayPauseButton>
 
     final button = widget.large
         ? IconButton.filled(
-            tooltip: playing
-                ? context.l10n.playerPauseTooltip
-                : context.l10n.playerPlayTooltip,
+            tooltip: tooltip,
             iconSize: widget.size * 0.45,
             style: IconButton.styleFrom(
               minimumSize: Size.square(widget.size),
@@ -81,9 +104,7 @@ class _PlayPauseButtonState extends ConsumerState<PlayPauseButton>
             icon: icon,
           )
         : IconButton.filledTonal(
-            tooltip: playing
-                ? context.l10n.playerPauseTooltip
-                : context.l10n.playerPlayTooltip,
+            tooltip: tooltip,
             style: IconButton.styleFrom(minimumSize: Size.square(widget.size)),
             onPressed: onPressed,
             icon: icon,

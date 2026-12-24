@@ -66,6 +66,8 @@ class PodcastAudioHandler extends BaseAudioHandler
   NowPlaying? _current;
   PlayerSnapshot _snapshot = PlayerSnapshot.idle;
   DateTime? _lastSave;
+  bool _sourceLoaded = false;
+  bool _completed = false;
 
   // ---- PlaybackEngine -----------------------------------------------------
 
@@ -94,7 +96,51 @@ class PodcastAudioHandler extends BaseAudioHandler
     bool autoplay = true,
   }) async {
     await saveProgress();
+    final local = await _localFiles?.call(episode.id);
+    final AudioSource source;
+    if (local != null) {
+      source = AudioSource.file(local);
+    } else {
+      final uri = SafeUrl.parseHttps(episode.audioUrl);
+      if (uri == null) {
+        _log.warning('Refusing unsupported audio URL for ${episode.id}');
+        throw ArgumentError.value(
+          episode.audioUrl,
+          'episode.audioUrl',
+          'Unsupported audio URL',
+        );
+      }
+      source = AudioSource.uri(uri);
+    }
+    try {
+      await _player.setAudioSource(source, initialPosition: startAt);
+    } on Object catch (e) {
+      _log.warning('Could not load episode audio', e);
+      _sourceLoaded = false;
+      _completed = false;
+      if (_current != null) {
+        _current = null;
+        _nowPlaying.add(null);
+        mediaItem.add(null);
+      }
+      try {
+        await _player.stop();
+      } on Object catch (stopError) {
+        _log.fine('Stopping player after load failure failed', stopError);
+      }
+      _snapshot = PlayerSnapshot.idle;
+      _snapshots.add(_snapshot);
+      playbackState.add(
+        playbackState.value.copyWith(
+          playing: false,
+          processingState: AudioProcessingState.idle,
+        ),
+      );
+      rethrow;
+    }
     _current = NowPlaying(episode: episode, podcast: podcast);
+    _sourceLoaded = true;
+    _completed = false;
     _nowPlaying.add(_current);
     final art = SafeUrl.parseHttps(episode.artworkUrl ?? podcast?.artworkUrl);
     mediaItem.add(
@@ -108,21 +154,12 @@ class PodcastAudioHandler extends BaseAudioHandler
         extras: {'feedUrl': episode.feedUrl},
       ),
     );
-    final local = await _localFiles?.call(episode.id);
-    final source = local != null
-        ? AudioSource.file(local)
-        : AudioSource.uri(Uri.parse(episode.audioUrl));
-    try {
-      await _player.setAudioSource(source, initialPosition: startAt);
-    } on Exception catch (e) {
-      _log.warning('Could not load episode audio', e);
-      rethrow;
-    }
     if (autoplay) await play();
   }
 
   @override
   Future<void> play() async {
+    _completed = false;
     _lastSave = _clock();
     unawaited(_player.play());
   }
@@ -142,6 +179,7 @@ class PodcastAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> seek(Duration position) async {
+    if (position > Duration.zero) _completed = false;
     await _player.seek(position);
     await saveProgress();
   }
@@ -181,7 +219,7 @@ class PodcastAudioHandler extends BaseAudioHandler
   @override
   Future<void> saveProgress() async {
     final now = _current;
-    if (now == null) return;
+    if (now == null || !_sourceLoaded || _completed) return;
     final position = _player.position;
     final duration = _player.duration ?? now.episode.duration;
     final played = ProgressPolicy.isPlayed(
@@ -226,8 +264,14 @@ class PodcastAudioHandler extends BaseAudioHandler
 
   Future<void> _onCompleted() async {
     final now = _current;
-    if (now == null) return;
-    await _write(now, Duration.zero, _player.duration, true);
+    if (now == null || !_sourceLoaded || _completed) return;
+    _completed = true;
+    await _write(
+      now,
+      Duration.zero,
+      _player.duration ?? now.episode.duration,
+      true,
+    );
     final next = await _nextInQueue?.call();
     if (next != null) {
       await playEpisode(next);

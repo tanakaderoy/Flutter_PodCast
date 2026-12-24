@@ -1,18 +1,28 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
 import 'package:pod_cast_app/features/player/presentation/mini_player.dart';
 
 /// Hosts the destinations, the mini-player slot and the navigation bar/rail.
-class AppShell extends ConsumerWidget {
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
 
-  void _onSelect(WidgetRef ref, int index) {
+  @override
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  double _miniPlayerHeight = 0;
+
+  void _onSelect(int index) {
+    final navigationShell = widget.navigationShell;
     if (index == navigationShell.currentIndex) {
       ref.read(tabReselectProvider.notifier).reselect(index);
     }
@@ -22,8 +32,14 @@ class AppShell extends ConsumerWidget {
     );
   }
 
+  void _onMiniPlayerHeight(double height) {
+    if (!mounted || height == _miniPlayerHeight) return;
+    setState(() => _miniPlayerHeight = height);
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final navigationShell = widget.navigationShell;
     // Window size class, re-evaluated on every resize (fold/unfold,
     // multi-window). One tree for both layouts: the branch navigators keep
     // their state because the content subtree is keyed and never re-parented.
@@ -35,7 +51,7 @@ class AppShell extends ConsumerWidget {
             NavigationRail(
               key: const ValueKey('rail'),
               selectedIndex: navigationShell.currentIndex,
-              onDestinationSelected: (i) => _onSelect(ref, i),
+              onDestinationSelected: _onSelect,
               destinations: [
                 for (final d in shellDestinations)
                   NavigationRailDestination(
@@ -49,8 +65,16 @@ class AppShell extends ConsumerWidget {
             key: const ValueKey('content'),
             child: Column(
               children: [
-                Expanded(child: navigationShell),
-                const MiniPlayerSlot(),
+                Expanded(
+                  child: AppSnackBarScope(
+                    bottomOffset: _miniPlayerHeight,
+                    child: navigationShell,
+                  ),
+                ),
+                _HeightObserver(
+                  onHeightChanged: _onMiniPlayerHeight,
+                  child: const MiniPlayerSlot(),
+                ),
               ],
             ),
           ),
@@ -60,7 +84,7 @@ class AppShell extends ConsumerWidget {
           ? null
           : NavigationBar(
               selectedIndex: navigationShell.currentIndex,
-              onDestinationSelected: (i) => _onSelect(ref, i),
+              onDestinationSelected: _onSelect,
               destinations: [
                 for (final d in shellDestinations)
                   NavigationDestination(
@@ -71,6 +95,44 @@ class AppShell extends ConsumerWidget {
               ],
             ),
     );
+  }
+}
+
+/// Reports layout height changes without clipping or forcing a `GlobalKey`.
+class _HeightObserver extends SingleChildRenderObjectWidget {
+  const _HeightObserver({required this.onHeightChanged, super.child});
+
+  final ValueChanged<double> onHeightChanged;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderHeightObserver(onHeightChanged);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderHeightObserver renderObject,
+  ) {
+    renderObject.onHeightChanged = onHeightChanged;
+  }
+}
+
+class _RenderHeightObserver extends RenderProxyBox {
+  _RenderHeightObserver(this.onHeightChanged);
+
+  ValueChanged<double> onHeightChanged;
+  double? _lastHeight;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final height = size.height;
+    if (height != _lastHeight) {
+      _lastHeight = height;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        onHeightChanged(height);
+      });
+    }
   }
 }
 
@@ -115,6 +177,18 @@ class _FadeThroughBranchesState extends State<FadeThroughBranches>
     end: 1,
   ).animate(curved);
 
+  bool _lastReduceMotion = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = context.reduceMotion;
+    if (reduce && !_lastReduceMotion && _c.isAnimating) {
+      _c.value = 1;
+    }
+    _lastReduceMotion = reduce;
+  }
+
   @override
   void didUpdateWidget(FadeThroughBranches old) {
     super.didUpdateWidget(old);
@@ -144,17 +218,20 @@ class _FadeThroughBranchesState extends State<FadeThroughBranches>
           Offstage(
             key: ValueKey(i),
             offstage: i != widget.currentIndex,
-            child: TickerMode(
-              enabled: i == widget.currentIndex,
-              child: FadeTransition(
-                opacity: i == widget.currentIndex
-                    ? curved
-                    : kAlwaysCompleteAnimation,
-                child: ScaleTransition(
-                  scale: i == widget.currentIndex
-                      ? scale
+            child: ExcludeFocus(
+              excluding: i != widget.currentIndex,
+              child: TickerMode(
+                enabled: i == widget.currentIndex,
+                child: FadeTransition(
+                  opacity: i == widget.currentIndex
+                      ? curved
                       : kAlwaysCompleteAnimation,
-                  child: widget.children[i],
+                  child: ScaleTransition(
+                    scale: i == widget.currentIndex
+                        ? scale
+                        : kAlwaysCompleteAnimation,
+                    child: widget.children[i],
+                  ),
                 ),
               ),
             ),

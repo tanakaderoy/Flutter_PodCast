@@ -103,10 +103,13 @@ class _EmptyStateState extends State<EmptyState> with TickerProviderStateMixin {
                 ),
               ),
               const SizedBox(height: Space.xl),
-              Text(
-                widget.title,
-                style: context.text.titleLarge,
-                textAlign: TextAlign.center,
+              Semantics(
+                header: true,
+                child: Text(
+                  widget.title,
+                  style: context.text.titleLarge,
+                  textAlign: TextAlign.center,
+                ),
               ),
               if (widget.message case final message?) ...[
                 const SizedBox(height: Space.sm),
@@ -115,8 +118,6 @@ class _EmptyStateState extends State<EmptyState> with TickerProviderStateMixin {
                   style: context.text.bodyMedium?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                 ),
               ],

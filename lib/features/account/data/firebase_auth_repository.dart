@@ -26,10 +26,21 @@ final class FirebaseAuthRepository implements AuthRepository {
   final GoogleSignIn _google;
   Future<void>? _initialized;
 
-  Future<void> _ensureInitialized() => _initialized ??= _google.initialize(
-    serverClientId: kGoogleServerClientId,
-    clientId: Platform.isIOS ? kGoogleIosClientId : null,
-  );
+  Future<void> _ensureInitialized() {
+    final existing = _initialized;
+    if (existing != null) return existing;
+    final future = _google
+        .initialize(
+          serverClientId: kGoogleServerClientId,
+          clientId: Platform.isIOS ? kGoogleIosClientId : null,
+        )
+        .catchError((Object e, StackTrace st) {
+          _initialized = null;
+          Error.throwWithStackTrace(e, st);
+        });
+    _initialized = future;
+    return future;
+  }
 
   static AppUser _map(User u) => AppUser(
     uid: u.uid,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,9 +33,28 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     super.initState();
     final q = widget.initialQuery;
     if (q != null && q.trim().isNotEmpty) {
-      Future.microtask(
-        () => ref.read(searchControllerProvider.notifier).submit(q),
+      Future.microtask(() {
+        if (mounted) {
+          unawaited(ref.read(searchControllerProvider.notifier).submit(q));
+        }
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(SearchScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialQuery != oldWidget.initialQuery) {
+      final q = widget.initialQuery ?? '';
+      _text.value = TextEditingValue(
+        text: q,
+        selection: TextSelection.collapsed(offset: q.length),
       );
+      Future.microtask(() {
+        if (mounted) {
+          unawaited(ref.read(searchControllerProvider.notifier).submit(q));
+        }
+      });
     }
   }
 
@@ -107,39 +128,59 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       value: search.results,
                       onRetry: () => controller.submit(search.term),
                       data: (results) => results.isEmpty
-                          ? EmptyState(
-                              icon: Icons.search_off_rounded,
-                              title: context.l10n.searchNoResultsTitle,
-                              message: context.l10n.searchNoResultsMessage(
-                                search.term,
+                          ? Semantics(
+                              liveRegion: true,
+                              child: EmptyState(
+                                icon: Icons.search_off_rounded,
+                                title: context.l10n.searchNoResultsTitle,
+                                message: context.l10n.searchNoResultsMessage(
+                                  search.term,
+                                ),
                               ),
                             )
-                          : ListView.builder(
-                              controller: _scroll,
-                              itemCount: results.length,
-                              itemBuilder: (context, i) {
-                                final r = results[i];
-                                return ListTile(
-                                  leading: ArtworkImage(
-                                    url: r.artworkUrl,
-                                    size: Sizes.artRow,
+                          : Column(
+                              children: [
+                                Semantics(
+                                  liveRegion: true,
+                                  label: context.l10n.searchResultsCount(
+                                    results.length,
                                   ),
-                                  title: Text(
-                                    r.title,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
+                                  child: const SizedBox.shrink(),
+                                ),
+                                Expanded(
+                                  child: ListView.builder(
+                                    controller: _scroll,
+                                    itemCount: results.length,
+                                    itemBuilder: (context, i) {
+                                      final r = results[i];
+                                      return ListTile(
+                                        leading: ArtworkImage(
+                                          url: r.artworkUrl,
+                                          size: Sizes.artRow,
+                                        ),
+                                        title: Text(
+                                          r.title,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        subtitle: Text(
+                                          [r.author, ?r.genre].join(' · '),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: context.text.bodyMedium
+                                              ?.copyWith(
+                                                color: context
+                                                    .colors
+                                                    .onSurfaceVariant,
+                                              ),
+                                        ),
+                                        onTap: () =>
+                                            openSearchResult(context, r),
+                                      );
+                                    },
                                   ),
-                                  subtitle: Text(
-                                    [r.author, ?r.genre].join(' · '),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: context.text.bodyMedium?.copyWith(
-                                      color: context.colors.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  onTap: () => openSearchResult(context, r),
-                                );
-                              },
+                                ),
+                              ],
                             ),
                     ),
             ),
