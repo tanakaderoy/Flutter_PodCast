@@ -379,7 +379,15 @@ void main() {
   });
 
   group('TranscriptParser.parseSrt', () {
-    test('parses CRLF fixture with tags, entities, and multi-line cues', () {
+    test('parses CRLF line endings', () {
+      const raw =
+          '1\r\n00:00:01,000 --> 00:00:02,000\r\nOne\r\nTwo\r\n\r\n'
+          '2\r\n00:00:03,000 --> 00:00:04,000\r\nThree\r\n';
+      final cues = parser.parseSrt(raw).valueOrNull!.cues;
+      expect(cues.map((c) => c.text), ['One\nTwo', 'Three']);
+    });
+
+    test('parses fixture with tags, entities, and multi-line cues', () {
       final transcript = parser
           .parseSrt(fixture('transcript_sample.srt'))
           .valueOrNull!;

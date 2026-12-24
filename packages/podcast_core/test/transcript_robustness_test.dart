@@ -142,6 +142,51 @@ void main() {
     });
   });
 
+  group('cue boundaries', () {
+    test('cues without blank lines do not merge', () {
+      const vtt =
+          'WEBVTT\n\n'
+          '00:00.000 --> 00:01.000\nOne\n'
+          '00:01.000 --> 00:02.000\nTwo\n'
+          '7\n'
+          '00:02.000 --> 00:03.000\nThree\n';
+      expect(parser.parseVtt(vtt).valueOrNull!.cues.map((c) => c.text), [
+        'One',
+        'Two',
+        'Three',
+      ]);
+      const srt =
+          '1\n00:00:00,000 --> 00:00:01,000\nOne\n'
+          '2\n00:00:01,000 --> 00:00:02,000\nTwo\n'
+          '00:00:02,000 --> 00:00:03,000\n1984\n';
+      expect(parser.parseSrt(srt).valueOrNull!.cues.map((c) => c.text), [
+        'One',
+        'Two',
+        '1984',
+      ]);
+    });
+
+    test('SRT keeps text separated from its timing by a blank line', () {
+      const srt =
+          '1\n00:00:00,000 --> 00:00:01,000\n\nOne\n\n'
+          '2\n00:00:01,000 --> 00:00:02,000\n\n'
+          '3\n00:00:02,000 --> 00:00:03,000\nThree\n';
+      expect(parser.parseSrt(srt).valueOrNull!.cues.map((c) => c.text), [
+        'One',
+        'Three',
+      ]);
+    });
+
+    test('keeps the first cue when nothing separates it from the header', () {
+      for (final raw in [
+        'WEBVTT\n$_timing\nFirst\n',
+        'WEBVTT\nKind: captions\nintro\n$_timing\nFirst\n',
+      ]) {
+        expect(parser.parseVtt(raw).valueOrNull!.cues.single.text, 'First');
+      }
+    });
+  });
+
   group('voice tags', () {
     test('hostile voice tags do not backtrack catastrophically', () {
       final sw = Stopwatch()..start();

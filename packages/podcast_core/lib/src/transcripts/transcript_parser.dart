@@ -97,29 +97,20 @@ final class TranscriptParser {
 
   /// Parses a WebVTT transcript.
   Result<Transcript> parseVtt(String raw, {String? language}) {
-    final normalized = _normalizeNewlines(_stripBom(raw));
-    final blocks = _splitBlocks(normalized);
-    if (blocks.isEmpty || !_isValidVttHeader(blocks.first.first)) {
+    final lines = _normalizeNewlines(_stripBom(raw)).split('\n');
+    final header = lines.indexWhere((line) => line.trim().isNotEmpty);
+    if (header == -1 || !_isValidVttHeader(lines[header])) {
       return const Err(ParseFailure('Missing WEBVTT header'));
     }
     final cues = <TranscriptCue>[];
-    for (var i = 1; i < blocks.length; i++) {
+    for (final cue in _scanCues(lines.skip(header + 1), vtt: true)) {
       if (cues.length >= maxCues) break;
-      final block = blocks[i];
-      if (_isMetadataVttBlock(block.first)) continue;
-      final timingIndex = _findVttTimingLineIndex(block);
-      if (timingIndex == -1 || timingIndex + 1 >= block.length) continue;
-      final timing = _parseTimingLine(block[timingIndex]);
-      if (timing == null) continue;
-      final parsed = _parseCueText(
-        block.sublist(timingIndex + 1),
-        extractSpeaker: true,
-      );
+      final parsed = _parseCueText(cue.lines, extractSpeaker: true);
       if (parsed.text.isEmpty) continue;
       cues.add(
         TranscriptCue(
-          start: timing.start,
-          end: timing.end,
+          start: cue.timing.start,
+          end: cue.timing.end,
           text: parsed.text,
           speaker: parsed.speaker,
         ),
@@ -139,22 +130,18 @@ final class TranscriptParser {
 
   /// Parses an SRT (SubRip) transcript.
   Result<Transcript> parseSrt(String raw, {String? language}) {
-    final normalized = _normalizeNewlines(_stripBom(raw));
-    final blocks = _splitBlocks(normalized);
+    final lines = _normalizeNewlines(_stripBom(raw)).split('\n');
     final cues = <TranscriptCue>[];
-    for (final block in blocks) {
+    for (final cue in _scanCues(lines, vtt: false)) {
       if (cues.length >= maxCues) break;
-      final timingIndex = _findSrtTimingLineIndex(block);
-      if (timingIndex == -1 || timingIndex + 1 >= block.length) continue;
-      final timing = _parseTimingLine(block[timingIndex]);
-      if (timing == null) continue;
-      final parsed = _parseCueText(
-        block.sublist(timingIndex + 1),
-        extractSpeaker: false,
-      );
+      final parsed = _parseCueText(cue.lines, extractSpeaker: false);
       if (parsed.text.isEmpty) continue;
       cues.add(
-        TranscriptCue(start: timing.start, end: timing.end, text: parsed.text),
+        TranscriptCue(
+          start: cue.timing.start,
+          end: cue.timing.end,
+          text: parsed.text,
+        ),
       );
     }
     if (cues.isEmpty) {
@@ -242,22 +229,43 @@ final class TranscriptParser {
     return next == ' ' || next == '\t';
   }
 
-  static int _findVttTimingLineIndex(List<String> block) {
-    if (block.isEmpty) return -1;
-    if (block.first.contains('-->')) return 0;
-    if (block.length >= 2 && block[1].contains('-->')) return 1;
-    return -1;
-  }
-
-  static int _findSrtTimingLineIndex(List<String> block) {
-    if (block.isEmpty) return -1;
-    if (block.first.contains('-->')) return 0;
-    if (block.length >= 2 &&
-        _sequenceNumberPattern.hasMatch(block.first.trim()) &&
-        block[1].contains('-->')) {
-      return 1;
+  /// Splits [lines] into cues. Every valid timing line starts a cue, so cues
+  /// with no blank line between them do not merge.
+  static Iterable<
+    ({({Duration start, Duration? end}) timing, List<String> lines})
+  >
+  _scanCues(Iterable<String> lines, {required bool vtt}) sync* {
+    ({({Duration start, Duration? end}) timing, List<String> lines})? cue;
+    var skippingBlock = false;
+    for (final line in lines) {
+      if (line.trim().isEmpty) {
+        skippingBlock = false;
+        // SRT files in the wild put blank lines between timing and text.
+        if (cue != null && (vtt || cue.lines.isNotEmpty)) {
+          yield cue;
+          cue = null;
+        }
+        continue;
+      }
+      if (skippingBlock) continue;
+      final timing = _parseTimingLine(line);
+      if (timing != null) {
+        if (cue != null) {
+          // With no blank line, the next cue's number is in this cue's text.
+          if (cue.lines.isNotEmpty &&
+              _sequenceNumberPattern.hasMatch(cue.lines.last.trim())) {
+            cue.lines.removeLast();
+          }
+          yield cue;
+        }
+        cue = (timing: timing, lines: <String>[]);
+      } else if (cue != null) {
+        cue.lines.add(line);
+      } else if (vtt && _isMetadataVttBlock(line)) {
+        skippingBlock = true;
+      }
     }
-    return -1;
+    if (cue != null) yield cue;
   }
 
   static ({Duration start, Duration? end})? _parseTimingLine(String line) {
@@ -325,23 +333,6 @@ final class TranscriptParser {
       if (plainLine.isNotEmpty) cleanedLines.add(plainLine);
     }
     return (text: cleanedLines.join('\n').trim(), speaker: speaker);
-  }
-
-  static List<List<String>> _splitBlocks(String normalized) {
-    final blocks = <List<String>>[];
-    var current = <String>[];
-    for (final line in normalized.split('\n')) {
-      if (line.trim().isEmpty) {
-        if (current.isNotEmpty) {
-          blocks.add(current);
-          current = <String>[];
-        }
-      } else {
-        current.add(line);
-      }
-    }
-    if (current.isNotEmpty) blocks.add(current);
-    return blocks;
   }
 
   static List<TranscriptCue> _stableSortCues(List<TranscriptCue> cues) {
