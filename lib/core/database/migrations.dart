@@ -10,7 +10,7 @@ final class Migration {
 }
 
 /// Latest schema version.
-const kSchemaVersion = 1;
+const kSchemaVersion = 2;
 
 const migrations = <Migration>[
   Migration(
@@ -95,6 +95,14 @@ CREATE TABLE downloads (
   updated_at INTEGER NOT NULL
 )
 ''',
+    ],
+  ),
+  Migration(
+    toVersion: 2,
+    statements: [
+      // Downloads (#8): look up by platform task and filter by state.
+      'CREATE INDEX downloads_task ON downloads(task_id)',
+      'CREATE INDEX downloads_status ON downloads(status)',
     ],
   ),
 ];
