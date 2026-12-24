@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:pod_cast_app/core/database/table_change_bus.dart';
 import 'package:pod_cast_app/features/library/domain/library_repository.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_mappers.dart';
@@ -23,6 +24,30 @@ final class SqfliteLibraryRepository implements LibraryRepository {
         );
         return rows.map(PodcastMappers.podcast).toList();
       });
+
+  @override
+  Stream<List<Podcast>> watchRecentShows({int limit = 12}) => _bus
+      .watch(const {'podcasts', 'episode_state'}, () async {
+        final rows = await _db.rawQuery(
+          '''
+SELECT p.*
+FROM podcasts p
+LEFT JOIN (
+  SELECT feed_url, MAX(last_played_at) AS last_played_at
+  FROM episode_state
+  GROUP BY feed_url
+) es ON es.feed_url = p.feed_url
+WHERE p.subscribed = 1
+ORDER BY MAX(COALESCE(p.subscribed_at, 0), COALESCE(es.last_played_at, 0)) DESC,
+         p.title COLLATE NOCASE ASC,
+         p.feed_url ASC
+LIMIT ?
+''',
+          [limit],
+        );
+        return rows.map(PodcastMappers.podcast).toList();
+      })
+      .distinct(listEquals);
 
   @override
   Stream<bool> watchIsSubscribed(String feedUrl) {

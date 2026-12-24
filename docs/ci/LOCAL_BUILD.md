@@ -33,11 +33,15 @@ CI builds PR APKs this way.
 ## Checks (same as CI)
 
 ```sh
-git ls-files '*.dart' | grep -vE '\.(g|freezed|mocks)\.dart$' | xargs dart format --output=none --set-exit-if-changed
+git ls-files -z -- '*.dart' \
+  | grep -zvE '\.(g|freezed|mocks|gr|config)\.dart$|^lib/generated/|\.pb(json|enum|server)?\.dart$' \
+  | xargs -0 --no-run-if-empty dart format --output=none --set-exit-if-changed
 flutter analyze
 flutter test
-cd packages/podcast_core && dart pub get && dart analyze --fatal-infos && dart test
+(cd packages/podcast_core && dart pub get && dart analyze --fatal-infos && dart test)
 ```
+
+On standard desktop hosts (Linux, macOS, Windows), `flutter test` runs the full app suite locally (including DB tests via `sqflite_common_ffi`, controller/provider tests, and widget tests), and `dart test` in `packages/podcast_core` runs the pure-Dart suite. On an Android host, `sqflite_common_ffi`/`sqlite3` 3.x build hooks do not run, so DB tests run in CI only. The format command and subshell syntax above assume a POSIX shell (on Windows, run them in Git Bash or WSL; in PowerShell, use `Push-Location packages/podcast_core` / `Pop-Location`).
 
 Drop `--output=none --set-exit-if-changed` to apply formatting instead of just checking it.
 

@@ -46,6 +46,16 @@ class PodcastCard extends StatelessWidget {
       0.0,
       (usable - crossAxisSpacing * (count - 1)) / count,
     );
+    return rowExtent(context: context, width: tileWidth, hasRank: hasRank);
+  }
+
+  /// Computes the height needed for a fixed-[width] card (square artwork plus
+  /// scaled text) without overflowing up to 200% text scale.
+  static double rowExtent({
+    required BuildContext context,
+    double width = Sizes.artCardCompact,
+    bool hasRank = false,
+  }) {
     final scaler = MediaQuery.textScalerOf(context);
     final largeText = scaler.scale(1.0) > 1.3;
     final titleLines = largeText ? 1 : 2;
@@ -63,7 +73,7 @@ class PodcastCard extends StatelessWidget {
             (rankStyle?.fontSize ?? 24.0) * (rankStyle?.height ?? 1.33),
           )
         : 0.0;
-    return tileWidth + Space.sm + rankExtra + textHeight + Space.sm;
+    return width + Space.sm + rankExtra + textHeight + Space.sm;
   }
 
   @override
