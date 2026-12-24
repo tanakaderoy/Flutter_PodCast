@@ -84,4 +84,46 @@ void main() {
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
   });
+
+  testWidgets('fold/unfold swaps bar and rail without losing state', (
+    tester,
+  ) async {
+    final container = await pumpApp(tester);
+    routerOf(container).go('/search?q=news');
+    await settle(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Library'),
+      ),
+    );
+    await settle(tester);
+    final before = tester.element(find.text('No shows yet'));
+
+    tester.view.physicalSize = const Size(1000, 800);
+    await settle(tester);
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(tester.element(find.text('No shows yet')), same(before));
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.text('Search'),
+      ),
+    );
+    await settle(tester);
+    expect(
+      routerOf(container).routerDelegate.currentConfiguration.uri.toString(),
+      '/search?q=news',
+    );
+
+    tester.view.physicalSize = const Size(412, 892);
+    await settle(tester);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(
+      routerOf(container).routerDelegate.currentConfiguration.uri.toString(),
+      '/search?q=news',
+    );
+  });
 }

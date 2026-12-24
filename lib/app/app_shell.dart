@@ -23,18 +23,16 @@ class AppShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Window size class, re-evaluated on every resize (fold/unfold,
+    // multi-window). One tree for both layouts: the branch navigators keep
+    // their state because the content subtree is keyed and never re-parented.
     final wide = MediaQuery.sizeOf(context).width >= Breakpoints.medium;
-    final content = Column(
-      children: [
-        Expanded(child: navigationShell),
-        const MiniPlayerSlot(),
-      ],
-    );
-    if (wide) {
-      return Scaffold(
-        body: Row(
-          children: [
+    return Scaffold(
+      body: Row(
+        children: [
+          if (wide)
             NavigationRail(
+              key: const ValueKey('rail'),
               selectedIndex: navigationShell.currentIndex,
               onDestinationSelected: (i) => _onSelect(ref, i),
               destinations: [
@@ -46,25 +44,31 @@ class AppShell extends ConsumerWidget {
                   ),
               ],
             ),
-            Expanded(child: content),
-          ],
-        ),
-      );
-    }
-    return Scaffold(
-      body: content,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: navigationShell.currentIndex,
-        onDestinationSelected: (i) => _onSelect(ref, i),
-        destinations: [
-          for (final d in shellDestinations)
-            NavigationDestination(
-              icon: Icon(d.icon),
-              selectedIcon: Icon(d.selectedIcon),
-              label: d.label,
+          Expanded(
+            key: const ValueKey('content'),
+            child: Column(
+              children: [
+                Expanded(child: navigationShell),
+                const MiniPlayerSlot(),
+              ],
             ),
+          ),
         ],
       ),
+      bottomNavigationBar: wide
+          ? null
+          : NavigationBar(
+              selectedIndex: navigationShell.currentIndex,
+              onDestinationSelected: (i) => _onSelect(ref, i),
+              destinations: [
+                for (final d in shellDestinations)
+                  NavigationDestination(
+                    icon: Icon(d.icon),
+                    selectedIcon: Icon(d.selectedIcon),
+                    label: d.label,
+                  ),
+              ],
+            ),
     );
   }
 }
