@@ -109,6 +109,37 @@ void main() {
     ]);
   });
 
+  group('leaveDownloadedFile', () {
+    test('reloads the loaded episode at the same position and state', () async {
+      final ep = testEpisode(feed, 1);
+      await engine.playEpisode(ep, autoplay: true);
+      engine.emit(
+        engine.currentSnapshot.copyWith(position: const Duration(seconds: 42)),
+      );
+      engine.calls.clear();
+      await leaveDownloadedFile(engine, ep.id);
+      expect(engine.calls, ['playEpisode:${ep.id}']);
+      expect(engine.lastStartAt, const Duration(seconds: 42));
+      expect(engine.lastAutoplay, isTrue);
+    });
+
+    test('stops playback when the stream cannot load', () async {
+      final ep = testEpisode(feed, 1);
+      await engine.playEpisode(ep, autoplay: true);
+      engine.calls.clear();
+      engine.playError = StateError('offline');
+      await leaveDownloadedFile(engine, ep.id);
+      expect(engine.calls, contains('stop'));
+    });
+
+    test('ignores other episodes', () async {
+      await engine.playEpisode(testEpisode(feed, 1));
+      engine.calls.clear();
+      await leaveDownloadedFile(engine, testEpisode(feed, 2).id);
+      expect(engine.calls, isEmpty);
+    });
+  });
+
   test(
     'playEpisodeAt throws for unknown episodes, tryPlayEpisodeAt is false',
     () async {

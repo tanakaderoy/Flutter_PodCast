@@ -162,3 +162,26 @@ class PlayerController extends Notifier<void> {
 
   Future<void> saveProgressNow() => _engine.saveProgress();
 }
+
+/// Moves playback of [episodeId] off its downloaded file (about to be
+/// deleted) onto the stream, keeping position and play state. Stops playback
+/// when the stream cannot be loaded. Does nothing for other episodes.
+Future<void> leaveDownloadedFile(
+  PlaybackEngine engine,
+  String episodeId,
+) async {
+  final now = engine.currentNowPlaying;
+  if (now == null || now.episode.id != episodeId) return;
+  final snapshot = engine.currentSnapshot;
+  try {
+    await engine.playEpisode(
+      now.episode,
+      podcast: now.podcast,
+      startAt: snapshot.position,
+      autoplay: snapshot.playing,
+    );
+  } on Object catch (e) {
+    Logger('PlayerController').warning('Could not stream $episodeId', e);
+    await engine.stop();
+  }
+}

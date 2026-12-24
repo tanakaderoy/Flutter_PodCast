@@ -2,7 +2,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/preferences/app_preferences.dart';
+import 'package:pod_cast_app/core/preferences/key_value_store.dart';
 import 'package:pod_cast_app/core/theme/app_theme.dart';
+import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/podcast/presentation/episode_actions.dart';
@@ -44,6 +47,14 @@ void main() {
             linkOpenerProvider.overrideWithValue((_, uri) async {
               opened.add(uri);
             }),
+          appPreferencesProvider.overrideWithValue(
+            AppPreferences(InMemoryKeyValueStore(onboardingDone: true)),
+          ),
+          downloadRepositoryProvider.overrideWithValue(
+            FakeDownloadRepository(),
+          ),
+          downloadEngineProvider.overrideWithValue(FakeDownloadEngine()),
+          downloadFilesProvider.overrideWithValue(FakeDownloadFiles()),
         ],
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
