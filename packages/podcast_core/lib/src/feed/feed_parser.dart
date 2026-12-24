@@ -137,6 +137,7 @@ final class FeedParser {
             url: url,
             type: _attr(t, 'type') ?? '',
             language: _attr(t, 'language'),
+            rel: _attr(t, 'rel'),
           ),
     ];
     return Episode(
