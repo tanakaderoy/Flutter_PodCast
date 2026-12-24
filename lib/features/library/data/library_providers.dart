@@ -25,6 +25,10 @@ final recentShowsProvider = StreamProvider<List<Podcast>>(
   (ref) => ref.watch(libraryRepositoryProvider).watchRecentShows(),
 );
 
+final unplayedCountsProvider = StreamProvider<Map<String, int>>(
+  (ref) => ref.watch(libraryRepositoryProvider).watchUnplayedCounts(),
+);
+
 final isSubscribedProvider = StreamProvider.family<bool, String>(
   (ref, feedUrl) =>
       ref.watch(libraryRepositoryProvider).watchIsSubscribed(feedUrl),

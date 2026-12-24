@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:pod_cast_app/core/database/table_change_bus.dart';
 import 'package:pod_cast_app/features/library/domain/library_repository.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_mappers.dart';
@@ -48,6 +48,31 @@ LIMIT ?
         return rows.map(PodcastMappers.podcast).toList();
       })
       .distinct(listEquals);
+
+  @override
+  Stream<Map<String, int>> watchUnplayedCounts() => _bus
+      .watch(const {'podcasts', 'episodes', 'episode_state'}, () async {
+        final rows = await _db.rawQuery('''
+SELECT p.feed_url AS feed_url, COUNT(*) AS unplayed
+FROM podcasts p
+JOIN episodes e ON e.feed_url = p.feed_url
+  AND e.published_at >= COALESCE(
+    (SELECT MAX(latest.published_at)
+     FROM episodes latest
+     WHERE latest.feed_url = p.feed_url
+       AND latest.published_at <= p.subscribed_at),
+    p.subscribed_at
+  )
+LEFT JOIN episode_state s ON s.episode_id = e.id
+WHERE p.subscribed = 1 AND COALESCE(s.played, 0) = 0
+GROUP BY p.feed_url
+''');
+        return {
+          for (final r in rows) r['feed_url']! as String: r['unplayed']! as int,
+        };
+      })
+      // Progress ticks re-run the query without changing the counts.
+      .distinct(mapEquals);
 
   @override
   Stream<bool> watchIsSubscribed(String feedUrl) {

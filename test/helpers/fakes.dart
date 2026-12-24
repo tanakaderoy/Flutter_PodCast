@@ -257,6 +257,7 @@ class FakeLibraryRepository implements LibraryRepository {
   final subscribed = <String, Podcast>{};
   final subscribedAt = <String, int>{};
   final lastPlayedAt = <String, int>{};
+  final unplayed = <String, int>{};
   var _seq = 0;
   final _changes = StreamController<void>.broadcast();
 
@@ -266,6 +267,15 @@ class FakeLibraryRepository implements LibraryRepository {
   @override
   Stream<List<Podcast>> watchSubscriptions() =>
       _watch(() => subscribed.values.toList().reversed.toList());
+
+  @override
+  Stream<Map<String, int>> watchUnplayedCounts() => _watch(() => {...unplayed});
+
+  /// Sets a show's unplayed count and notifies watchers.
+  void setUnplayed(String feedUrl, int count) {
+    unplayed[feedUrl] = count;
+    _changes.add(null);
+  }
 
   @override
   Stream<List<Podcast>> watchRecentShows({int limit = 12}) => _watch(() {
