@@ -8,6 +8,7 @@ import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/network/http_providers.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
+import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 
 import 'fakes.dart';
 
@@ -29,6 +30,7 @@ Future<ProviderContainer> pumpApp(
         AppPreferences(store ?? InMemoryKeyValueStore(onboardingDone: true)),
       ),
       itunesApiProvider.overrideWithValue(itunes ?? FakeItunesApi()),
+      podcastRepositoryProvider.overrideWithValue(FakePodcastRepository()),
       ...overrides,
     ],
   );
