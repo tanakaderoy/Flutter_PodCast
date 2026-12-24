@@ -1,6 +1,6 @@
 import 'package:meta/meta.dart';
 
-/// A chapter marker (Podcasting 2.0 JSON chapters or Podlove Simple Chapters).
+/// A chapter marker (Podcasting 2.0 JSON chapters).
 @immutable
 final class Chapter {
   const Chapter({

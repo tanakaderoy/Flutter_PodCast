@@ -1,10 +1,7 @@
 import 'dart:convert';
 
 import 'package:meta/meta.dart';
-import 'package:xml/xml.dart';
 
-import '../feed/feed_parser.dart' show FeedNamespaces;
-import '../feed/itunes_duration.dart';
 import '../models/chapter.dart';
 import '../net/safe_url.dart';
 import '../result.dart';
@@ -126,7 +123,7 @@ final class ChapterList {
       '${title != null ? ', $title' : ''})';
 }
 
-/// Parser for Podcasting 2.0 JSON chapters and Podlove Simple Chapters XML.
+/// Parser for Podcasting 2.0 JSON chapters.
 final class ChaptersParser {
   const ChaptersParser();
 
@@ -186,69 +183,6 @@ final class ChaptersParser {
         podcastName: _optionalText(decoded['podcastName'], maxTitleLength),
       ),
     );
-  }
-
-  /// Parses a Podlove Simple Chapters XML document or fragment.
-  ///
-  /// Elements are matched strictly by the [FeedNamespaces.podloveChapters]
-  /// namespace URI, never by prefix.
-  Result<ChapterList> parsePodloveXml(String xml) {
-    final XmlDocument doc;
-    try {
-      doc = XmlDocument.parse(_stripBomAndLeadingWhitespace(xml));
-    } on XmlException catch (e) {
-      return Err(ParseFailure('Invalid XML: ${e.message}'));
-    }
-    try {
-      final root = doc.rootElement;
-      final XmlElement? chaptersElement;
-      if (root.localName == 'chapters' &&
-          root.namespaceUri == FeedNamespaces.podloveChapters) {
-        chaptersElement = root;
-      } else {
-        chaptersElement = root
-            .findAllElements(
-              'chapters',
-              namespaceUri: FeedNamespaces.podloveChapters,
-            )
-            .firstOrNull;
-      }
-      if (chaptersElement == null) {
-        return const Err(ParseFailure('Missing Podlove chapters element'));
-      }
-      final chapters = <Chapter>[];
-      for (final el in chaptersElement.findElements(
-        'chapter',
-        namespaceUri: FeedNamespaces.podloveChapters,
-      )) {
-        final start = parseItunesDuration(el.getAttribute('start'));
-        if (start == null) continue;
-        final rawTitle = el.getAttribute('title');
-        final title = rawTitle == null
-            ? ''
-            : _cap(rawTitle.trim(), maxTitleLength);
-        chapters.add(
-          Chapter(
-            start: start,
-            title: title,
-            url: SafeUrl.parse(el.getAttribute('href'))?.toString(),
-            imageUrl: SafeUrl.httpsString(el.getAttribute('image')),
-          ),
-        );
-        if (chapters.length >= maxChapters) break;
-      }
-      return Ok(
-        ChapterList(
-          chapters: chapters,
-          version: _optionalText(
-            chaptersElement.getAttribute('version'),
-            maxTitleLength,
-          ),
-        ),
-      );
-    } on XmlException catch (e) {
-      return Err(ParseFailure('Malformed chapters XML: ${e.message}'));
-    }
   }
 }
 
