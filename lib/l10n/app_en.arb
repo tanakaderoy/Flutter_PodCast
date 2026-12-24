@@ -422,6 +422,34 @@
   "@notificationChannelName": {
     "description": "Android media notification channel name."
   },
+  "timestampSemantics": "Play from {time}",
+  "@timestampSemantics": {
+    "description": "Screen reader label of a tappable timestamp in show notes.",
+    "placeholders": {"time": {"type": "String"}}
+  },
+  "shareTooltip": "Share",
+  "@shareTooltip": {
+    "description": "Tooltip of the share button."
+  },
+  "shareEpisode": "Share episode",
+  "@shareEpisode": {
+    "description": "Menu item that shares the episode."
+  },
+  "shareAtCurrentTime": "Share at {time}",
+  "@shareAtCurrentTime": {
+    "description": "Menu item that shares the episode at the current playback time.",
+    "placeholders": {"time": {"type": "String"}}
+  },
+  "shareHeadline": "{episode} - {podcast}",
+  "@shareHeadline": {
+    "description": "First line of shared text: episode title and podcast name.",
+    "placeholders": {"episode": {"type": "String"}, "podcast": {"type": "String"}}
+  },
+  "shareHeadlineAt": "{headline} (at {time})",
+  "@shareHeadlineAt": {
+    "description": "First line of shared text when sharing at a timestamp.",
+    "placeholders": {"headline": {"type": "String"}, "time": {"type": "String"}}
+  },
   "playerBufferingTooltip": "Buffering",
   "@playerBufferingTooltip": {
     "description": "Tooltip of the play/pause button while buffering and paused."

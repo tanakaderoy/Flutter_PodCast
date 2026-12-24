@@ -16,6 +16,7 @@ import 'package:pod_cast_app/features/player/presentation/play_pause_button.dart
 import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/skip_icon.dart';
+import 'package:pod_cast_app/features/podcast/presentation/share_button.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 
@@ -101,24 +102,32 @@ class NowPlayingScreen extends ConsumerWidget {
             children: [
               SizedBox(
                 height: _topBarHeight,
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: SizedBox.square(
-                    dimension: _topBarHeight,
-                    child: Center(
-                      child: IconButton(
-                        tooltip: context.l10n.playerCloseTooltip,
-                        icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                        onPressed: () {
-                          if (panel != null) {
-                            panel.handle.collapse();
-                          } else {
-                            unawaited(Navigator.of(context).maybePop());
-                          }
-                        },
+                child: Row(
+                  children: [
+                    SizedBox.square(
+                      dimension: _topBarHeight,
+                      child: Center(
+                        child: IconButton(
+                          tooltip: context.l10n.playerCloseTooltip,
+                          icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                          onPressed: () {
+                            if (panel != null) {
+                              panel.handle.collapse();
+                            } else {
+                              unawaited(Navigator.of(context).maybePop());
+                            }
+                          },
+                        ),
                       ),
                     ),
-                  ),
+                    const Spacer(),
+                    if (now != null)
+                      ShareButton(
+                        episode: now.episode,
+                        podcast: now.podcast,
+                        alwaysAtCurrentTime: true,
+                      ),
+                  ],
                 ),
               ),
               Expanded(
