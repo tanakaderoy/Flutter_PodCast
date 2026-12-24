@@ -18,6 +18,7 @@ import 'package:pod_cast_app/features/player/presentation/player_panel_controlle
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/skip_icon.dart';
 import 'package:pod_cast_app/features/podcast/presentation/share_button.dart';
+import 'package:pod_cast_app/features/queue/presentation/queue_button.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 
@@ -272,6 +273,8 @@ class _PortraitBody extends StatelessWidget {
             playSize: Sizes.playButtonLarge,
             gap: Space.xl,
           ),
+          const SizedBox(height: Space.md),
+          const UpNextButton(),
           SizedBox(
             width: double.infinity,
             child: _BlockPanelDrag(
@@ -351,6 +354,8 @@ class _LandscapeBody extends StatelessWidget {
                       gap: veryShort ? Space.md : Space.xl,
                     ),
                   ),
+                  SizedBox(height: veryShort ? 0 : Space.sm),
+                  const UpNextButton(),
                   SizedBox(
                     width: double.infinity,
                     child: _BlockPanelDrag(

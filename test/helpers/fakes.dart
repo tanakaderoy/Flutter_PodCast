@@ -14,6 +14,7 @@ import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/domain/playback_engine.dart';
 import 'package:pod_cast_app/features/player/domain/progress_store.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
+import 'package:pod_cast_app/features/queue/domain/queue_repository.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 /// In-memory [ItunesApi].
@@ -511,5 +512,101 @@ class FakeDownloadFiles implements DownloadFiles {
       throw StateError('cannot delete $absolutePath');
     }
     sizes.remove(absolutePath);
+  }
+}
+
+/// In-memory [QueueRepository]; queue episodes with [seed].
+class FakeQueueRepository implements QueueRepository {
+  final queued = <QueuedEpisode>[];
+  final _changes = StreamController<void>.broadcast(sync: true);
+
+  /// Episodes [playNext] and [addLast] can find.
+  final known = <String, QueuedEpisode>{};
+
+  List<String> get ids => [for (final q in queued) q.episode.id];
+
+  void seed(List<Episode> episodes, {Podcast? podcast}) {
+    for (final e in episodes) {
+      final q = QueuedEpisode(e, podcast: podcast);
+      known[e.id] = q;
+      queued.add(q);
+    }
+    _changes.add(null);
+  }
+
+  @override
+  Stream<List<QueuedEpisode>> watch() => currentThen(
+    () => List.of(queued),
+    _changes.stream.map((_) => List.of(queued)),
+  );
+
+  @override
+  Future<List<QueuedEpisode>> items() async => List.of(queued);
+
+  QueuedEpisode _take(String id) {
+    final found =
+        known[id] ?? QueuedEpisode(testEpisode('https://feeds.test/a.xml', 1));
+    queued.removeWhere((q) => q.episode.id == id);
+    return found;
+  }
+
+  @override
+  Future<void> playNext(String episodeId) async {
+    queued.insert(0, _take(episodeId));
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> addLast(String episodeId) async {
+    final item = _take(episodeId);
+    queued.add(item);
+    _changes.add(null);
+  }
+
+  @override
+  Future<QueueSlot?> remove(String episodeId) async {
+    final i = ids.indexOf(episodeId);
+    if (i < 0) return null;
+    queued.removeAt(i);
+    _changes.add(null);
+    return (episodeId: episodeId, sortKey: i.toDouble(), addedAt: 0);
+  }
+
+  @override
+  Future<void> reorder(List<String> episodeIds) async {
+    final byId = {for (final q in queued) q.episode.id: q};
+    var next = 0;
+    final listed = episodeIds.toSet();
+    final ordered = [
+      for (final q in queued)
+        listed.contains(q.episode.id) ? byId[episodeIds[next++]]! : q,
+    ];
+    queued
+      ..clear()
+      ..addAll(ordered);
+    _changes.add(null);
+  }
+
+  @override
+  Future<List<QueueSlot>> clear() async {
+    final slots = [
+      for (final (i, id) in ids.indexed)
+        (episodeId: id, sortKey: i.toDouble(), addedAt: 0),
+    ];
+    queued.clear();
+    _changes.add(null);
+    return slots;
+  }
+
+  @override
+  Future<void> restore(List<QueueSlot> slots) async {
+    for (final s in slots) {
+      if (ids.contains(s.episodeId)) continue;
+      queued.insert(
+        math.min(s.sortKey.toInt(), queued.length),
+        known[s.episodeId]!,
+      );
+    }
+    _changes.add(null);
   }
 }

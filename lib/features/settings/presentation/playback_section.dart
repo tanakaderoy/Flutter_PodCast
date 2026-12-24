@@ -73,7 +73,16 @@ class PlaybackSection extends ConsumerWidget {
         ),
         // #10 extends playback with skip silence and volume boost toggles.
         // #11 extends playback with resume rewind and sleep timer defaults.
-        // #7 adds the "Continue playing" switch once there is an Up next queue.
+        SwitchListTile(
+          secondary: const Icon(Icons.queue_music_rounded),
+          title: Text(l10n.settingsContinuousPlaybackTitle),
+          subtitle: Text(l10n.settingsContinuousPlaybackSubtitle),
+          value: playback.continuousPlayback,
+          onChanged: (value) {
+            unawaited(AppHaptics.selectionClick());
+            unawaited(controller.setContinuousPlayback(value));
+          },
+        ),
       ],
     );
   }

@@ -16,8 +16,8 @@ import 'package:pod_cast_app/features/onboarding/presentation/welcome_screen.dar
 import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/podcast/presentation/episode_screen.dart';
 import 'package:pod_cast_app/features/podcast/presentation/podcast_screen.dart';
+import 'package:pod_cast_app/features/queue/presentation/queue_screen.dart';
 import 'package:pod_cast_app/features/settings/presentation/settings_screen.dart';
-import 'package:pod_cast_app/ui/components/placeholder_screen.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 /// Route paths and builders.
@@ -120,8 +120,7 @@ List<RouteBase> _rootRoutes(
   GoRoute(
     path: Routes.queue,
     parentNavigatorKey: rootNavigatorKey,
-    builder: (context, state) =>
-        PlaceholderScreen(title: context.l10n.placeholderUpNext),
+    builder: (context, state) => const QueueScreen(),
   ),
   GoRoute(
     path: Routes.downloads,

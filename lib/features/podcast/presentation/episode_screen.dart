@@ -14,6 +14,7 @@ import 'package:pod_cast_app/features/podcast/data/notes_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/podcast/presentation/episode_actions.dart';
 import 'package:pod_cast_app/features/podcast/presentation/share_button.dart';
+import 'package:pod_cast_app/features/queue/presentation/queue_button.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 import 'package:pod_cast_app/ui/components/episode_row.dart';
@@ -32,6 +33,7 @@ class EpisodeScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         actions: [
+          if (episode.value case final e?) QueueButton(episodeId: e.id),
           if (episode.value case final e?)
             ShareButton(
               episode: e,

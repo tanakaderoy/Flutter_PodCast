@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:just_audio/just_audio.dart';
 import 'package:logging/logging.dart';
 import 'package:pod_cast_app/core/utils/streams.dart';
@@ -9,13 +10,11 @@ import 'package:pod_cast_app/features/player/domain/playback_engine.dart';
 import 'package:pod_cast_app/features/player/domain/progress_policy.dart';
 import 'package:pod_cast_app/features/player/domain/progress_store.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
+import 'package:pod_cast_app/features/queue/domain/queue_repository.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 /// Returns a local file for a downloaded episode (#8); foundation: none.
 typedef LocalFileResolver = Future<String?> Function(String episodeId);
-
-/// Next episode to auto-play on completion (#7); foundation: none.
-typedef NextInQueue = Future<Episode?> Function();
 
 /// An episode paused at a position without its audio in the player.
 typedef _Held = ({NowPlaying now, Duration position, Duration? duration});
@@ -32,11 +31,14 @@ class PodcastAudioHandler extends BaseAudioHandler
     required this._skipBack,
     this._skipForwardLabel,
     this._skipBackLabel,
+    this._skipNextLabel,
     this._localFiles,
-    this._nextInQueue,
+    this._queue,
+    bool Function()? continuousPlayback,
     DateTime Function()? clock,
     AudioPlayer? player,
   }) : _store = progressStore,
+       _continuousPlayback = continuousPlayback ?? (() => true),
        _clock = clock ?? DateTime.now,
        _player = player ?? AudioPlayer() {
     _subs.add(_player.playbackEventStream.listen(_onEvent, onError: _onError));
@@ -56,6 +58,14 @@ class PodcastAudioHandler extends BaseAudioHandler
         if (_player.playing) unawaited(_maybeSave());
       }),
     );
+    if (_queue case final upNext?) {
+      _subs.add(
+        upNext.watch().listen(
+          _onQueue,
+          onError: (Object e) => _log.warning('Reading Up next failed', e),
+        ),
+      );
+    }
   }
 
   static final _log = Logger('PodcastAudioHandler');
@@ -67,8 +77,15 @@ class PodcastAudioHandler extends BaseAudioHandler
   /// Localized notification control labels for an interval in seconds.
   final String Function(int seconds)? _skipForwardLabel;
   final String Function(int seconds)? _skipBackLabel;
+  final String? Function()? _skipNextLabel;
   final LocalFileResolver? _localFiles;
-  final NextInQueue? _nextInQueue;
+
+  /// Up next (#7). The database drives the order; this only follows it.
+  final QueueRepository? _queue;
+
+  /// Whether the next queued episode starts when one ends.
+  final bool Function() _continuousPlayback;
+  List<QueuedEpisode> _queued = const [];
   final DateTime Function() _clock;
   final AudioPlayer _player;
   final _subs = <StreamSubscription<Object?>>[];
@@ -178,12 +195,15 @@ class PodcastAudioHandler extends BaseAudioHandler
 
   /// Loads [next], or with [resume] the held [_current] again at its
   /// position. A newer request silently supersedes this one. On failure the
-  /// previous episode is back, paused where it was, and the error is thrown.
+  /// previous episode is back, paused where it was, and the error is thrown;
+  /// with [holdOnFailure] [next] stays instead, on hold, so that [play] tries
+  /// it again.
   Future<void> _load(
     NowPlaying next, {
     Duration? startAt,
     bool autoplay = true,
     bool resume = false,
+    bool holdOnFailure = false,
   }) async {
     final request = ++_requests;
     final episode = next.episode;
@@ -232,8 +252,9 @@ class PodcastAudioHandler extends BaseAudioHandler
       final fallback = _fallback;
       _fallback = null;
       _loading = false;
-      _failed = resume && _playWhenLoaded;
-      if (!resume) {
+      final keep = resume || holdOnFailure;
+      _failed = keep && _playWhenLoaded;
+      if (!keep) {
         _current = fallback?.now;
         _lastPosition = fallback?.position ?? Duration.zero;
         _heldDuration = fallback?.duration;
@@ -248,6 +269,8 @@ class PodcastAudioHandler extends BaseAudioHandler
     _loading = false;
     _fallback = null;
     _sourceLoaded = true;
+    // It is playing now, so it is no longer up next.
+    unawaited(_dequeue(episode.id));
     // The user may have moved the slider meanwhile.
     if (wanted != start) unawaited(_quietly(() => _player.seek(wanted)));
     _updateItemDuration(_player.duration);
@@ -458,16 +481,128 @@ class PodcastAudioHandler extends BaseAudioHandler
     _completed = true;
     final requests = _requests;
     await _write(now, Duration.zero, _duration, true);
-    final next = await _nextInQueue?.call();
+    final advanced = _continuousPlayback() && await _advance(requests);
     // Something else was chosen meanwhile.
-    if (requests != _requests) return;
-    if (next != null) {
-      await _quietly(() => playEpisode(next));
-    } else {
-      await _player.pause();
-      await _player.seek(Duration.zero);
+    if (advanced || requests != _requests) return;
+    await _player.pause();
+    await _player.seek(Duration.zero);
+  }
+
+  // ---- Up next --------------------------------------------------------------
+
+  /// Plays the first queued episode. False if there is none; true also when a
+  /// newer request came first. One that cannot be loaded (offline) stays on
+  /// hold, and queued, with the error shown.
+  Future<bool> _advance(int requests) async {
+    final upNext = _queue;
+    if (upNext == null) return false;
+    final List<QueuedEpisode> items;
+    try {
+      items = await upNext.items();
+    } on Exception catch (e) {
+      _log.warning('Reading Up next failed', e);
+      return false;
+    }
+    if (requests != _requests) return true;
+    for (final item in items) {
+      if (item.episode.id == _current?.episode.id) continue;
+      try {
+        await _load(
+          NowPlaying(episode: item.episode, podcast: item.podcast),
+          startAt: item.startAt,
+          holdOnFailure: true,
+        );
+      } on ArgumentError {
+        // Its audio can never be played: skip it for good.
+        await _dequeue(item.episode.id);
+        continue;
+      } on Object {
+        // Logged; the snapshot tells the UI.
+      }
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> _dequeue(String episodeId) async {
+    try {
+      await _queue?.remove(episodeId);
+    } on Exception catch (e) {
+      _log.warning('Updating Up next failed', e);
     }
   }
+
+  /// Skip next from the notification, lock screen or headset.
+  @override
+  Future<void> skipToNext() async {
+    final skipped = _current?.episode.id;
+    final waiting = _queued.any((i) => i.episode.id != skipped);
+    if (!waiting) return;
+    // Skipping an episode that never got to play takes it off the queue.
+    if (skipped != null) await _dequeue(skipped);
+    await _advance(_requests);
+  }
+
+  @override
+  Future<void> skipToQueueItem(int index) async {
+    final items = queue.value;
+    if (index < 0 || index >= items.length) return;
+    final id = items[index].id;
+    if (id == _current?.episode.id) return play();
+    for (final item in _queued) {
+      if (item.episode.id != id) continue;
+      await _quietly(
+        () => playEpisode(
+          item.episode,
+          podcast: item.podcast,
+          startAt: item.startAt,
+        ),
+      );
+      return;
+    }
+  }
+
+  void _onQueue(List<QueuedEpisode> items) {
+    final changed = !listEquals(
+      [for (final i in items) i.episode.id],
+      [for (final i in _queued) i.episode.id],
+    );
+    _queued = items;
+    if (!changed) return;
+    _publishQueue();
+    // Shows or hides the skip-next control.
+    if (_current != null) _publish();
+  }
+
+  /// The system's view of the queue: the loaded episode, then what follows.
+  void _publishQueue() {
+    final now = _current;
+    queue.add([
+      if (now != null) _mediaItem(now.episode, now.podcast, now.artworkUrl),
+      for (final i in _queued)
+        if (i.episode.id != now?.episode.id)
+          _mediaItem(
+            i.episode,
+            i.podcast,
+            i.episode.artworkUrl ?? i.podcast?.artworkUrl,
+          ),
+    ]);
+  }
+
+  static MediaItem _mediaItem(
+    Episode episode,
+    Podcast? podcast,
+    String? artworkUrl, {
+    Duration? duration,
+  }) => MediaItem(
+    id: episode.id,
+    title: episode.title,
+    album: podcast?.title,
+    artist: podcast?.author,
+    artUri: SafeUrl.parseHttps(artworkUrl),
+    duration: duration ?? episode.duration,
+    extras: {'feedUrl': episode.feedUrl},
+  );
 
   void _onDuration(Duration? d) {
     _updateItemDuration(d);
@@ -523,16 +658,14 @@ class PodcastAudioHandler extends BaseAudioHandler
     mediaItem.add(
       now == null
           ? null
-          : MediaItem(
-              id: now.episode.id,
-              title: now.episode.title,
-              album: now.podcast?.title,
-              artist: now.podcast?.author,
-              artUri: SafeUrl.parseHttps(now.artworkUrl),
+          : _mediaItem(
+              now.episode,
+              now.podcast,
+              now.artworkUrl,
               duration: _heldDuration,
-              extras: {'feedUrl': now.episode.feedUrl},
             ),
     );
+    _publishQueue();
   }
 
   /// Publishes the state of [_current]. While its audio is not in the
@@ -588,6 +721,8 @@ class PodcastAudioHandler extends BaseAudioHandler
           _labelled(MediaControl.rewind, _skipBackLabel, _skipBack),
           if (playing) MediaControl.pause else MediaControl.play,
           _labelled(MediaControl.fastForward, _skipForwardLabel, _skipForward),
+          if (_queued.any((i) => i.episode.id != _current?.episode.id))
+            _nextControl(),
         ],
         systemActions: {
           MediaAction.seek,
@@ -606,6 +741,15 @@ class PodcastAudioHandler extends BaseAudioHandler
         bufferedPosition: buffered,
         speed: _player.speed,
       ),
+    );
+  }
+
+  MediaControl _nextControl() {
+    const control = MediaControl.skipToNext;
+    return MediaControl(
+      androidIcon: control.androidIcon,
+      label: _skipNextLabel?.call() ?? control.label,
+      action: control.action,
     );
   }
 

@@ -919,4 +919,167 @@ void main() {
       expect(player.uris.single, Uri.file('/data/episodes/x.mp3'));
     });
   });
+
+  group('Up next', () {
+    late FakeQueueRepository queue;
+    var continuous = true;
+
+    final first = testEpisode(feed, 1);
+    final second = testEpisode(feed, 2);
+    final third = testEpisode(feed, 3);
+
+    setUp(() async {
+      await handler.dispose();
+      player = _FakeAudioPlayer();
+      queue = FakeQueueRepository();
+      continuous = true;
+      handler = PodcastAudioHandler(
+        progressStore: store,
+        skipForward: () => const Duration(seconds: 30),
+        skipBack: () => const Duration(seconds: 10),
+        clock: () => now,
+        player: player,
+        queue: queue,
+        continuousPlayback: () => continuous,
+      );
+    });
+
+    Future<void> finish() async {
+      player.emitCompleted();
+      await pumpEventQueue();
+    }
+
+    bool hasNextControl() => handler.playbackState.value.controls.any(
+      (c) => c.action == MediaAction.skipToNext,
+    );
+
+    test('a finished episode is followed by the first queued one', () async {
+      queue.seed([second, third]);
+      await handler.playEpisode(first);
+      await finish();
+
+      expect(handler.currentNowPlaying?.episode.id, second.id);
+      expect(handler.currentSnapshot.playing, isTrue);
+      expect(queue.ids, [third.id]);
+      expect(store.states[first.id]?.played, isTrue);
+    });
+
+    test('nothing follows with continuous playback off', () async {
+      continuous = false;
+      queue.seed([second]);
+      await handler.playEpisode(first);
+      await finish();
+
+      expect(handler.currentNowPlaying?.episode.id, first.id);
+      expect(handler.currentSnapshot.playing, isFalse);
+      expect(queue.ids, [second.id]);
+    });
+
+    test('an empty queue stops at the end', () async {
+      await handler.playEpisode(first);
+      await finish();
+
+      expect(handler.currentNowPlaying?.episode.id, first.id);
+      expect(player.calls, contains('seek:0:00:00.000000'));
+    });
+
+    test(
+      'a next episode that cannot load is held, queued and retried',
+      () async {
+        queue.seed([second, third]);
+        await handler.playEpisode(first);
+        player.setAudioSourceError = PlayerException(2, 'offline', null);
+        await finish();
+
+        expect(handler.currentNowPlaying?.episode.id, second.id);
+        expect(handler.currentSnapshot.failed, isTrue);
+        expect(handler.currentSnapshot.playing, isFalse);
+        expect(queue.ids, [second.id, third.id]);
+        expect(
+          handler.playbackState.value.processingState,
+          AudioProcessingState.ready,
+        );
+
+        player.setAudioSourceError = null;
+        await handler.play();
+        await pumpEventQueue();
+
+        expect(handler.currentSnapshot.playing, isTrue);
+        expect(queue.ids, [third.id]);
+      },
+    );
+
+    test('skipping a held episode that never played drops it', () async {
+      queue.seed([second, third]);
+      await handler.playEpisode(first);
+      player.setAudioSourceError = PlayerException(2, 'offline', null);
+      await finish();
+      player.setAudioSourceError = null;
+
+      await handler.skipToNext();
+      await pumpEventQueue();
+
+      expect(handler.currentNowPlaying?.episode.id, third.id);
+      expect(queue.ids, isEmpty);
+    });
+
+    test('an episode whose audio can never play is skipped', () async {
+      final bad = second.copyWith(audioUrl: 'ftp://cdn.test/2.mp3');
+      queue.seed([bad, third]);
+      await handler.playEpisode(first);
+      await finish();
+
+      expect(handler.currentNowPlaying?.episode.id, third.id);
+      expect(queue.ids, isEmpty);
+    });
+
+    test('skip next shows only with something queued', () async {
+      await handler.playEpisode(first);
+      expect(hasNextControl(), isFalse);
+
+      await queue.addLast(second.id);
+      queue.seed([third]);
+      await pumpEventQueue();
+      expect(hasNextControl(), isTrue);
+
+      await queue.clear();
+      await pumpEventQueue();
+      expect(hasNextControl(), isFalse);
+    });
+
+    test('skip next plays the queued episode where it was', () async {
+      queue.seed([second]);
+      await handler.playEpisode(first);
+      player.tick(const Duration(minutes: 4));
+      await handler.skipToNext();
+      await pumpEventQueue();
+
+      expect(handler.currentNowPlaying?.episode.id, second.id);
+      expect(store.states[first.id]?.position, const Duration(minutes: 4));
+      expect(queue.ids, isEmpty);
+    });
+
+    test('playing a queued episode takes it off the queue', () async {
+      queue.seed([second, third]);
+      await handler.playEpisode(third);
+      await pumpEventQueue();
+
+      expect(queue.ids, [second.id]);
+    });
+
+    test('the system queue lists the loaded episode, then up next', () async {
+      queue.seed([second, third]);
+      await handler.playEpisode(first);
+      await pumpEventQueue();
+
+      expect(
+        [for (final i in handler.queue.value) i.id],
+        [first.id, second.id, third.id],
+      );
+
+      await handler.skipToQueueItem(2);
+      await pumpEventQueue();
+      expect(handler.currentNowPlaying?.episode.id, third.id);
+    });
+  });
 }

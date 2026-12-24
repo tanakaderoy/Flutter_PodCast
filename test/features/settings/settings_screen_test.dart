@@ -423,6 +423,7 @@ void main() {
     await _scrollTo(tester, find.text('Delete all downloads'));
     expect(find.text('3.0 MB · 3 episodes'), findsOneWidget);
 
+    await _scrollTo(tester, find.text('Delete played downloads'));
     await tester.tap(find.text('Delete played downloads'));
     await settle(tester);
     expect(find.text('Delete played downloads?'), findsOneWidget);

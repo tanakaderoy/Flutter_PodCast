@@ -12,6 +12,7 @@ import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
 import 'package:pod_cast_app/features/downloads/presentation/download_button.dart';
 import 'package:pod_cast_app/features/downloads/presentation/download_messages.dart';
 import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
+import 'package:pod_cast_app/features/queue/presentation/queue_button.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 
@@ -181,6 +182,7 @@ class _DownloadTile extends ConsumerWidget {
                   ],
                 ),
               ),
+              QueueButton(episodeId: entry.episode.id),
               DownloadButton(episode: entry.episode),
             ],
           ),

@@ -25,6 +25,9 @@ import 'package:pod_cast_app/features/player/data/podcast_audio_handler.dart';
 import 'package:pod_cast_app/features/player/data/sqflite_progress_store.dart';
 import 'package:pod_cast_app/features/player/domain/progress_store.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
+import 'package:pod_cast_app/features/queue/data/queue_providers.dart';
+import 'package:pod_cast_app/features/queue/data/sqflite_queue_repository.dart';
+import 'package:pod_cast_app/features/queue/domain/queue_repository.dart';
 import 'package:pod_cast_app/firebase_options.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -48,8 +51,10 @@ Future<void> bootstrap() async {
     clock: DateTime.now,
     wifiOnly: () => appPrefs.downloadWifiOnly,
   );
+  final queue = SqfliteQueueRepository(db, bus);
   final engine = await _initAudio(
     SqfliteProgressStore(db, bus),
+    queue,
     appPrefs,
     downloads,
   );
@@ -64,6 +69,7 @@ Future<void> bootstrap() async {
         downloadManagerProvider.overrideWithValue(downloads),
         tableChangeBusProvider.overrideWithValue(bus),
         playbackEngineProvider.overrideWithValue(engine),
+        queueRepositoryProvider.overrideWithValue(queue),
         firebaseAvailableProvider.overrideWithValue(firebaseAvailable),
       ],
       child: const PodcastApp(),
@@ -75,12 +81,16 @@ Future<void> bootstrap() async {
 /// audio_service handler. Called exactly once.
 Future<PodcastAudioHandler> _initAudio(
   ProgressStore store,
+  QueueRepository queue,
   AppPreferences prefs,
   DownloadManager downloads,
 ) async {
   PodcastAudioHandler create() => PodcastAudioHandler(
     progressStore: store,
     localFiles: downloads.localFile,
+    queue: queue,
+    continuousPlayback: () => prefs.continuousPlayback,
+    skipNextLabel: () => deviceL10n().playerNextEpisode,
     skipForward: () => Duration(seconds: prefs.skipForwardSeconds),
     skipBack: () => Duration(seconds: prefs.skipBackSeconds),
     skipForwardLabel: (s) => deviceL10n().playerSkipForwardTooltip(s),

@@ -18,6 +18,7 @@ import 'package:pod_cast_app/features/player/presentation/player_providers.dart'
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 import 'package:pod_cast_app/features/podcast/presentation/episode_actions.dart';
+import 'package:pod_cast_app/features/queue/presentation/queue_button.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 import 'package:pod_cast_app/ui/components/episode_row.dart';
@@ -442,7 +443,13 @@ class EpisodeListItem extends ConsumerWidget {
       onTap: () =>
           context.push(Routes.episode(e.id, base: Routes.branchOf(context))),
       onPlay: () => togglePlayback(context, ref, e.id),
-      trailing: DownloadButton(episode: e),
+      trailing: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          DownloadButton(episode: e),
+          QueueButton(episodeId: e.id),
+        ],
+      ),
     );
   }
 }

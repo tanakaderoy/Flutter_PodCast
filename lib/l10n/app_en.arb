@@ -410,10 +410,6 @@
   "@placeholderComingSoon": {
     "description": "Body of placeholder screens."
   },
-  "placeholderUpNext": "Up next",
-  "@placeholderUpNext": {
-    "description": "Title of the queue placeholder screen."
-  },
   "notificationChannelName": "Playback",
   "@notificationChannelName": {
     "description": "Android media notification channel name."
@@ -835,10 +831,6 @@
   "placeholderComingSoon": "Coming soon.",
   "@placeholderComingSoon": {
     "description": "Body of placeholder screens."
-  },
-  "placeholderUpNext": "Up next",
-  "@placeholderUpNext": {
-    "description": "Title of the queue placeholder screen."
   },
   "notificationChannelName": "Playback",
   "@notificationChannelName": {
@@ -1587,5 +1579,127 @@
   "settingsSourceRepoSubtitle": "GitHub",
   "@settingsSourceRepoSubtitle": {
     "description": "Subtitle for the source repository row."
+  },
+  "queueTitle": "Up next",
+  "@queueTitle": {
+    "description": "Title of the queue screen and its entry points."
+  },
+  "queueNowPlaying": "Now playing",
+  "@queueNowPlaying": {
+    "description": "Heading of the loaded episode on the queue screen."
+  },
+  "queueNextHeading": "Next · {count, plural, =1{1 episode} other{{count} episodes}}",
+  "@queueNextHeading": {
+    "description": "Heading of the queued episodes.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "queueNextHeadingTime": "Next · {count, plural, =1{1 episode} other{{count} episodes}} · {time}",
+  "@queueNextHeadingTime": {
+    "description": "Heading of the queued episodes with total listening time left.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "queueButtonLabel": "{count, plural, =0{Up next} =1{Up next, 1 episode} other{Up next, {count} episodes}}",
+  "@queueButtonLabel": {
+    "description": "Screen reader label of the Up next button on Now Playing.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "queueClear": "Clear",
+  "@queueClear": {
+    "description": "Button that empties the queue."
+  },
+  "queueCleared": "Up next cleared",
+  "@queueCleared": {
+    "description": "Snackbar after emptying the queue."
+  },
+  "queueRemoved": "Removed from Up next",
+  "@queueRemoved": {
+    "description": "Snackbar after removing an episode from the queue."
+  },
+  "queueUndo": "Undo",
+  "@queueUndo": {
+    "description": "Snackbar action that reverts a queue change."
+  },
+  "queueEmptyTitle": "Nothing up next",
+  "@queueEmptyTitle": {
+    "description": "Queue empty state title."
+  },
+  "queueEmptyMessage": "Add episodes with the Up next button on any episode.",
+  "@queueEmptyMessage": {
+    "description": "Queue empty state body."
+  },
+  "queueEmptyAction": "Go to Library",
+  "@queueEmptyAction": {
+    "description": "Queue empty state button."
+  },
+  "queueAdd": "Add to Up next",
+  "@queueAdd": {
+    "description": "Tooltip of the button on an episode that opens its queue actions."
+  },
+  "queuePlayNext": "Play next",
+  "@queuePlayNext": {
+    "description": "Episode action: play right after the current episode."
+  },
+  "queueAddLast": "Add to end of queue",
+  "@queueAddLast": {
+    "description": "Episode action: play after everything queued."
+  },
+  "queueRemove": "Remove from Up next",
+  "@queueRemove": {
+    "description": "Episode action: take it off the queue."
+  },
+  "queueAddedNext": "Playing next",
+  "@queueAddedNext": {
+    "description": "Snackbar after Play next."
+  },
+  "queueAdded": "Added to Up next",
+  "@queueAdded": {
+    "description": "Snackbar after adding to the end of the queue."
+  },
+  "queueMoveTop": "Move to top",
+  "@queueMoveTop": {
+    "description": "Reorder action for a queued episode."
+  },
+  "queueMoveUp": "Move up",
+  "@queueMoveUp": {
+    "description": "Reorder action for a queued episode."
+  },
+  "queueMoveDown": "Move down",
+  "@queueMoveDown": {
+    "description": "Reorder action for a queued episode."
+  },
+  "queueReorder": "Reorder",
+  "@queueReorder": {
+    "description": "Label of the drag handle of a queued episode."
+  },
+  "queueOptions": "More options",
+  "@queueOptions": {
+    "description": "Tooltip of the menu button of a queued episode."
+  },
+  "playerNextEpisode": "Next episode",
+  "@playerNextEpisode": {
+    "description": "Label of the skip-next control in the media notification."
+  },
+  "settingsContinuousPlaybackTitle": "Continuous playback",
+  "@settingsContinuousPlaybackTitle": {
+    "description": "Settings switch for auto-advance."
+  },
+  "settingsContinuousPlaybackSubtitle": "Play the next episode in Up next when one ends",
+  "@settingsContinuousPlaybackSubtitle": {
+    "description": "Explains the continuous playback switch."
   }
 }
