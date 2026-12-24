@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/features/player/presentation/mini_player.dart';
+import 'package:pod_cast_app/features/player/presentation/now_playing_screen.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 import '../../helpers/fakes.dart';
@@ -55,5 +56,30 @@ void main() {
     await settle(tester);
     expect(find.byTooltip('Close player'), findsOneWidget);
     expect(find.byType(Slider), findsOneWidget);
+  });
+
+  testWidgets('dragging the mini-player far enough up opens Now Playing', (
+    tester,
+  ) async {
+    final engine = FakePlaybackEngine();
+    await pumpApp(tester, engine: engine);
+    await engine.playEpisode(testEpisode('f', 1), autoplay: false);
+    await settle(tester);
+
+    await tester.drag(find.byType(MiniPlayer), const Offset(0, -450));
+    await settle(tester);
+    expect(find.byType(NowPlayingScreen), findsOneWidget);
+  });
+
+  testWidgets('a short drag springs back without opening', (tester) async {
+    final engine = FakePlaybackEngine();
+    await pumpApp(tester, engine: engine);
+    await engine.playEpisode(testEpisode('f', 1), autoplay: false);
+    await settle(tester);
+
+    await tester.drag(find.byType(MiniPlayer), const Offset(0, -60));
+    await settle(tester);
+    expect(find.byType(NowPlayingScreen), findsNothing);
+    expect(find.byType(MiniPlayer), findsOneWidget);
   });
 }

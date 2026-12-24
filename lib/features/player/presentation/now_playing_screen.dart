@@ -44,81 +44,87 @@ class NowPlayingScreen extends ConsumerWidget {
                     120.0,
                     c.maxHeight * 0.45,
                   );
-                  return SingleChildScrollView(
-                    padding: const EdgeInsets.all(Space.xl),
-                    child: Column(
-                      children: [
-                        RepaintBoundary(
-                          child: ArtworkImage(
-                            url: now.artworkUrl,
-                            size: art,
-                            radius: Radii.xl,
-                            semanticLabel: context.l10n.artworkSemanticLabel(
-                              now.subtitle,
+                  return _DragDownToDismiss(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(Space.xl),
+                      child: Column(
+                        children: [
+                          Hero(
+                            tag: playerArtworkHeroTag,
+                            child: RepaintBoundary(
+                              child: ArtworkImage(
+                                url: now.artworkUrl,
+                                size: art,
+                                radius: Radii.xl,
+                                semanticLabel: context.l10n
+                                    .artworkSemanticLabel(now.subtitle),
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: Space.xl),
-                        Text(
-                          now.title,
-                          textAlign: TextAlign.center,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.text.titleLarge,
-                        ),
-                        const SizedBox(height: Space.xs),
-                        Text(
-                          now.subtitle,
-                          textAlign: TextAlign.center,
-                          style: context.text.bodyMedium?.copyWith(
-                            color: context.colors.onSurfaceVariant,
+                          const SizedBox(height: Space.xl),
+                          Text(
+                            now.title,
+                            textAlign: TextAlign.center,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.text.titleLarge,
                           ),
-                        ),
-                        const SizedBox(height: Space.xl),
-                        const _Scrubber(),
-                        const SizedBox(height: Space.lg),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            IconButton(
-                              tooltip: context.l10n.playerSkipBackTooltip(
-                                prefs.skipBackSeconds,
+                          const SizedBox(height: Space.xs),
+                          Text(
+                            now.subtitle,
+                            textAlign: TextAlign.center,
+                            style: context.text.bodyMedium?.copyWith(
+                              color: context.colors.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: Space.xl),
+                          const _Scrubber(),
+                          const SizedBox(height: Space.lg),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              IconButton(
+                                tooltip: context.l10n.playerSkipBackTooltip(
+                                  prefs.skipBackSeconds,
+                                ),
+                                iconSize: 32,
+                                icon: const Icon(Icons.replay_10_rounded),
+                                onPressed: () {
+                                  unawaited(AppHaptics.selectionClick());
+                                  unawaited(
+                                    controller.seekBy(
+                                      Duration(seconds: -prefs.skipBackSeconds),
+                                    ),
+                                  );
+                                },
                               ),
-                              iconSize: 32,
-                              icon: const Icon(Icons.replay_10_rounded),
-                              onPressed: () {
-                                unawaited(AppHaptics.selectionClick());
-                                unawaited(
-                                  controller.seekBy(
-                                    Duration(seconds: -prefs.skipBackSeconds),
-                                  ),
-                                );
-                              },
-                            ),
-                            const SizedBox(width: Space.xl),
-                            const PlayPauseButton(
-                              size: Sizes.playButtonLarge,
-                              large: true,
-                            ),
-                            const SizedBox(width: Space.xl),
-                            IconButton(
-                              tooltip: context.l10n.playerSkipForwardTooltip(
-                                prefs.skipForwardSeconds,
+                              const SizedBox(width: Space.xl),
+                              const PlayPauseButton(
+                                size: Sizes.playButtonLarge,
+                                large: true,
                               ),
-                              iconSize: 32,
-                              icon: const Icon(Icons.forward_30_rounded),
-                              onPressed: () {
-                                unawaited(AppHaptics.selectionClick());
-                                unawaited(
-                                  controller.seekBy(
-                                    Duration(seconds: prefs.skipForwardSeconds),
-                                  ),
-                                );
-                              },
-                            ),
-                          ],
-                        ),
-                      ],
+                              const SizedBox(width: Space.xl),
+                              IconButton(
+                                tooltip: context.l10n.playerSkipForwardTooltip(
+                                  prefs.skipForwardSeconds,
+                                ),
+                                iconSize: 32,
+                                icon: const Icon(Icons.forward_30_rounded),
+                                onPressed: () {
+                                  unawaited(AppHaptics.selectionClick());
+                                  unawaited(
+                                    controller.seekBy(
+                                      Duration(
+                                        seconds: prefs.skipForwardSeconds,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   );
                 },
@@ -205,4 +211,40 @@ class _ScrubberState extends ConsumerState<_Scrubber> {
       ),
     );
   }
+}
+
+/// Pulling down while the content is at the top dismisses Now Playing back to
+/// the mini-player (DESIGN_SYSTEM 9.3 collapse by drag).
+class _DragDownToDismiss extends StatefulWidget {
+  const _DragDownToDismiss({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_DragDownToDismiss> createState() => _DragDownToDismissState();
+}
+
+class _DragDownToDismissState extends State<_DragDownToDismiss> {
+  static const _threshold = 96.0;
+  double _pulled = 0;
+
+  bool _onScroll(ScrollNotification n) {
+    if (n is OverscrollNotification && n.overscroll < 0) {
+      _pulled -= n.overscroll;
+      if (_pulled > _threshold) {
+        _pulled = 0;
+        unawaited(Navigator.of(context).maybePop());
+      }
+    } else if (n is ScrollEndNotification) {
+      _pulled = 0;
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: widget.child,
+      );
 }
