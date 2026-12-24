@@ -319,7 +319,7 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
     // Any settle ends a drag, even one whose pointer-up never arrived.
     _dragging = false;
     if (!expanded && _nowPlayingFocus.hasFocus) _restoreMiniFocus = true;
-    _target = expanded;
+    if (_target != expanded) setState(() => _target = expanded);
     final to = expanded ? 1.0 : 0.0;
     if (_t.value == to) {
       _t.stop();
@@ -554,6 +554,7 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
     return PlayerPanelScope(
       handle: this,
       expanded: _expanded,
+      coversPages: _target || ModalRoute.isCurrentOf(context) == false,
       child: PopScope(
         canPop: !_target,
         child: BackButtonListener(

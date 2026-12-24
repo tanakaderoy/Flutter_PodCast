@@ -74,6 +74,23 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 }
 
+/// A page stacked inside a tab. The system back gesture reaches every
+/// navigator's top page at once, seen or not, so a page takes it only while
+/// its tab is showing and nothing (player panel, root page) covers it.
+class BranchPage extends StatelessWidget {
+  const BranchPage({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final covered = PlayerPanelScope.maybeOf(context)?.coversPages ?? false;
+    // FadeThroughBranches disables tickers in the tabs that are not showing.
+    final showing = TickerMode.valuesOf(context).enabled;
+    return PopScope(canPop: showing && !covered, child: child);
+  }
+}
+
 /// Keeps every branch alive (Offstage + TickerMode) and fades/scales the
 /// incoming one in (DESIGN_SYSTEM 9.2 fade-through). Instant with reduced
 /// motion.
