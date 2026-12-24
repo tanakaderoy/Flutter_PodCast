@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -14,6 +16,10 @@ import 'package:pod_cast_app/core/logging/log.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
 import 'package:pod_cast_app/features/account/data/auth_providers.dart';
+import 'package:pod_cast_app/features/downloads/data/background_download_engine.dart';
+import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
+import 'package:pod_cast_app/features/downloads/data/sqflite_download_repository.dart';
+import 'package:pod_cast_app/features/downloads/domain/download_manager.dart';
 import 'package:pod_cast_app/features/player/data/podcast_audio_handler.dart';
 import 'package:pod_cast_app/features/player/data/sqflite_progress_store.dart';
 import 'package:pod_cast_app/features/player/domain/progress_store.dart';
@@ -33,13 +39,26 @@ Future<void> bootstrap() async {
   final db = await AppDatabase.open();
   final bus = TableChangeBus();
   final appPrefs = AppPreferences(SharedPrefsKeyValueStore(prefs));
-  final engine = await _initAudio(SqfliteProgressStore(db, bus), appPrefs);
+  final downloads = DownloadManager(
+    repository: SqfliteDownloadRepository(db, bus),
+    engine: BackgroundDownloadEngine(),
+    files: AppSupportDownloadFiles(),
+    clock: DateTime.now,
+    wifiOnly: () => appPrefs.downloadWifiOnly,
+  );
+  final engine = await _initAudio(
+    SqfliteProgressStore(db, bus),
+    appPrefs,
+    downloads,
+  );
+  unawaited(_startDownloads(downloads));
   runApp(
     ProviderScope(
       retry: (_, _) => null,
       overrides: [
         appPreferencesProvider.overrideWithValue(appPrefs),
         databaseProvider.overrideWithValue(db),
+        downloadManagerProvider.overrideWithValue(downloads),
         tableChangeBusProvider.overrideWithValue(bus),
         playbackEngineProvider.overrideWithValue(engine),
         firebaseAvailableProvider.overrideWithValue(firebaseAvailable),
@@ -54,9 +73,11 @@ Future<void> bootstrap() async {
 Future<PodcastAudioHandler> _initAudio(
   ProgressStore store,
   AppPreferences prefs,
+  DownloadManager downloads,
 ) async {
   PodcastAudioHandler create() => PodcastAudioHandler(
     progressStore: store,
+    localFiles: downloads.localFile,
     skipForward: () => Duration(seconds: prefs.skipForwardSeconds),
     skipBack: () => Duration(seconds: prefs.skipBackSeconds),
   );
@@ -84,6 +105,16 @@ Future<PodcastAudioHandler> _initAudio(
     // Playback still works in the foreground without the service.
     _log.severe('AudioService.init failed', e);
     return create();
+  }
+}
+
+/// Hooks up the download service and repairs stale rows; a failure only
+/// disables downloads, never startup.
+Future<void> _startDownloads(DownloadManager downloads) async {
+  try {
+    await downloads.start();
+  } on Object catch (e) {
+    _log.warning('Download service unavailable', e);
   }
 }
 

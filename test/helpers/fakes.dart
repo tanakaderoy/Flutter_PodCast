@@ -3,6 +3,9 @@ import 'dart:async';
 
 import 'package:pod_cast_app/core/utils/streams.dart';
 import 'package:pod_cast_app/features/account/domain/auth_repository.dart';
+import 'package:pod_cast_app/features/downloads/domain/download_engine.dart';
+import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
+import 'package:pod_cast_app/features/downloads/domain/download_repository.dart';
 import 'package:pod_cast_app/features/library/domain/library_repository.dart';
 import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/domain/playback_engine.dart';
@@ -288,4 +291,131 @@ class FakeAuthRepository implements AuthRepository {
     _user = null;
     _changes.add(null);
   }
+}
+
+/// In-memory [DownloadRepository].
+class FakeDownloadRepository implements DownloadRepository {
+  final rows = <String, DownloadInfo>{};
+  final feeds = <String, String>{}; // episodeId -> feedUrl
+  final _changes = StreamController<void>.broadcast(sync: true);
+
+  Stream<T> _watch<T>(T Function() read) =>
+      currentThen(read, _changes.stream.map((_) => read()));
+
+  @override
+  Stream<Map<String, DownloadInfo>> watchAll() =>
+      _watch(() => Map.of(rows));
+
+  @override
+  Stream<List<DownloadEntry>> watchEntries() => _watch(
+    () => [
+      for (final i in rows.values)
+        if (entryEpisodes[i.episodeId] case final e?)
+          DownloadEntry(info: i, episode: e),
+    ],
+  );
+
+  /// Episodes shown by [watchEntries].
+  final entryEpisodes = <String, Episode>{};
+
+  @override
+  Stream<DownloadUsage> watchUsage() => _watch(() {
+    final done = rows.values.where((i) => i.isComplete);
+    return DownloadUsage(
+      count: done.length,
+      bytes: done.fold(0, (a, i) => a + i.bytesDone),
+    );
+  });
+
+  @override
+  Future<DownloadInfo?> get(String episodeId) async => rows[episodeId];
+
+  @override
+  Future<DownloadInfo?> byTaskId(String taskId) async =>
+      rows.values.where((i) => i.taskId == taskId).firstOrNull;
+
+  @override
+  Future<List<DownloadInfo>> all() async => rows.values.toList();
+
+  @override
+  Future<List<String>> episodeIdsForFeed(String feedUrl) async => [
+    for (final e in rows.keys)
+      if (feeds[e] == feedUrl) e,
+  ];
+
+  @override
+  Future<int> completeCountForFeed(String feedUrl) async => rows.values
+      .where((i) => i.isComplete && feeds[i.episodeId] == feedUrl)
+      .length;
+
+  @override
+  Future<void> upsert(DownloadInfo info) async {
+    rows[info.episodeId] = info;
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> delete(String episodeId) async {
+    rows.remove(episodeId);
+    _changes.add(null);
+  }
+}
+
+/// Scriptable [DownloadEngine]; tests push [EngineEvent]s.
+class FakeDownloadEngine implements DownloadEngine {
+  final _events = StreamController<EngineEvent>.broadcast(sync: true);
+  final requests = <EngineRequest>[];
+  final canceled = <String>[];
+  final resumed = <String>[];
+  var started = 0;
+  var enqueueResult = true;
+  var resumeResult = true;
+  Set<String>? active;
+
+  void emit(EngineEvent e) => _events.add(e);
+
+  @override
+  Stream<EngineEvent> get events => _events.stream;
+
+  @override
+  Future<void> start() async => started++;
+
+  @override
+  Future<bool> enqueue(EngineRequest request) async {
+    requests.add(request);
+    return enqueueResult;
+  }
+
+  @override
+  Future<void> cancel(String taskId) async => canceled.add(taskId);
+
+  @override
+  Future<bool> resume(String taskId) async {
+    resumed.add(taskId);
+    return resumeResult;
+  }
+
+  @override
+  Future<Set<String>> activeTaskIds() async =>
+      active ?? {for (final r in requests) r.taskId}.difference(
+        canceled.toSet(),
+      );
+}
+
+/// In-memory [DownloadFiles] rooted at `/files`.
+class FakeDownloadFiles implements DownloadFiles {
+  final sizes = <String, int>{};
+
+  @override
+  Future<String> resolve(String relativePath) async => '/files/$relativePath';
+
+  @override
+  Future<bool> exists(String absolutePath) async =>
+      sizes.containsKey(absolutePath);
+
+  @override
+  Future<int?> length(String absolutePath) async => sizes[absolutePath];
+
+  @override
+  Future<void> delete(String absolutePath) async => sizes.remove(absolutePath);
 }

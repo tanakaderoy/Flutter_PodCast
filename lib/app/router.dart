@@ -8,6 +8,7 @@ import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/account/presentation/account_screen.dart';
 import 'package:pod_cast_app/features/discover/presentation/home_screen.dart';
 import 'package:pod_cast_app/features/discover/presentation/search_screen.dart';
+import 'package:pod_cast_app/features/downloads/presentation/downloads_screen.dart';
 import 'package:pod_cast_app/features/inbox/presentation/inbox_screen.dart';
 import 'package:pod_cast_app/features/library/presentation/library_screen.dart';
 import 'package:pod_cast_app/features/onboarding/presentation/welcome_screen.dart';
@@ -138,8 +139,7 @@ List<RouteBase> _rootRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
   GoRoute(
     path: Routes.downloads,
     parentNavigatorKey: rootNavigatorKey,
-    builder: (context, state) =>
-        PlaceholderScreen(title: context.l10n.placeholderDownloads),
+    builder: (context, state) => const DownloadsScreen(),
   ),
 ];
 

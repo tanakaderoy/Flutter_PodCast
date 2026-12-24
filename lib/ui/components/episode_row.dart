@@ -22,6 +22,7 @@ class EpisodeRow extends StatelessWidget {
     this.position,
     this.status = EpisodePlayStatus.idle,
     this.artworkUrl,
+    this.trailing,
   });
 
   final String title;
@@ -37,6 +38,10 @@ class EpisodeRow extends StatelessWidget {
   final String? artworkUrl;
   final VoidCallback onTap;
   final VoidCallback onPlay;
+
+  /// Extra control at the end of the row (e.g. download); keeps its own
+  /// semantics and touch target.
+  final Widget? trailing;
 
   Duration _remaining(Duration d, Duration p) => p >= d ? Duration.zero : d - p;
 
@@ -112,10 +117,14 @@ class EpisodeRow extends StatelessWidget {
               horizontal: Space.lg,
               vertical: Space.md,
             ),
-            child: ExcludeSemantics(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: ExcludeSemantics(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                   if (artworkUrl != null) ...[
                     ArtworkImage(url: artworkUrl, size: Sizes.artRow),
                     const SizedBox(width: Space.md),
@@ -186,7 +195,12 @@ class EpisodeRow extends StatelessWidget {
                     ),
                   ),
                 ],
-              ),
+                    ),
+                  ),
+                ),
+                if (trailing != null)
+                  Semantics(container: true, child: trailing),
+              ],
             ),
           ),
         ),

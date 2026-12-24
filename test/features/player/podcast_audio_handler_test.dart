@@ -288,4 +288,48 @@ void main() {
       expect(handler.currentNowPlaying?.episode.id, httpEp.id);
     },
   );
+
+  group('downloaded episodes (#8)', () {
+    late PodcastAudioHandler local;
+    final resolved = <String, String?>{};
+
+    setUp(() {
+      local = PodcastAudioHandler(
+        progressStore: store,
+        skipForward: () => const Duration(seconds: 30),
+        skipBack: () => const Duration(seconds: 10),
+        localFiles: (id) async => resolved[id],
+        clock: () => DateTime.utc(2026, 1, 1),
+        player: player,
+      );
+    });
+
+    // The shared fake player is disposed by the outer handler's tearDown.
+    tearDown(resolved.clear);
+
+    test('plays the local file instead of the remote URL', () async {
+      final ep = testEpisode(feed, 1);
+      resolved[ep.id] = '/data/episodes/one.mp3';
+      await local.playEpisode(ep, autoplay: false);
+      expect(player.uris.single, Uri.file('/data/episodes/one.mp3'));
+    });
+
+    test('streams when no local file exists', () async {
+      final ep = testEpisode(feed, 2);
+      await local.playEpisode(ep, autoplay: false);
+      expect(player.uris.single.toString(), ep.audioUrl);
+    });
+
+    test('plays a download even when the remote URL is unusable', () async {
+      final ep = Episode(
+        id: Episode.idOf(feed, 'x'),
+        feedUrl: feed,
+        title: 'Offline',
+        audioUrl: 'http://insecure.example.com/x.mp3',
+      );
+      resolved[ep.id] = '/data/episodes/x.mp3';
+      await local.playEpisode(ep, autoplay: false);
+      expect(player.uris.single, Uri.file('/data/episodes/x.mp3'));
+    });
+  });
 }
