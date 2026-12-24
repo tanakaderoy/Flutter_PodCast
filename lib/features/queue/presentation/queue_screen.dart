@@ -14,6 +14,7 @@ import 'package:pod_cast_app/core/widgets/async_value_view.dart';
 import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
 import 'package:pod_cast_app/features/player/presentation/play_pause_button.dart';
+import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/queue/data/queue_providers.dart';
 import 'package:pod_cast_app/features/queue/domain/queue_repository.dart';
@@ -137,6 +138,9 @@ class _QueueBody extends ConsumerWidget {
                 actionLabel: l10n.queueEmptyAction,
                 onAction: () {
                   final router = GoRouter.of(context);
+                  // Now Playing, which may have opened this, would otherwise
+                  // still cover the Library.
+                  ref.read(playerPanelProvider.notifier).collapse();
                   // Closes this screen or sheet first.
                   unawaited(Navigator.of(context).maybePop());
                   router.go(Routes.library);

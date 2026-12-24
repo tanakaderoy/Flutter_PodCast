@@ -135,6 +135,27 @@ void main() {
     expect(find.text('Episode 3'), findsOneWidget);
   });
 
+  testWidgets('Go to Library from Now Playing closes the player', (
+    tester,
+  ) async {
+    final engine = FakePlaybackEngine();
+    await engine.playEpisode(_episodes[0]);
+    await pumpApp(tester, engine: engine);
+    await settle(tester);
+    await tester.tap(find.text('Episode 1'));
+    await settle(tester);
+    await tester.tap(find.byType(UpNextButton));
+    await settle(tester);
+    await settle(tester);
+
+    await tester.tap(find.text('Go to Library'));
+    await settle(tester);
+    await settle(tester);
+
+    expect(find.text('No shows yet').hitTestable(), findsOneWidget);
+    expect(find.byType(UpNextButton).hitTestable(), findsNothing);
+  });
+
   testWidgets('episode actions add to the queue', (tester) async {
     final podcasts = FakePodcastRepository()
       ..put(const Podcast(feedUrl: _feed, title: 'Show'), _episodes);
