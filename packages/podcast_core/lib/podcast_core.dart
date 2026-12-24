@@ -5,6 +5,7 @@ export 'src/feed/feed_parser.dart';
 export 'src/feed/html_text.dart';
 export 'src/feed/itunes_duration.dart';
 export 'src/feed/rfc822_date.dart';
+export 'src/itunes/itunes_client.dart';
 export 'src/models/chapter.dart';
 export 'src/models/chart_entry.dart';
 export 'src/models/episode.dart';
