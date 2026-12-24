@@ -163,7 +163,12 @@ void main() {
           null,
           {'title': 'missing start'},
           {'startTime': -5, 'title': 'negative'},
-          {'startTime': '10', 'title': 'string start'},
+          {'startTime': 'ten', 'title': 'not a number'},
+          {'startTime': '-5', 'title': 'negative string'},
+          {'startTime': 'NaN', 'title': 'nan string'},
+          {'startTime': 'Infinity', 'title': 'infinite string'},
+          {'startTime': '18446744073709552', 'title': 'huge string'},
+          {'startTime': true, 'title': 'boolean'},
           {'startTime': 1e308, 'title': 'overflow'},
           {'startTime': 12}, // missing title defaults to ''
           {'startTime': 25, 'title': 42, 'toc': 'no'},
@@ -186,6 +191,20 @@ void main() {
           ']}';
       expect(parser.parseJson(raw).valueOrNull!.chapters, const [
         Chapter(start: Duration(seconds: 1), title: 'end'),
+      ]);
+    });
+
+    test('accepts numeric strings for startTime and endTime', () {
+      const raw =
+          '{"chapters": ['
+          '{"startTime": "60", "endTime": "60.5", "title": "quoted"}'
+          ']}';
+      expect(parser.parseJson(raw).valueOrNull!.chapters, const [
+        Chapter(
+          start: Duration(seconds: 60),
+          end: Duration(milliseconds: 60500),
+          title: 'quoted',
+        ),
       ]);
     });
 

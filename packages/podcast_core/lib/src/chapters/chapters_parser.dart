@@ -188,8 +188,19 @@ final class ChaptersParser {
 }
 
 Duration? _secondsToDuration(Object? raw) {
-  if (raw is! num || raw.isNaN || raw < 0 || raw > maxMediaSeconds) return null;
-  return Duration(milliseconds: (raw * 1000).round());
+  // Some generators quote the numbers ("60", "60.5").
+  final seconds = switch (raw) {
+    num() => raw,
+    String() => double.tryParse(raw),
+    _ => null,
+  };
+  if (seconds == null ||
+      seconds.isNaN ||
+      seconds < 0 ||
+      seconds > maxMediaSeconds) {
+    return null;
+  }
+  return Duration(milliseconds: (seconds * 1000).round());
 }
 
 String _stripBomAndLeadingWhitespace(String raw) {
