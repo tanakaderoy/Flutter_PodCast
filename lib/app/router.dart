@@ -106,18 +106,15 @@ final shellDestinations = [
 List<RouteBase> _rootRoutes(
   GlobalKey<NavigatorState> rootNavigatorKey, {
   required VoidCallback openPanel,
-  required String? Function() currentLocation,
 }) => [
-  // Now Playing is the shell's expanding panel, not a page. The deep link
-  // stays where it is and asks the panel to expand.
+  // Now Playing is the shell's expanding panel, not a page. Navigation to
+  // the deep link is normally intercepted by [_showPlayerPanel]; this only
+  // handles it as the very first location (nothing to stay on yet).
   GoRoute(
     path: Routes.player,
     redirect: (context, state) {
       scheduleMicrotask(openPanel);
-      final current = currentLocation();
-      return current == null || current.startsWith(Routes.player)
-          ? Routes.home
-          : current;
+      return Routes.home;
     },
   ),
   GoRoute(
@@ -156,10 +153,25 @@ List<RouteBase> _detailRoutes(String base) => [
 final routerProvider = Provider<GoRouter>((ref) {
   final prefs = ref.read(appPreferencesProvider);
   final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
-  late final GoRouter router;
-  router = GoRouter(
+  final router = GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: Routes.home,
+    onEnter: (context, current, next, router) {
+      if (next.uri.path != Routes.player ||
+          !prefs.onboardingDone ||
+          router.routerDelegate.currentConfiguration.isEmpty) {
+        return const Allow();
+      }
+      // Stay on the current page (keeping its `extra` and stacks) and expand
+      // the panel over it.
+      return Block.then(
+        () => _showPlayerPanel(
+          router,
+          rootNavigatorKey,
+          () => ref.read(playerPanelProvider.notifier).expand(),
+        ),
+      );
+    },
     redirect: (context, state) {
       final atWelcome = state.matchedLocation == Routes.welcome;
       if (!prefs.onboardingDone && !atWelcome) return Routes.welcome;
@@ -233,16 +245,29 @@ final routerProvider = Provider<GoRouter>((ref) {
       ..._rootRoutes(
         rootNavigatorKey,
         openPanel: () => ref.read(playerPanelProvider.notifier).expand(),
-        currentLocation: () {
-          final config = router.routerDelegate.currentConfiguration;
-          return config.isEmpty ? null : config.uri.toString();
-        },
       ),
     ],
   );
   ref.onDispose(router.dispose);
   return router;
 });
+
+/// Makes the shell (and its player panel) visible, then expands the panel:
+/// pages pushed over the shell on the root navigator (settings, queue) are
+/// popped; if the shell is not in the stack at all, goes home.
+void _showPlayerPanel(
+  GoRouter router,
+  GlobalKey<NavigatorState> rootNavigatorKey,
+  VoidCallback openPanel,
+) {
+  final matches = router.routerDelegate.currentConfiguration.matches;
+  if (matches.isNotEmpty && matches.first is ShellRouteMatch) {
+    rootNavigatorKey.currentState?.popUntil((route) => route.isFirst);
+  } else {
+    router.go(Routes.home);
+  }
+  openPanel();
+}
 
 /// Bumped when the active destination is reselected; screens scroll to top.
 final tabReselectProvider = NotifierProvider<TabReselect, (int, int)>(

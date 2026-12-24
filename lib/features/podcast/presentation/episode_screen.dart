@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
@@ -10,9 +12,11 @@ import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/podcast/presentation/episode_actions.dart';
+import 'package:pod_cast_app/features/podcast/presentation/share_button.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 import 'package:pod_cast_app/ui/components/episode_row.dart';
+import 'package:pod_cast_app/ui/components/timestamp_text.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 /// Episode detail with plain-text show notes (rich notes arrive with #3).
@@ -25,7 +29,15 @@ class EpisodeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final episode = ref.watch(episodeProvider(episodeId));
     return Scaffold(
-      appBar: AppBar(),
+      appBar: AppBar(
+        actions: [
+          if (episode.value case final e?)
+            ShareButton(
+              episode: e,
+              podcast: ref.watch(podcastProvider(e.feedUrl)).value,
+            ),
+        ],
+      ),
       body: AsyncValueView<Episode?>(
         value: episode,
         onRetry: () => ref.invalidate(episodeProvider(episodeId)),
@@ -50,6 +62,11 @@ class _EpisodeBody extends ConsumerWidget {
     final e = episode;
     final podcast = ref.watch(podcastProvider(e.feedUrl)).value;
     final status = ref.watch(episodePlayStatusProvider(e.id));
+    // The real audio length beats the feed's when this episode is loaded.
+    final isLoaded = ref.watch(nowPlayingProvider).value?.episode.id == e.id;
+    final loadedDuration = isLoaded
+        ? ref.watch(playerSnapshotProvider.select((s) => s.value?.duration))
+        : null;
     final notes = htmlToPlainText(e.contentHtml ?? e.description);
     final meta = [
       if (e.publishedAt case final d?) context.formatDate(d),
@@ -118,7 +135,15 @@ class _EpisodeBody extends ConsumerWidget {
           const SizedBox(height: Space.xl),
           ConstrainedBox(
             constraints: const BoxConstraints(minHeight: Sizes.minTouch),
-            child: SelectableText(notes, style: context.text.bodyLarge),
+            child: TimestampText(
+              text: notes,
+              style: context.text.bodyLarge,
+              maxPosition: loadedDuration ?? e.duration,
+              onTimestamp: (position) {
+                unawaited(AppHaptics.selectionClick());
+                unawaited(playAtPosition(context, ref, e.id, position));
+              },
+            ),
           ),
         ],
         if (e.link case final link?) ...[

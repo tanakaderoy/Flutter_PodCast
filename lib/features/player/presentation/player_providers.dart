@@ -115,6 +115,21 @@ class PlayerController extends Notifier<void> {
     return playEpisode(episodeId);
   }
 
+  /// Jumps to [position] in [episodeId] and plays: seeks if it is the loaded
+  /// episode, otherwise starts it there.
+  Future<void> playEpisodeAt(String episodeId, Duration position) async {
+    if (_engine.currentNowPlaying?.episode.id == episodeId) {
+      await _engine.seek(position);
+      if (!_engine.currentSnapshot.playing) await _engine.play();
+      return;
+    }
+    final repo = ref.read(podcastRepositoryProvider);
+    final episode = await repo.episode(episodeId);
+    if (episode == null) throw PlaybackUnavailable(episodeId);
+    final podcast = await repo.podcast(episode.feedUrl);
+    await _engine.playEpisode(episode, podcast: podcast, startAt: position);
+  }
+
   /// Like [toggleEpisode] but never throws: failures are logged and reported
   /// as `false` so the UI can show feedback.
   Future<bool> tryToggleEpisode(String episodeId) async {
@@ -123,6 +138,17 @@ class PlayerController extends Notifier<void> {
       return true;
     } on Object catch (e, st) {
       _log.warning('Could not play episode $episodeId', e, st);
+      return false;
+    }
+  }
+
+  /// Like [playEpisodeAt] but never throws; `false` on failure.
+  Future<bool> tryPlayEpisodeAt(String episodeId, Duration position) async {
+    try {
+      await playEpisodeAt(episodeId, position);
+      return true;
+    } on Object catch (e, st) {
+      _log.warning('Could not play episode $episodeId at $position', e, st);
       return false;
     }
   }
