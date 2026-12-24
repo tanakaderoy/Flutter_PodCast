@@ -256,7 +256,7 @@ class FakeLibraryRepository implements LibraryRepository {
 
 /// Scriptable [AuthRepository].
 class FakeAuthRepository implements AuthRepository {
-  FakeAuthRepository({AppUser? user}) : _user = user;
+  FakeAuthRepository({this._user});
 
   AppUser? _user;
   final _changes = StreamController<void>.broadcast();
