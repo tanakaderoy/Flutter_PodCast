@@ -424,10 +424,11 @@ final handler = await AudioService.init(
 
 ### 8.4 Queue / auto-advance (#7), sleep timer (#11), speed (#10)
 
-- Queue lives in `queue_entries` (source of truth). On `completed`, the handler calls an injected
-  `Future<Episode?> Function() nextInQueue` (foundation: returns null) and plays it. audio_service's `queue` stream is
-  kept in sync for the notification but the DB drives order. Rationale: works while the UI is detached (the Dart isolate
-  stays alive with the foreground service).
+- Queue lives in `queue_entries` (source of truth), behind `QueueRepository` (`features/queue`). The handler watches it
+  (audio_service's `queue` stream and the skip-next control follow it; the DB drives order) and reads it on `completed`
+  when continuous playback is on. An episode leaves the queue once its audio has loaded, so one that cannot load
+  (offline) is held with the error and stays queued. Rationale: works while the UI is detached (the Dart isolate stays
+  alive with the foreground service).
 - Sleep timer: `SleepTimerController` (Notifier, app-lifetime) holds a `Timer`/"end of episode" mode and calls
   `engine.pause()` with a short volume fade; lives in `features/player`.
 - Speed: per-app default in preferences, optional per-podcast override (#10 adds `podcast_settings` via migration v2).
