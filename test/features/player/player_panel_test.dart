@@ -412,6 +412,9 @@ void main() {
     expect(find.byType(SettingsScreen), findsOneWidget);
 
     routerOf(c).go(Routes.player);
+    // The root page's pop (which re-enables the shell's tickers), then the
+    // panel's expansion.
+    await settle(tester);
     await settle(tester);
     expect(find.byType(SettingsScreen), findsNothing);
     expect(find.byType(NowPlayingScreen), findsOneWidget);
