@@ -10,6 +10,7 @@ import 'package:pod_cast_app/core/widgets/async_value_view.dart';
 import 'package:pod_cast_app/core/widgets/top_level_scaffold.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/features/library/presentation/opml_actions.dart';
+import 'package:pod_cast_app/features/queue/presentation/queue_screen.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 import 'package:pod_cast_app/ui/components/podcast_card.dart';
 
@@ -25,6 +26,15 @@ class LibraryScreen extends ConsumerWidget {
       branch: 3,
       title: context.l10n.libraryTitle,
       actions: [
+        IconButton(
+          tooltip: context.l10n.queueTitle,
+          icon: const Icon(Icons.queue_music_rounded),
+          constraints: const BoxConstraints(
+            minWidth: Sizes.minTouch,
+            minHeight: Sizes.minTouch,
+          ),
+          onPressed: () => openQueue(context),
+        ),
         IconButton(
           tooltip: context.l10n.downloadsTitle,
           icon: const Icon(Icons.download_for_offline_outlined),

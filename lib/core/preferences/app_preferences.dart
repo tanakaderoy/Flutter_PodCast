@@ -26,6 +26,7 @@ final class AppPreferences {
   static const _skipForward = 'skip_forward_seconds';
   static const _skipBack = 'skip_back_seconds';
   static const _speed = 'playback_speed';
+  static const _continuousPlayback = 'continuous_playback';
   static const _downloadWifiOnly = 'download_wifi_only';
   static const _reduceAnimations = 'reduce_animations';
   static const _hapticFeedback = 'haptic_feedback';
@@ -57,6 +58,11 @@ final class AppPreferences {
   double get playbackSpeed => _store.getDouble(_speed) ?? 1.0;
   Future<void> setPlaybackSpeed(double value) =>
       _store.setDouble(_speed, value);
+
+  /// The next episode in Up next starts when one ends (default on).
+  bool get continuousPlayback => _store.getBool(_continuousPlayback) ?? true;
+  Future<void> setContinuousPlayback(bool value) =>
+      _store.setBool(_continuousPlayback, value);
 
   /// Downloads wait for an unmetered connection (default on).
   bool get downloadWifiOnly => _store.getBool(_downloadWifiOnly) ?? true;
@@ -153,11 +159,13 @@ final class PlaybackSettings {
     required this.skipBackSeconds,
     required this.skipForwardSeconds,
     required this.playbackSpeed,
+    this.continuousPlayback = true,
   });
 
   final int skipBackSeconds;
   final int skipForwardSeconds;
   final double playbackSpeed;
+  final bool continuousPlayback;
 }
 
 final playbackSettingsProvider =
@@ -173,6 +181,17 @@ class PlaybackSettingsController extends Notifier<PlaybackSettings> {
       skipBackSeconds: prefs.skipBackSeconds,
       skipForwardSeconds: prefs.skipForwardSeconds,
       playbackSpeed: _normalizeSpeed(prefs.playbackSpeed),
+      continuousPlayback: prefs.continuousPlayback,
+    );
+  }
+
+  Future<void> setContinuousPlayback(bool value) async {
+    await ref.read(appPreferencesProvider).setContinuousPlayback(value);
+    state = PlaybackSettings(
+      skipBackSeconds: state.skipBackSeconds,
+      skipForwardSeconds: state.skipForwardSeconds,
+      playbackSpeed: state.playbackSpeed,
+      continuousPlayback: value,
     );
   }
 
@@ -189,6 +208,7 @@ class PlaybackSettingsController extends Notifier<PlaybackSettings> {
       skipBackSeconds: seconds,
       skipForwardSeconds: state.skipForwardSeconds,
       playbackSpeed: state.playbackSpeed,
+      continuousPlayback: state.continuousPlayback,
     );
   }
 
@@ -205,6 +225,7 @@ class PlaybackSettingsController extends Notifier<PlaybackSettings> {
       skipBackSeconds: state.skipBackSeconds,
       skipForwardSeconds: seconds,
       playbackSpeed: state.playbackSpeed,
+      continuousPlayback: state.continuousPlayback,
     );
   }
 
@@ -215,6 +236,7 @@ class PlaybackSettingsController extends Notifier<PlaybackSettings> {
       skipBackSeconds: state.skipBackSeconds,
       skipForwardSeconds: state.skipForwardSeconds,
       playbackSpeed: normalized,
+      continuousPlayback: state.continuousPlayback,
     );
   }
 

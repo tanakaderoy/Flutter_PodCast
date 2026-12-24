@@ -31,8 +31,11 @@ SnackBar buildAppSnackBar(
   double bottomOffset = 0,
   SnackBarAction? action,
   VoidCallback? onVisible,
+  bool? persist,
 }) => SnackBar(
   onVisible: onVisible,
+  // Null keeps the framework default: snackbars with an action stay.
+  persist: persist,
   content: Text(message),
   action: action,
   behavior: SnackBarBehavior.floating,
@@ -55,6 +58,7 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showAppSnackBar(
   double bottomOffset = 0,
   SnackBarAction? action,
   VoidCallback? onVisible,
+  bool? persist,
 }) {
   return messenger.showSnackBar(
     buildAppSnackBar(
@@ -63,6 +67,7 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showAppSnackBar(
       bottomOffset: bottomOffset,
       action: action,
       onVisible: onVisible,
+      persist: persist,
     ),
   );
 }
