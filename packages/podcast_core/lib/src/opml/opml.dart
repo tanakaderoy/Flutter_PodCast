@@ -77,22 +77,32 @@ final class OpmlDocument {
     required this.feeds,
     this.invalidEntries = const [],
     this.title,
+    this.truncated = false,
   });
 
   final List<OpmlFeed> feeds;
   final List<OpmlInvalidEntry> invalidEntries;
   final String? title;
 
+  /// Whether entries were left out because the document exceeds
+  /// [OpmlLimits.maxFeeds] or [OpmlLimits.maxDepth].
+  final bool truncated;
+
   @override
   bool operator ==(Object other) =>
       other is OpmlDocument &&
       other.title == title &&
+      other.truncated == truncated &&
       _listEquals(other.feeds, feeds) &&
       _listEquals(other.invalidEntries, invalidEntries);
 
   @override
-  int get hashCode =>
-      Object.hash(title, Object.hashAll(feeds), Object.hashAll(invalidEntries));
+  int get hashCode => Object.hash(
+    title,
+    truncated,
+    Object.hashAll(feeds),
+    Object.hashAll(invalidEntries),
+  );
 
   @override
   String toString() =>
@@ -105,7 +115,8 @@ final class OpmlParser {
 
   /// Parses [xml] into an [OpmlDocument].
   ///
-  /// Nested folder outlines are flattened with the nearest enclosing folder's
+  /// Element and attribute names are matched case-insensitively, and `feed://`
+  /// URLs are read as `https://`. Nested folder outlines are flattened with the nearest enclosing folder's
   /// name carried into [OpmlFeed.category]. Duplicate feed URLs are skipped,
   /// keeping the first occurrence. Individual entries with invalid or unsafe
   /// `xmlUrl` values are recorded in [OpmlDocument.invalidEntries] instead of
@@ -119,25 +130,28 @@ final class OpmlParser {
     }
 
     final root = doc.rootElement;
-    if (root.localName != 'opml') {
+    if (root.localName.toLowerCase() != 'opml') {
       return Err(
         ParseFailure('Not an OPML document (root <${root.localName}>)'),
       );
     }
 
-    final body = root.getElement('body');
+    final body = _childIgnoreCase(root, 'body');
     if (body == null) {
       return const Err(ParseFailure('OPML document without <body>'));
     }
 
-    final rawTitle = root.getElement('head')?.getElement('title')?.innerText;
+    final head = _childIgnoreCase(root, 'head');
+    final rawTitle = head == null
+        ? null
+        : _childIgnoreCase(head, 'title')?.innerText;
     final docTitle = _cap(_nonBlank(rawTitle), OpmlLimits.maxTitle);
 
     final feeds = <OpmlFeed>[];
     final invalidEntries = <OpmlInvalidEntry>[];
     final seenUrls = <String>{};
 
-    _walkOutlines(
+    final truncated = _walkOutlines(
       body,
       category: null,
       depth: 0,
@@ -151,11 +165,13 @@ final class OpmlParser {
         feeds: List.unmodifiable(feeds),
         invalidEntries: List.unmodifiable(invalidEntries),
         title: docTitle,
+        truncated: truncated,
       ),
     );
   }
 
-  void _walkOutlines(
+  /// Returns whether anything was left out because of [OpmlLimits].
+  bool _walkOutlines(
     XmlElement parent, {
     required String? category,
     required int depth,
@@ -163,53 +179,54 @@ final class OpmlParser {
     required List<OpmlInvalidEntry> invalidEntries,
     required Set<String> seenUrls,
   }) {
-    if (depth > OpmlLimits.maxDepth || feeds.length >= OpmlLimits.maxFeeds) {
-      return;
-    }
+    final outlines = parent.childElements.where(
+      (e) => e.localName.toLowerCase() == 'outline',
+    );
+    if (depth > OpmlLimits.maxDepth) return outlines.isNotEmpty;
 
-    for (final child in parent.childElements) {
-      if (child.localName != 'outline') continue;
-      if (feeds.length >= OpmlLimits.maxFeeds) return;
-
+    var truncated = false;
+    for (final child in outlines) {
       final rawXmlUrl = _attrIgnoreCase(child, 'xmlurl');
       final rawTitle = _attrIgnoreCase(child, 'title');
       final rawText = _attrIgnoreCase(child, 'text');
       final entryTitle = _cap(rawTitle ?? rawText, OpmlLimits.maxTitle);
 
-      if (rawXmlUrl == null) {
-        final folderCategory = entryTitle ?? category;
-        _walkOutlines(
-          child,
-          category: folderCategory,
-          depth: depth + 1,
-          feeds: feeds,
-          invalidEntries: invalidEntries,
-          seenUrls: seenUrls,
-        );
-        continue;
+      if (rawXmlUrl != null) {
+        final feedUrl = SafeUrl.httpsString(_fromFeedScheme(rawXmlUrl));
+        if (feedUrl == null) {
+          invalidEntries.add(
+            OpmlInvalidEntry(rawUrl: rawXmlUrl, title: entryTitle),
+          );
+        } else if (seenUrls.add(feedUrl)) {
+          if (feeds.length >= OpmlLimits.maxFeeds) {
+            truncated = true;
+          } else {
+            final rawHtmlUrl = _attrIgnoreCase(child, 'htmlurl');
+            feeds.add(
+              OpmlFeed(
+                feedUrl: feedUrl,
+                title: entryTitle ?? feedUrl,
+                websiteUrl: SafeUrl.parse(rawHtmlUrl)?.toString(),
+                category: category,
+              ),
+            );
+          }
+        }
       }
 
-      final feedUrl = SafeUrl.httpsString(rawXmlUrl);
-      if (feedUrl == null) {
-        invalidEntries.add(
-          OpmlInvalidEntry(rawUrl: rawXmlUrl, title: entryTitle),
-        );
-        continue;
-      }
-
-      if (!seenUrls.add(feedUrl)) continue;
-
-      final rawHtmlUrl = _attrIgnoreCase(child, 'htmlurl');
-      final websiteUrl = SafeUrl.parse(rawHtmlUrl)?.toString();
-      feeds.add(
-        OpmlFeed(
-          feedUrl: feedUrl,
-          title: entryTitle ?? feedUrl,
-          websiteUrl: websiteUrl,
-          category: category,
-        ),
+      // Some exporters nest outlines under a feed; only a folder (no feed URL)
+      // names a category.
+      final childTruncated = _walkOutlines(
+        child,
+        category: rawXmlUrl == null ? entryTitle ?? category : category,
+        depth: depth + 1,
+        feeds: feeds,
+        invalidEntries: invalidEntries,
+        seenUrls: seenUrls,
       );
+      truncated = truncated || childTruncated;
     }
+    return truncated;
   }
 }
 
@@ -289,6 +306,18 @@ String _stripPrologNoise(String xml) {
   var s = xml;
   if (s.startsWith('\uFEFF')) s = s.substring(1);
   return s.trimLeft();
+}
+
+/// `feed://host/path` is a podcast subscribe link for an ordinary web feed.
+String _fromFeedScheme(String url) => url.toLowerCase().startsWith('feed://')
+    ? 'https://${url.substring('feed://'.length)}'
+    : url;
+
+XmlElement? _childIgnoreCase(XmlElement parent, String lowerName) {
+  for (final child in parent.childElements) {
+    if (child.localName.toLowerCase() == lowerName) return child;
+  }
+  return null;
 }
 
 String? _nonBlank(String? value) {

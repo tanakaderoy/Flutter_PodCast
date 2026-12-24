@@ -13,6 +13,78 @@ OpmlDocument _parseOk(String xml) {
 }
 
 void main() {
+  group('lenient input', () {
+    test('matches element names case-insensitively', () {
+      final doc = _parseOk(
+        '<OPML><Head><Title>T</Title></Head><BODY>'
+        '<Outline XMLURL="https://example.com/a.xml" Title="A"/>'
+        '</BODY></OPML>',
+      );
+      expect(doc.title, 'T');
+      expect(doc.feeds.single.title, 'A');
+    });
+
+    test('reads outlines nested under a feed outline', () {
+      final doc = _parseOk(
+        '<opml><body><outline text="Folder">'
+        '<outline text="Parent" xmlUrl="https://example.com/p.xml">'
+        '<outline text="Child" xmlUrl="https://example.com/c.xml"/>'
+        '</outline></outline></body></opml>',
+      );
+      expect(doc.feeds.map((f) => (f.title, f.category)), [
+        ('Parent', 'Folder'),
+        ('Child', 'Folder'),
+      ]);
+    });
+
+    test('maps feed:// to https://', () {
+      final doc = _parseOk(
+        '<opml><body><outline xmlUrl="FEED://example.com/a.xml"/></body></opml>',
+      );
+      expect(doc.invalidEntries, isEmpty);
+      expect(doc.feeds.single.feedUrl, 'https://example.com/a.xml');
+    });
+  });
+
+  group('limits', () {
+    String flat(int count, {String extra = ''}) =>
+        '<opml><body>'
+        '${List.generate(count, (i) => '<outline xmlUrl="https://example.com/$i"/>').join()}'
+        '$extra</body></opml>';
+
+    String nested(int folders) =>
+        '<opml><body>${'<outline text="f">' * folders}'
+        '<outline xmlUrl="https://example.com/deep"/>'
+        '${'</outline>' * folders}</body></opml>';
+
+    test('a document at the feed limit is not truncated', () {
+      final doc = _parseOk(
+        flat(
+          OpmlLimits.maxFeeds,
+          extra: '<outline xmlUrl="https://example.com/0"/>',
+        ),
+      );
+      expect(doc.feeds, hasLength(OpmlLimits.maxFeeds));
+      expect(doc.truncated, isFalse);
+    });
+
+    test('reports feeds beyond the limit', () {
+      final doc = _parseOk(flat(OpmlLimits.maxFeeds + 1));
+      expect(doc.feeds, hasLength(OpmlLimits.maxFeeds));
+      expect(doc.truncated, isTrue);
+    });
+
+    test('reports outlines nested too deeply', () {
+      final atLimit = _parseOk(nested(OpmlLimits.maxDepth));
+      expect(atLimit.feeds, hasLength(1));
+      expect(atLimit.truncated, isFalse);
+
+      final tooDeep = _parseOk(nested(OpmlLimits.maxDepth + 1));
+      expect(tooDeep.feeds, isEmpty);
+      expect(tooDeep.truncated, isTrue);
+    });
+  });
+
   group('fixtures', () {
     test('parses Apple Podcasts OPML 2.0 fixture', () {
       final doc = _parseOk(_fixture('opml_apple.opml'));
