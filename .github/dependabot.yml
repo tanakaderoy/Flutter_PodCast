@@ -13,6 +13,17 @@ updates:
       pub-minor-patch:
         update-types: [minor, patch]
 
+  - package-ecosystem: pub
+    directory: /packages/podcast_core
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    labels: [dependencies]
+    groups:
+      core-minor-patch:
+        update-types: [minor, patch]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
