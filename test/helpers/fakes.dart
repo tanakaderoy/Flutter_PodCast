@@ -37,10 +37,8 @@ class FakeItunesApi implements ItunesApi {
   }
 
   @override
-  Future<Result<List<PodcastSearchResult>>> lookup(List<int> ids) async => Ok([
-    for (final id in ids)
-      if (lookups[id] case final r?) r,
-  ]);
+  Future<Result<List<PodcastSearchResult>>> lookup(List<int> ids) async =>
+      Ok([for (final id in ids) ?lookups[id]]);
 }
 
 PodcastSearchResult searchResult(int id, {String? title}) =>

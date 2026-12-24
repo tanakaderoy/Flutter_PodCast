@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:podcast_core/podcast_core.dart';
@@ -22,7 +24,7 @@ void main() {
         testEpisode(feed, 2),
       ]);
     final c = await pumpApp(tester, podcasts: repo);
-    routerOf(c).push(Routes.podcast(feed));
+    unawaited(routerOf(c).push(Routes.podcast(feed)));
     await settle(tester);
     expect(find.text('My Show'), findsWidgets);
     expect(find.text('Episode 1'), findsOneWidget);
@@ -40,7 +42,7 @@ void main() {
     final repo = FakePodcastRepository()
       ..refreshResult = const Err(NetworkFailure('down'));
     final c = await pumpApp(tester, podcasts: repo);
-    routerOf(c).push(Routes.podcast(feed));
+    unawaited(routerOf(c).push(Routes.podcast(feed)));
     await settle(tester);
     expect(find.text("You're offline"), findsOneWidget);
     repo

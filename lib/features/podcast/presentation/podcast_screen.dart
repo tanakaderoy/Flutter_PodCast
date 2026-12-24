@@ -219,7 +219,7 @@ class _ExpandableTextState extends State<_ExpandableText> {
       onTap: () => setState(() => _expanded = !_expanded),
       child: AnimatedSize(
         duration: context.motion(Durations.medium2),
-        curve: Easing.emphasized,
+        curve: Curves.easeInOutCubicEmphasized,
         alignment: Alignment.topCenter,
         child: Text(
           widget.text,
