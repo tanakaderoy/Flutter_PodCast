@@ -102,24 +102,32 @@ class NowPlayingScreen extends ConsumerWidget {
             children: [
               SizedBox(
                 height: _topBarHeight,
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: SizedBox.square(
-                    dimension: _topBarHeight,
-                    child: Center(
-                      child: IconButton(
-                        tooltip: context.l10n.playerCloseTooltip,
-                        icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                        onPressed: () {
-                          if (panel != null) {
-                            panel.handle.collapse();
-                          } else {
-                            unawaited(Navigator.of(context).maybePop());
-                          }
-                        },
+                child: Row(
+                  children: [
+                    SizedBox.square(
+                      dimension: _topBarHeight,
+                      child: Center(
+                        child: IconButton(
+                          tooltip: context.l10n.playerCloseTooltip,
+                          icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                          onPressed: () {
+                            if (panel != null) {
+                              panel.handle.collapse();
+                            } else {
+                              unawaited(Navigator.of(context).maybePop());
+                            }
+                          },
+                        ),
                       ),
                     ),
-                  ),
+                    const Spacer(),
+                    if (now != null)
+                      ShareButton(
+                        episode: now.episode,
+                        podcast: now.podcast,
+                        alwaysAtCurrentTime: true,
+                      ),
+                  ],
                 ),
               ),
               Expanded(
@@ -154,14 +162,6 @@ class NowPlayingScreen extends ConsumerWidget {
             ],
           ),
         ),
-        actions: [
-          if (now != null)
-            ShareButton(
-              episode: now.episode,
-              podcast: now.podcast,
-              alwaysAtCurrentTime: true,
-            ),
-        ],
       ),
     );
   }
