@@ -82,6 +82,66 @@ void main() {
     });
   });
 
+  group('deeply nested markup', () {
+    test('returns ParseFailure instead of overflowing', () {
+      final sw = Stopwatch()..start();
+      for (final tag in [
+        '<div>',
+        '<span>',
+        '<b>',
+        '<div/>',
+        '<ul><li>',
+        '<blockquote><li>',
+        '<span><div></span>',
+        '<div title="</div>">',
+      ]) {
+        expect(
+          parser.parseHtml('${tag * 15000}x').failureOrNull,
+          isA<ParseFailure>(),
+          reason: tag,
+        );
+      }
+      expect(sw.elapsed, lessThan(const Duration(seconds: 5)));
+    });
+
+    test('drops a hostile cue line but keeps the rest', () {
+      final cues = parser
+          .parseVtt('WEBVTT\n\n$_timing\n${'<div>' * 15000}x\nkept\n')
+          .valueOrNull!
+          .cues;
+      expect(cues.single.text, 'kept');
+    });
+
+    test('htmlToPlainText does not recurse over nested elements', () {
+      expect(htmlToPlainText('${'<span>' * 15000}deep'), 'deep');
+    });
+
+    test('does not reject ordinary documents with unclosed tags', () {
+      for (final body in [
+        '<p>x',
+        '<p><i>x</p>',
+        '<p><font color="red">x</p>',
+        '<b><p>x</b></p>',
+        'x<br>y<br/><img src="a.png"><hr><input>',
+        '<ul><li>x<li><p>y</ul>',
+        '<dl><dt>x<dd>y</dl>',
+        '<table><thead><tr><th>x<tbody><tr><td>y<td>z</table>',
+        '<h2>x<h3>y',
+        '<a href="#">x',
+        '<select><option>x<option>y</select>',
+        '<cite>A:</cite><time>0:00</time><p>x</p>',
+        '<!-- <div> --><script>"<div>"</script><p title="<div>">x</p>',
+        '<svg><path/><circle /></svg>x',
+      ]) {
+        expect(
+          parser.parseHtml('<html><body>${body * 2000}').failureOrNull,
+          isNull,
+          reason: body,
+        );
+      }
+    });
+  });
+
   group('voice tags', () {
     test('hostile voice tags do not backtrack catastrophically', () {
       final sw = Stopwatch()..start();

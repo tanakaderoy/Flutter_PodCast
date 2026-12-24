@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../feed/html_text.dart';
 import '../models/transcript.dart';
 import '../result.dart';
+import 'html_depth.dart';
 
 /// Parser for Podcasting 2.0 transcript formats (JSON, WebVTT, SRT, HTML, and
 /// plain text).
@@ -170,7 +171,11 @@ final class TranscriptParser {
 
   /// Parses an HTML transcript into plain text using [htmlToPlainText].
   Result<Transcript> parseHtml(String raw, {String? language}) {
-    final cleaned = htmlToPlainText(_stripBom(raw)).trim();
+    final source = _stripBom(raw);
+    if (exceedsHtmlDepth(source)) {
+      return const Err(ParseFailure('Transcript HTML is nested too deeply'));
+    }
+    final cleaned = htmlToPlainText(source).trim();
     if (cleaned.isEmpty) {
       return const Err(ParseFailure('Transcript HTML is empty'));
     }
@@ -315,6 +320,7 @@ final class TranscriptParser {
         _inlineTimestampTagPattern,
         '',
       );
+      if (exceedsHtmlDepth(withoutTimestampTags)) continue;
       final plainLine = htmlToPlainText(withoutTimestampTags);
       if (plainLine.isNotEmpty) cleanedLines.add(plainLine);
     }

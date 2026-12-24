@@ -31,22 +31,28 @@ String htmlToPlainText(String? html) {
   return _normalize(buffer.toString());
 }
 
-void _write(Node node, StringBuffer out) {
-  for (final child in node.nodes) {
-    if (child is Text) {
-      out.write(child.text);
-    } else if (child is Element) {
-      final tag = child.localName;
+void _write(Node root, StringBuffer out) {
+  // An explicit stack of nodes and pending markers: recursion overflows on
+  // deeply nested markup.
+  final pending = <Object>[...root.nodes.reversed];
+  while (pending.isNotEmpty) {
+    final next = pending.removeLast();
+    if (next is String) {
+      out.write(next);
+    } else if (next is Text) {
+      out.write(next.text);
+    } else if (next is Element) {
+      final tag = next.localName;
       if (tag == 'br') {
         out.write('\u0000');
       } else if (tag == 'script' || tag == 'style') {
         continue;
-      } else if (_blockTags.contains(tag)) {
-        out.write('\u0001');
-        _write(child, out);
-        out.write('\u0001');
       } else {
-        _write(child, out);
+        if (_blockTags.contains(tag)) {
+          out.write('\u0001');
+          pending.add('\u0001');
+        }
+        pending.addAll(next.nodes.reversed);
       }
     }
   }
