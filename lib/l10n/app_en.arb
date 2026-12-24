@@ -414,10 +414,6 @@
   "@placeholderUpNext": {
     "description": "Title of the queue placeholder screen."
   },
-  "placeholderDownloads": "Downloads",
-  "@placeholderDownloads": {
-    "description": "Title of the downloads placeholder screen."
-  },
   "notificationChannelName": "Playback",
   "@notificationChannelName": {
     "description": "Android media notification channel name."
@@ -449,6 +445,445 @@
   "@shareHeadlineAt": {
     "description": "First line of shared text when sharing at a timestamp.",
     "placeholders": {"headline": {"type": "String"}, "time": {"type": "String"}}
+  },
+  "navHome": "Home",
+  "@navHome": {
+    "description": "Bottom navigation / rail label."
+  },
+  "navSearch": "Search",
+  "@navSearch": {
+    "description": "Bottom navigation / rail label."
+  },
+  "navInbox": "Inbox",
+  "@navInbox": {
+    "description": "Bottom navigation / rail label."
+  },
+  "navLibrary": "Library",
+  "@navLibrary": {
+    "description": "Bottom navigation / rail label."
+  },
+  "accountActionTooltip": "Settings and account",
+  "@accountActionTooltip": {
+    "description": "Tooltip of the app bar button that opens settings."
+  },
+  "homeTitle": "Home",
+  "@homeTitle": {
+    "description": "Home tab title."
+  },
+  "homeFeatured": "Featured",
+  "@homeFeatured": {
+    "description": "Home section header."
+  },
+  "homeTopCharts": "Top charts",
+  "@homeTopCharts": {
+    "description": "Home section header."
+  },
+  "inboxTitle": "Inbox",
+  "@inboxTitle": {
+    "description": "Inbox tab title."
+  },
+  "inboxEmptyTitle": "You're all caught up",
+  "@inboxEmptyTitle": {
+    "description": "Inbox empty state title."
+  },
+  "inboxEmptyMessage": "New episodes from shows you follow will land here.",
+  "@inboxEmptyMessage": {
+    "description": "Inbox empty state body."
+  },
+  "libraryTitle": "Library",
+  "@libraryTitle": {
+    "description": "Library tab title."
+  },
+  "libraryEmptyTitle": "No shows yet",
+  "@libraryEmptyTitle": {
+    "description": "Library empty state title."
+  },
+  "libraryEmptyMessage": "Follow a podcast and it will show up here.",
+  "@libraryEmptyMessage": {
+    "description": "Library empty state body."
+  },
+  "libraryEmptyAction": "Discover podcasts",
+  "@libraryEmptyAction": {
+    "description": "Library empty state button."
+  },
+  "searchHint": "Search podcasts",
+  "@searchHint": {
+    "description": "Hint text of the search field."
+  },
+  "searchPromptTitle": "Find a podcast",
+  "@searchPromptTitle": {
+    "description": "Search empty state title before typing."
+  },
+  "searchPromptMessage": "Search by show name or topic.",
+  "@searchPromptMessage": {
+    "description": "Search empty state body before typing."
+  },
+  "searchNoResultsTitle": "No results",
+  "@searchNoResultsTitle": {
+    "description": "Search state title when nothing matched."
+  },
+  "searchNoResultsMessage": "Nothing found for \"{term}\".",
+  "@searchNoResultsMessage": {
+    "description": "Search state body when nothing matched.",
+    "placeholders": {
+      "term": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsTitle": "Settings",
+  "@settingsTitle": {
+    "description": "Settings screen title."
+  },
+  "settingsAccountTitle": "Account",
+  "@settingsAccountTitle": {
+    "description": "Settings row that opens the account screen."
+  },
+  "settingsAccountSubtitle": "Optional sign-in to sync your shows",
+  "@settingsAccountSubtitle": {
+    "description": "Subtitle of the settings account row."
+  },
+  "settingsThemeTitle": "Theme",
+  "@settingsThemeTitle": {
+    "description": "Settings row for choosing light/dark mode."
+  },
+  "settingsThemeSystem": "System",
+  "@settingsThemeSystem": {
+    "description": "Theme option: follow the system."
+  },
+  "settingsThemeLight": "Light",
+  "@settingsThemeLight": {
+    "description": "Theme option: light."
+  },
+  "settingsThemeDark": "Dark",
+  "@settingsThemeDark": {
+    "description": "Theme option: dark."
+  },
+  "welcomeBody": "Follow shows, play episodes in the background and pick up right where you left off. No account needed; sign in only if you want a backup.",
+  "@welcomeBody": {
+    "description": "Onboarding welcome body."
+  },
+  "welcomeContinue": "Continue",
+  "@welcomeContinue": {
+    "description": "Onboarding button."
+  },
+  "accountTitle": "Account",
+  "@accountTitle": {
+    "description": "Account screen title."
+  },
+  "accountBackUpTitle": "Back up your library",
+  "@accountBackUpTitle": {
+    "description": "Account screen heading when signed out."
+  },
+  "accountSignInAvailableBody": "Sign in to keep your subscriptions and listening progress in sync across devices. Everything works without an account.",
+  "@accountSignInAvailableBody": {
+    "description": "Account body when sign-in is available."
+  },
+  "accountSignInUnavailableBody": "Sign-in is not available right now. Everything else works without an account.",
+  "@accountSignInUnavailableBody": {
+    "description": "Account body when sign-in is unavailable."
+  },
+  "accountSignedIn": "Signed in",
+  "@accountSignedIn": {
+    "description": "Fallback name for a signed-in user without a display name."
+  },
+  "accountSyncNote": "Sync arrives in a later update. Signing out keeps everything on this device.",
+  "@accountSyncNote": {
+    "description": "Account note when signed in."
+  },
+  "accountSignOut": "Sign out",
+  "@accountSignOut": {
+    "description": "Sign out button."
+  },
+  "accountSignInWithGoogle": "Sign in with Google",
+  "@accountSignInWithGoogle": {
+    "description": "Google sign-in button."
+  },
+  "accountSignInFailed": "Couldn't sign in. Try again later.",
+  "@accountSignInFailed": {
+    "description": "Snackbar shown when sign-in fails."
+  },
+  "podcastFollowButton": "Follow",
+  "@podcastFollowButton": {
+    "description": "Button to follow a podcast."
+  },
+  "podcastFollowingButton": "Following",
+  "@podcastFollowingButton": {
+    "description": "Button state when the podcast is followed."
+  },
+  "podcastFollowingSnack": "Following {title}",
+  "@podcastFollowingSnack": {
+    "description": "Snackbar after following a podcast.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastNoEpisodesTitle": "No episodes",
+  "@podcastNoEpisodesTitle": {
+    "description": "Podcast empty state title."
+  },
+  "podcastNoEpisodesMessage": "This feed has no playable episodes yet.",
+  "@podcastNoEpisodesMessage": {
+    "description": "Podcast empty state body."
+  },
+  "podcastWebsite": "Website",
+  "@podcastWebsite": {
+    "description": "Button that opens the podcast website."
+  },
+  "linkOpenFailed": "Couldn't open that link.",
+  "@linkOpenFailed": {
+    "description": "Snackbar when an external link cannot be opened."
+  },
+  "episodeNotFoundTitle": "Episode not found",
+  "@episodeNotFoundTitle": {
+    "description": "Episode screen empty state title."
+  },
+  "playFailed": "Couldn't play this episode.",
+  "@playFailed": {
+    "description": "Snackbar when an episode fails to start playing."
+  },
+  "episodePlay": "Play",
+  "@episodePlay": {
+    "description": "Play button label."
+  },
+  "episodePause": "Pause",
+  "@episodePause": {
+    "description": "Pause button label."
+  },
+  "episodePage": "Episode page",
+  "@episodePage": {
+    "description": "Button that opens the episode web page."
+  },
+  "episodeStatusPlaying": "Playing",
+  "@episodeStatusPlaying": {
+    "description": "Episode row chip: currently playing."
+  },
+  "episodeStatusPaused": "Paused",
+  "@episodeStatusPaused": {
+    "description": "Episode row chip: paused."
+  },
+  "episodeStatusPlayed": "Played",
+  "@episodeStatusPlayed": {
+    "description": "Episode row chip: finished."
+  },
+  "episodeStatusPlay": "Play",
+  "@episodeStatusPlay": {
+    "description": "Episode row chip: not started, no known duration."
+  },
+  "episodeTimeLeft": "{duration} left",
+  "@episodeTimeLeft": {
+    "description": "Episode row chip with the remaining time.",
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "playerCloseTooltip": "Close player",
+  "@playerCloseTooltip": {
+    "description": "Tooltip of the button that closes the full player."
+  },
+  "playerNotesHeading": "Episode notes",
+  "@playerNotesHeading": {
+    "description": "Heading above the episode's show notes on Now Playing."
+  },
+  "playerNothingPlayingTitle": "Nothing playing",
+  "@playerNothingPlayingTitle": {
+    "description": "Player empty state title."
+  },
+  "playerNothingPlayingMessage": "Pick an episode to start listening.",
+  "@playerNothingPlayingMessage": {
+    "description": "Player empty state body."
+  },
+  "playerPlayTooltip": "Play",
+  "@playerPlayTooltip": {
+    "description": "Tooltip of the play button."
+  },
+  "playerPauseTooltip": "Pause",
+  "@playerPauseTooltip": {
+    "description": "Tooltip of the pause button."
+  },
+  "playerSkipBackTooltip": "{seconds, plural, =1{Skip back 1 second} other{Skip back {seconds} seconds}}",
+  "@playerSkipBackTooltip": {
+    "description": "Tooltip of the skip-back button.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "playerSkipForwardTooltip": "{seconds, plural, =1{Skip forward 1 second} other{Skip forward {seconds} seconds}}",
+  "@playerSkipForwardTooltip": {
+    "description": "Tooltip of the skip-forward button.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "playerPositionSemantics": "{position} of {total}",
+  "@playerPositionSemantics": {
+    "description": "Screen reader value of the seek slider.",
+    "placeholders": {
+      "position": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "playerDurationUnknown": "unknown",
+  "@playerDurationUnknown": {
+    "description": "Used as the total in the seek slider value when the length is unknown."
+  },
+  "durationHoursMinutes": "{hours} hr {minutes} min",
+  "@durationHoursMinutes": {
+    "description": "Duration with hours and minutes.",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "durationHours": "{hours} hr",
+  "@durationHours": {
+    "description": "Duration of whole hours.",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "durationMinutes": "{minutes} min",
+  "@durationMinutes": {
+    "description": "Duration in minutes.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "durationSeconds": "{seconds} sec",
+  "@durationSeconds": {
+    "description": "Duration in seconds.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "errorOfflineTitle": "You're offline",
+  "@errorOfflineTitle": {
+    "description": "Error state title when there is no connection."
+  },
+  "errorGenericTitle": "Couldn't load this",
+  "@errorGenericTitle": {
+    "description": "Error state title for other errors."
+  },
+  "errorGenericMessage": "Something went wrong.",
+  "@errorGenericMessage": {
+    "description": "Fallback error message."
+  },
+  "failureNetwork": "Network error. Check your connection.",
+  "@failureNetwork": {
+    "description": "Message for a network failure."
+  },
+  "failureHttpStatus": "Server error ({statusCode}).",
+  "@failureHttpStatus": {
+    "description": "Message for a non-success HTTP status.",
+    "placeholders": {
+      "statusCode": {
+        "type": "int"
+      }
+    }
+  },
+  "failureParse": "We couldn't read this feed.",
+  "@failureParse": {
+    "description": "Message when a feed cannot be parsed."
+  },
+  "failureTooLarge": "The response was too large.",
+  "@failureTooLarge": {
+    "description": "Message when a response exceeds the size limit."
+  },
+  "failureNotFound": "Not found.",
+  "@failureNotFound": {
+    "description": "Message when an item does not exist."
+  },
+  "failureNotFoundPodcast": "Podcast not found.",
+  "@failureNotFoundPodcast": {
+    "description": "Message when a podcast does not exist."
+  },
+  "failureCanceled": "Canceled.",
+  "@failureCanceled": {
+    "description": "Message when the user canceled."
+  },
+  "placeholderComingSoon": "Coming soon.",
+  "@placeholderComingSoon": {
+    "description": "Body of placeholder screens."
+  },
+  "placeholderUpNext": "Up next",
+  "@placeholderUpNext": {
+    "description": "Title of the queue placeholder screen."
+  },
+  "notificationChannelName": "Playback",
+  "@notificationChannelName": {
+    "description": "Android media notification channel name."
+  },
+  "timestampSemantics": "Play from {time}",
+  "@timestampSemantics": {
+    "description": "Screen reader label of a tappable timestamp in show notes.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "shareTooltip": "Share",
+  "@shareTooltip": {
+    "description": "Tooltip of the share button."
+  },
+  "shareEpisode": "Share episode",
+  "@shareEpisode": {
+    "description": "Menu item that shares the episode."
+  },
+  "shareAtCurrentTime": "Share at {time}",
+  "@shareAtCurrentTime": {
+    "description": "Menu item that shares the episode at the current playback time.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "shareHeadline": "{episode} - {podcast}",
+  "@shareHeadline": {
+    "description": "First line of shared text: episode title and podcast name.",
+    "placeholders": {
+      "episode": {
+        "type": "String"
+      },
+      "podcast": {
+        "type": "String"
+      }
+    }
+  },
+  "shareHeadlineAt": "{headline} (at {time})",
+  "@shareHeadlineAt": {
+    "description": "First line of shared text when sharing at a timestamp.",
+    "placeholders": {
+      "headline": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
   },
   "playerBufferingTooltip": "Buffering",
   "@playerBufferingTooltip": {
@@ -720,5 +1155,187 @@
   "opmlDone": "Done",
   "@opmlDone": {
     "description": "Primary dismiss button on the OPML import summary dialog."
+  },
+  "downloadsTitle": "Downloads",
+  "@downloadsTitle": {
+    "description": "Title of the downloads screen and its entry points."
+  },
+  "downloadAction": "Download",
+  "@downloadAction": {
+    "description": "Label of the download button on the episode screen."
+  },
+  "downloadEpisodeTooltip": "Download episode",
+  "@downloadEpisodeTooltip": {
+    "description": "Tooltip and screen reader label of the download icon on an episode row."
+  },
+  "downloadQueued": "Waiting to download",
+  "@downloadQueued": {
+    "description": "Label of a download that has not started yet."
+  },
+  "downloadQueuedWifi": "Waiting for Wi-Fi",
+  "@downloadQueuedWifi": {
+    "description": "Label of a download that has not started because downloads are limited to Wi-Fi."
+  },
+  "downloadProgressLabel": "Downloading, {percent} percent",
+  "@downloadProgressLabel": {
+    "description": "Screen reader label of a running download.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadPercent": "{percent}%",
+  "@downloadPercent": {
+    "description": "Download progress text.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadCancel": "Cancel download",
+  "@downloadCancel": {
+    "description": "Tooltip and label of the control that stops a running download."
+  },
+  "downloadResume": "Resume download",
+  "@downloadResume": {
+    "description": "Tooltip and label of the control that continues a paused download."
+  },
+  "downloadPaused": "Paused",
+  "@downloadPaused": {
+    "description": "Label of a paused download."
+  },
+  "downloadRetry": "Retry download",
+  "@downloadRetry": {
+    "description": "Tooltip and label of the control that retries a failed download."
+  },
+  "downloadDownloaded": "Downloaded",
+  "@downloadDownloaded": {
+    "description": "Label of an episode that is saved on the device."
+  },
+  "downloadDeleteTooltip": "Downloaded, tap to delete",
+  "@downloadDeleteTooltip": {
+    "description": "Tooltip and screen reader label of the downloaded check mark."
+  },
+  "downloadDeleteTitle": "Delete this download?",
+  "@downloadDeleteTitle": {
+    "description": "Title of the confirm dialog for deleting a downloaded episode."
+  },
+  "downloadDeleteMessage": "The file is removed from this device. You can still stream the episode.",
+  "@downloadDeleteMessage": {
+    "description": "Body of the delete download dialog."
+  },
+  "downloadDeleteConfirm": "Delete",
+  "@downloadDeleteConfirm": {
+    "description": "Confirm button of the delete download dialog."
+  },
+  "downloadDeleteDismiss": "Keep",
+  "@downloadDeleteDismiss": {
+    "description": "Dismiss button of the delete download dialog."
+  },
+  "downloadErrorNetwork": "Download failed: no connection. Try again when you are online.",
+  "@downloadErrorNetwork": {
+    "description": "Message for a download that failed because of the network."
+  },
+  "downloadErrorStorage": "Download failed: not enough free space, or the file could not be saved.",
+  "@downloadErrorStorage": {
+    "description": "Message for a download that failed because of storage."
+  },
+  "downloadErrorHttp": "Download failed: the server could not provide this episode.",
+  "@downloadErrorHttp": {
+    "description": "Message for a download the server refused."
+  },
+  "downloadErrorUnknown": "Download failed. Try again.",
+  "@downloadErrorUnknown": {
+    "description": "Generic download failure message."
+  },
+  "downloadsUsage": "{count, plural, =1{1 episode} other{{count} episodes}} · {size} used",
+  "@downloadsUsage": {
+    "description": "Summary above the downloads list.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadsEmptyTitle": "No downloads yet",
+  "@downloadsEmptyTitle": {
+    "description": "Empty state title of the downloads screen."
+  },
+  "downloadsEmptyMessage": "Download episodes to listen without a connection.",
+  "@downloadsEmptyMessage": {
+    "description": "Empty state message of the downloads screen."
+  },
+  "downloadsWifiOnly": "Download on Wi-Fi only",
+  "@downloadsWifiOnly": {
+    "description": "Switch label on the downloads screen."
+  },
+  "downloadsWifiOnlyHint": "Downloads wait until you are on Wi-Fi.",
+  "@downloadsWifiOnlyHint": {
+    "description": "Description of the Wi-Fi only switch."
+  },
+  "fileSizeKb": "{value} KB",
+  "@fileSizeKb": {
+    "description": "File size in kilobytes.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "fileSizeMb": "{value} MB",
+  "@fileSizeMb": {
+    "description": "File size in megabytes.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "fileSizeGb": "{value} GB",
+  "@fileSizeGb": {
+    "description": "File size in gigabytes.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadNotificationRunning": "Downloading episode",
+  "@downloadNotificationRunning": {
+    "description": "Title of the system notification while an episode downloads."
+  },
+  "downloadNotificationComplete": "Download complete",
+  "@downloadNotificationComplete": {
+    "description": "Title of the system notification when a download finishes."
+  },
+  "downloadNotificationFailed": "Download failed",
+  "@downloadNotificationFailed": {
+    "description": "Title of the system notification when a download fails."
+  },
+  "unfollowDownloadsTitle": "Delete downloads too?",
+  "@unfollowDownloadsTitle": {
+    "description": "Title of the dialog asking whether to delete a show's downloads on unfollow."
+  },
+  "unfollowDownloadsMessage": "{count, plural, =1{You have 1 downloaded episode of this show.} other{You have {count} downloaded episodes of this show.}}",
+  "@unfollowDownloadsMessage": {
+    "description": "Body of the unfollow downloads dialog.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "unfollowDownloadsDelete": "Delete downloads",
+  "@unfollowDownloadsDelete": {
+    "description": "Button that deletes the show's downloads."
+  },
+  "unfollowDownloadsKeep": "Keep downloads",
+  "@unfollowDownloadsKeep": {
+    "description": "Button that keeps the show's downloads."
   }
 }

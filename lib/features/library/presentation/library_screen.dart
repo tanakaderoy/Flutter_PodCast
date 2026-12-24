@@ -23,6 +23,17 @@ class LibraryScreen extends ConsumerWidget {
     return TopLevelScaffold(
       branch: 3,
       title: context.l10n.libraryTitle,
+      actions: [
+        IconButton(
+          tooltip: context.l10n.downloadsTitle,
+          icon: const Icon(Icons.download_for_offline_outlined),
+          constraints: const BoxConstraints(
+            minWidth: Sizes.minTouch,
+            minHeight: Sizes.minTouch,
+          ),
+          onPressed: () => context.push(Routes.downloads),
+        ),
+      ],
       body: (context, controller) => AsyncValueView(
         value: subs,
         onRetry: () => ref.invalidate(subscriptionsProvider),
