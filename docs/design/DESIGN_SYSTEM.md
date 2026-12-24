@@ -662,7 +662,7 @@ extension MotionX on BuildContext {
 ## 10. Accessibility
 
 - **Contrast:** text only uses on-roles that pair with its container (`onSurface` on `surface*`, `onPrimary` on `primary`, ...). M3 generated schemes meet 4.5:1 for these pairs; the high-contrast scheme (`contrastLevel: 1.0`) is used when the OS asks for it (`MaterialApp.highContrastTheme`). Text on artwork always sits on `PodColors.scrim`. Test both themes with the artwork scheme on very light and very dark covers.
-- **Targets:** all interactive elements are ≥ 48×48dp (`materialTapTargetSize: padded`, `IconButton` minimum size 48). Small visuals (36dp chip) keep a 48dp hit area.
+- **Targets:** all interactive elements are ≥ 48×48dp (`materialTapTargetSize: padded`, `IconButton` minimum size 48). Small visuals (36dp chip) keep a 48dp hit area. Inline links inside running text (such as timestamps in show notes) are exempt, as WCAG 2.5.8 allows for inline targets, and are exposed to screen readers with a "Play from <time>" label.
 - **Semantics:**
   - `EpisodeRow` uses `MergeSemantics` and a label like: "<title>. <podcast>. March 3. 52 minutes. 23 minutes left. Downloaded." Hint "Opens episode". `customSemanticsActions`: Play/Pause, Download/Remove download, Add to Up next, Mark played. These match the swipe actions.
   - Icon-only buttons have a `tooltip` (the tooltip doubles as the semantic label): "Skip back 10 seconds", "Skip forward 30 seconds", "Playback speed, 1.5 times", "Sleep timer, 14 minutes left", "Up next, 4 episodes".
