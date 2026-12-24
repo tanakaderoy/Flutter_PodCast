@@ -666,4 +666,19 @@ void main() {
     );
     handle.dispose();
   });
+
+  testWidgets('toggling Reduce animations keeps the router state', (
+    tester,
+  ) async {
+    final c = await pumpApp(tester, initialLocation: '/settings');
+    await settle(tester);
+    final router = find.byWidgetPredicate((w) => w is Router);
+    final before = tester.state(router);
+
+    for (final value in [true, false]) {
+      await c.read(appearanceProvider.notifier).setReduceAnimations(value);
+      await settle(tester);
+      expect(tester.state(router), same(before));
+    }
+  });
 }

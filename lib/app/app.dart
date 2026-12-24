@@ -90,12 +90,18 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
       highContrastDarkTheme: themed(
         AppTheme.dark(dynamicPrimary: darkSeed, highContrast: true),
       ),
-      builder: appearance.reduceAnimations
-          ? (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(disableAnimations: true),
-              child: child ?? const SizedBox.shrink(),
-            )
-          : null,
+      // Always present, so toggling the setting never changes the tree shape
+      // above the router (which would rebuild it).
+      builder: (context, child) {
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(
+            disableAnimations:
+                media.disableAnimations || appearance.reduceAnimations,
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       routerConfig: router,
     );
 
