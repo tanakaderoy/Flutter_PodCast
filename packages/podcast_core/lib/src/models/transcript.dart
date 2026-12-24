@@ -8,24 +8,36 @@ import 'transcript_ref.dart';
 enum TranscriptFormat { json, vtt, srt, html, plainText }
 
 /// Classifies a transcript format from its MIME [mimeType], falling back to the
-/// [url] path extension when [mimeType] is empty or `application/octet-stream`.
+/// [url] path extension when [mimeType] is empty or unknown (but not for
+/// `application/xml`). A `.vtt` or `.srt` extension also beats `text/plain`,
+/// which servers often send for those.
 TranscriptFormat? classifyTranscriptFormat(String mimeType, {String? url}) {
   final normalizedMime = mimeType.split(';').first.trim().toLowerCase();
   final byMime = switch (normalizedMime) {
-    'application/json' => TranscriptFormat.json,
-    'text/vtt' => TranscriptFormat.vtt,
+    'application/json' || 'text/json' => TranscriptFormat.json,
+    'text/vtt' || 'application/vtt' => TranscriptFormat.vtt,
     'application/srt' ||
+    'application/x-srt' ||
     'application/x-subrip' ||
-    'text/srt' => TranscriptFormat.srt,
+    'text/srt' ||
+    'text/x-subrip' => TranscriptFormat.srt,
     'text/html' => TranscriptFormat.html,
     'text/plain' => TranscriptFormat.plainText,
     _ => null,
   };
-  if (byMime != null) return byMime;
-  if (normalizedMime.isNotEmpty &&
-      normalizedMime != 'application/octet-stream') {
-    return null;
+  if (byMime == TranscriptFormat.plainText) {
+    final byExtension = _formatFromExtension(url);
+    return byExtension == TranscriptFormat.vtt ||
+            byExtension == TranscriptFormat.srt
+        ? byExtension
+        : byMime;
   }
+  if (byMime != null) return byMime;
+  if (normalizedMime == 'application/xml') return null;
+  return _formatFromExtension(url);
+}
+
+TranscriptFormat? _formatFromExtension(String? url) {
   if (url == null) return null;
   final uri = Uri.tryParse(url.trim());
   if (uri == null) return null;
@@ -44,8 +56,8 @@ TranscriptFormat? classifyTranscriptFormat(String mimeType, {String? url}) {
 ///
 /// Unsupported formats are excluded. When [preferredLanguage] is non-empty,
 /// exact matches rank ahead of primary-subtag matches (e.g. `en-US` matching
-/// `en`), which rank ahead of unspecified or other languages. Ties break by
-/// format priority (`json > vtt > srt > html > plainText`), then original order.
+/// `en`), which rank ahead of unspecified ones, then other languages. Ties
+/// break by format priority (`json > vtt > srt > html > plainText`), then original order.
 List<TranscriptRef> rankTranscriptRefs(
   List<TranscriptRef> refs, {
   String? preferredLanguage,
@@ -345,7 +357,7 @@ int _languageRank(
   if (normalized == null) return 2;
   if (normalized == preferred) return 0;
   if (_primarySubtag(normalized) == preferredPrimary) return 1;
-  return 2;
+  return 3;
 }
 
 bool _listEquals<T>(List<T> a, List<T> b) {

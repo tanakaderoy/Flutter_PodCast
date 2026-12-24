@@ -90,49 +90,46 @@ void main() {
       expect(classifyTranscriptFormat('application/pdf'), isNull);
     });
 
-    test(
-      'falls back to URL extension only when MIME is empty or octet-stream',
-      () {
-        expect(
-          classifyTranscriptFormat('', url: 'https://x.test/a/b.JSON?sig=1'),
-          TranscriptFormat.json,
-        );
-        expect(
-          classifyTranscriptFormat(
-            'application/octet-stream',
-            url: 'https://x.test/t.vtt#top',
-          ),
-          TranscriptFormat.vtt,
-        );
-        expect(
-          classifyTranscriptFormat('', url: 'https://x.test/t.srt'),
-          TranscriptFormat.srt,
-        );
-        expect(
-          classifyTranscriptFormat('', url: 'https://x.test/t.html'),
-          TranscriptFormat.html,
-        );
-        expect(
-          classifyTranscriptFormat('', url: 'https://x.test/t.htm'),
-          TranscriptFormat.html,
-        );
-        expect(
-          classifyTranscriptFormat('', url: 'https://x.test/t.txt'),
-          TranscriptFormat.plainText,
-        );
-        expect(
-          classifyTranscriptFormat(
-            'application/xml',
-            url: 'https://x.test/t.json',
-          ),
-          isNull,
-        );
-        expect(
-          classifyTranscriptFormat('', url: 'https://x.test/no-ext'),
-          isNull,
-        );
-      },
-    );
+    test('falls back to the URL extension but not for application/xml', () {
+      expect(
+        classifyTranscriptFormat('', url: 'https://x.test/a/b.JSON?sig=1'),
+        TranscriptFormat.json,
+      );
+      expect(
+        classifyTranscriptFormat(
+          'application/octet-stream',
+          url: 'https://x.test/t.vtt#top',
+        ),
+        TranscriptFormat.vtt,
+      );
+      expect(
+        classifyTranscriptFormat('', url: 'https://x.test/t.srt'),
+        TranscriptFormat.srt,
+      );
+      expect(
+        classifyTranscriptFormat('', url: 'https://x.test/t.html'),
+        TranscriptFormat.html,
+      );
+      expect(
+        classifyTranscriptFormat('', url: 'https://x.test/t.htm'),
+        TranscriptFormat.html,
+      );
+      expect(
+        classifyTranscriptFormat('', url: 'https://x.test/t.txt'),
+        TranscriptFormat.plainText,
+      );
+      expect(
+        classifyTranscriptFormat(
+          'application/xml',
+          url: 'https://x.test/t.json',
+        ),
+        isNull,
+      );
+      expect(
+        classifyTranscriptFormat('', url: 'https://x.test/no-ext'),
+        isNull,
+      );
+    });
   });
 
   group('ranking and selection', () {
@@ -165,45 +162,48 @@ void main() {
       },
     );
 
-    test('prioritizes exact language > primary subtag > other/unspecified', () {
-      const refs = [
-        TranscriptRef(
-          url: 'https://x/fr.json',
-          type: 'application/json',
-          language: 'fr',
-        ),
-        TranscriptRef(url: 'https://x/none.json', type: 'application/json'),
-        TranscriptRef(
-          url: 'https://x/en.srt',
-          type: 'application/srt',
-          language: 'en',
-        ),
-        TranscriptRef(
-          url: 'https://x/en-gb.json',
-          type: 'application/json',
-          language: 'en-GB',
-        ),
-        TranscriptRef(
-          url: 'https://x/en-us.vtt',
-          type: 'text/vtt',
-          language: 'en-us',
-        ),
-        TranscriptRef(
-          url: 'https://x/en-us.html',
-          type: 'text/html',
-          language: 'EN-US',
-        ),
-      ];
-      final ranked = rankTranscriptRefs(refs, preferredLanguage: 'en-US');
-      expect(ranked.map((r) => r.url), [
-        'https://x/en-us.vtt',
-        'https://x/en-us.html',
-        'https://x/en-gb.json',
-        'https://x/en.srt',
-        'https://x/fr.json',
-        'https://x/none.json',
-      ]);
-    });
+    test(
+      'prioritizes exact language > primary subtag > unspecified > other',
+      () {
+        const refs = [
+          TranscriptRef(
+            url: 'https://x/fr.json',
+            type: 'application/json',
+            language: 'fr',
+          ),
+          TranscriptRef(url: 'https://x/none.json', type: 'application/json'),
+          TranscriptRef(
+            url: 'https://x/en.srt',
+            type: 'application/srt',
+            language: 'en',
+          ),
+          TranscriptRef(
+            url: 'https://x/en-gb.json',
+            type: 'application/json',
+            language: 'en-GB',
+          ),
+          TranscriptRef(
+            url: 'https://x/en-us.vtt',
+            type: 'text/vtt',
+            language: 'en-us',
+          ),
+          TranscriptRef(
+            url: 'https://x/en-us.html',
+            type: 'text/html',
+            language: 'EN-US',
+          ),
+        ];
+        final ranked = rankTranscriptRefs(refs, preferredLanguage: 'en-US');
+        expect(ranked.map((r) => r.url), [
+          'https://x/en-us.vtt',
+          'https://x/en-us.html',
+          'https://x/en-gb.json',
+          'https://x/en.srt',
+          'https://x/none.json',
+          'https://x/fr.json',
+        ]);
+      },
+    );
 
     test('preserves feed order on ties', () {
       const refs = [

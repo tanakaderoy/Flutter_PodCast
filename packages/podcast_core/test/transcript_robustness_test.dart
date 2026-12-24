@@ -187,6 +187,35 @@ void main() {
     });
   });
 
+  group('format and language choice', () {
+    test('a ref with no language beats a different language', () {
+      const refs = [
+        TranscriptRef(url: 'https://x/fr', type: 'text/vtt', language: 'fr'),
+        TranscriptRef(url: 'https://x/none', type: 'text/vtt'),
+      ];
+      expect(
+        selectPreferredTranscript(refs, preferredLanguage: 'en')?.url,
+        'https://x/none',
+      );
+    });
+
+    test('accepts MIME aliases and extension fallbacks', () {
+      for (final (mime, url, format) in [
+        ('text/json', null, TranscriptFormat.json),
+        ('application/vtt', null, TranscriptFormat.vtt),
+        ('text/x-subrip', null, TranscriptFormat.srt),
+        ('application/x-srt', null, TranscriptFormat.srt),
+        ('text/plain', 'https://x/t.srt', TranscriptFormat.srt),
+        ('text/plain', 'https://x/t.VTT?a=1', TranscriptFormat.vtt),
+        ('text/plain', 'https://x/t.json', TranscriptFormat.plainText),
+        ('text/whatever', 'https://x/t.vtt', TranscriptFormat.vtt),
+        ('application/xml', 'https://x/t.vtt', null),
+      ]) {
+        expect(classifyTranscriptFormat(mime, url: url), format, reason: mime);
+      }
+    });
+  });
+
   group('activeCueIndexAt', () {
     TranscriptCue cue(int start, int? end) => TranscriptCue(
       start: Duration(seconds: start),
