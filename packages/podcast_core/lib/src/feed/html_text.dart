@@ -1,5 +1,5 @@
 import 'package:html/dom.dart';
-import 'package:html/parser.dart' show parseFragment;
+import 'package:html/parser.dart' show parse, parseFragment;
 
 const _blockTags = {
   'p',
@@ -31,12 +31,37 @@ String htmlToPlainText(String? html) {
   return _normalize(buffer.toString());
 }
 
-void _write(Node root, StringBuffer out) {
+/// Like [htmlToPlainText], for a whole transcript document: only the body is
+/// kept, and `<cite>` speaker names and `<time>` stamps are set apart.
+String transcriptHtmlToPlainText(String html) {
+  final body = parse(html).body;
+  if (body == null) return '';
+  final buffer = StringBuffer();
+  _write(body, buffer, transcript: true);
+  return _normalize(buffer.toString());
+}
+
+final _leadingPunctuation = RegExp(r'^[:;,.!?)\]]');
+
+void _write(Node root, StringBuffer out, {bool transcript = false}) {
   // An explicit stack of nodes and pending markers: recursion overflows on
   // deeply nested markup.
   final pending = <Object>[...root.nodes.reversed];
+  // Set after a `<cite>` or `<time>`, until it's known what follows.
+  var separate = false;
+  const separator = #separator;
   while (pending.isNotEmpty) {
     final next = pending.removeLast();
+    if (next == separator) {
+      separate = true;
+      continue;
+    }
+    if (separate) {
+      separate = false;
+      final punctuation =
+          next is Text && _leadingPunctuation.hasMatch(next.text);
+      if (!punctuation) out.write(' ');
+    }
     if (next is String) {
       out.write(next);
     } else if (next is Text) {
@@ -45,9 +70,15 @@ void _write(Node root, StringBuffer out) {
       final tag = next.localName;
       if (tag == 'br') {
         out.write('\u0000');
-      } else if (tag == 'script' || tag == 'style') {
+      } else if (tag == 'script' ||
+          tag == 'style' ||
+          (transcript && tag == 'title')) {
         continue;
       } else {
+        if (transcript && (tag == 'cite' || tag == 'time')) {
+          out.write(' ');
+          pending.add(separator);
+        }
         if (_blockTags.contains(tag)) {
           out.write('\u0001');
           pending.add('\u0001');

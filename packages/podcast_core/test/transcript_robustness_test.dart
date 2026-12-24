@@ -187,6 +187,35 @@ void main() {
     });
   });
 
+  group('HTML transcripts', () {
+    test('keep only the body and set cite and time apart', () {
+      final text = parser
+          .parseHtml(
+            '<html><head><title>Page title</title></head><body>'
+            '<cite>Alex:</cite><time>0:00</time><p>Hello</p>'
+            '<cite>Sam</cite>: <time>0:05</time>Hi'
+            '</body></html>',
+          )
+          .valueOrNull!
+          .plainText;
+      expect(text, 'Alex: 0:00\n\nHello\n\nSam: 0:05 Hi');
+    });
+
+    test('a title without a head tag stays out of the text', () {
+      expect(
+        parser
+            .parseHtml('<title>Nope</title><p>Yes</p>')
+            .valueOrNull!
+            .plainText,
+        'Yes',
+      );
+      expect(
+        parser.parseHtml('<title>Nope</title>').failureOrNull,
+        isA<ParseFailure>(),
+      );
+    });
+  });
+
   group('format and language choice', () {
     test('a ref with no language beats a different language', () {
       const refs = [

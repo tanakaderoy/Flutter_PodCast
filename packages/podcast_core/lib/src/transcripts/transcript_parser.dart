@@ -160,13 +160,14 @@ final class TranscriptParser {
     );
   }
 
-  /// Parses an HTML transcript into plain text using [htmlToPlainText].
+  /// Parses an HTML transcript into plain text using
+  /// [transcriptHtmlToPlainText].
   Result<Transcript> parseHtml(String raw, {String? language}) {
     final source = _stripBom(raw);
     if (exceedsHtmlDepth(source)) {
       return const Err(ParseFailure('Transcript HTML is nested too deeply'));
     }
-    final cleaned = htmlToPlainText(source).trim();
+    final cleaned = transcriptHtmlToPlainText(source);
     if (cleaned.isEmpty) {
       return const Err(ParseFailure('Transcript HTML is empty'));
     }
