@@ -78,9 +78,18 @@ void main() {
     store.last = (ep, null, saved(ep.id, 42));
     c.read(playerControllerProvider);
     await c.read(playerControllerProvider.notifier).restored;
-    expect(engine.calls, ['playEpisode:${ep.id}']);
-    expect(engine.lastAutoplay, isFalse);
-    expect(engine.lastStartAt, const Duration(seconds: 42));
+    // Restoring must not load audio: that needs the network.
+    expect(engine.calls, ['restoreEpisode:${ep.id}']);
+    expect(engine.currentNowPlaying?.episode.id, ep.id);
+    expect(engine.currentSnapshot.playing, isFalse);
+    expect(engine.currentSnapshot.position, const Duration(seconds: 42));
+  });
+
+  test('restores a played episode at the start', () async {
+    final ep = testEpisode(feed, 2);
+    store.last = (ep, null, saved(ep.id, 42, played: true));
+    await c.read(playerControllerProvider.notifier).restored;
+    expect(engine.currentSnapshot.position, Duration.zero);
   });
 
   test('episodePlayStatusProvider follows the engine', () async {

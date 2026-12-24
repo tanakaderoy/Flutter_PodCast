@@ -213,7 +213,7 @@ void main() {
     await handler.dispose();
   });
 
-  test('BUG-001: failed setAudioSource does not poison state, breaks retry, or wipe saved position', () async {
+  test('BUG-001: restoring offline keeps the episode, its saved position and retry', () async {
     final ep = testEpisode(feed, 1);
     final saved = EpisodeState(
       episodeId: ep.id,
@@ -241,11 +241,23 @@ void main() {
     container.read(playerControllerProvider);
     await container.read(playerControllerProvider.notifier).restored;
 
-    expect(handler.currentNowPlaying, isNull);
-    expect(handler.mediaItem.value, isNull);
+    const position = Duration(minutes: 42);
+    expect(player.calls, isEmpty);
+    expect(handler.currentNowPlaying?.episode.id, ep.id);
+    expect(handler.mediaItem.value?.id, ep.id);
+    expect(handler.currentSnapshot.playing, isFalse);
+    expect(handler.currentSnapshot.failed, isFalse);
+    expect(handler.currentSnapshot.position, position);
+    expect(handler.currentSnapshot.duration, const Duration(minutes: 60));
+    expect(await handler.position.first, position);
+
+    // Still offline: Play reports the error and nothing is lost.
+    await handler.play();
+    expect(handler.currentSnapshot.failed, isTrue);
+    expect(handler.currentSnapshot.position, position);
 
     await handler.saveProgress();
-    expect(store.states[ep.id]?.position, const Duration(minutes: 42));
+    expect(store.states[ep.id], same(saved));
 
     player
       ..setAudioSourceError = null
@@ -255,7 +267,20 @@ void main() {
         .tryToggleEpisode(ep.id);
     expect(ok, isTrue);
     expect(player.calls, ['setAudioSource', 'play']);
+    expect(player.position, position);
     expect(handler.currentNowPlaying?.episode.id, ep.id);
+    expect(handler.currentSnapshot.playing, isTrue);
+  });
+
+  test('restoring never replaces what the user already chose', () async {
+    final gate = player.gates['1.mp3'] = Completer<void>();
+    final loading = handler.playEpisode(testEpisode(feed, 1));
+    handler.restoreEpisode(testEpisode(feed, 2));
+    gate.complete();
+    await loading;
+    handler.restoreEpisode(testEpisode(feed, 2));
+    expect(handler.currentNowPlaying?.episode.title, 'Episode 1');
+    expect(handler.currentSnapshot.playing, isTrue);
   });
 
   test('MINOR-001: failed episode switch stops the player and goes back to the previous episode, paused where it was', () async {
@@ -402,8 +427,11 @@ void main() {
       final sub = handler.nowPlaying.listen((n) => shown.add(n?.episode.id));
       final loadB = handler.playEpisode(b);
       await pumpEventQueue();
+      player.calls.clear();
       final loadC = handler.playEpisode(c);
       await pumpEventQueue();
+      // B is aborted, so C does not wait for it.
+      expect(player.calls, ['stop', 'setAudioSource']);
       player.calls.clear();
       gateC.complete();
       await loadC;
@@ -428,7 +456,6 @@ void main() {
       await loadB;
       expect(handler.currentNowPlaying?.episode.id, c.id);
       expect(handler.currentSnapshot.processing, PlayerProcessing.loading);
-      expect(player.calls, isNot(contains('stop')));
       gateC.complete();
       await loadC;
       expect(handler.currentSnapshot.playing, isTrue);
@@ -701,6 +728,16 @@ void main() {
       await local.playEpisode(ep, autoplay: false);
       expect(player.uris.last.toString(), ep.audioUrl);
       expect(local.currentNowPlaying?.episode.id, ep.id);
+    });
+
+    test('a restored download plays offline from its file', () async {
+      final ep = testEpisode(feed, 1);
+      resolved[ep.id] = '/data/episodes/one.mp3';
+      local.restoreEpisode(ep, position: const Duration(minutes: 8));
+      await local.play();
+      expect(player.uris.single, Uri.file('/data/episodes/one.mp3'));
+      expect(player.position, const Duration(minutes: 8));
+      expect(local.currentSnapshot.playing, isTrue);
     });
 
     test('streams when no local file exists', () async {

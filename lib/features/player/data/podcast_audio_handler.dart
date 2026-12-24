@@ -154,6 +154,22 @@ class PodcastAudioHandler extends BaseAudioHandler
     await _load(now, startAt: startAt, autoplay: autoplay);
   }
 
+  @override
+  void restoreEpisode(
+    Episode episode, {
+    Podcast? podcast,
+    Duration position = Duration.zero,
+    Duration? duration,
+  }) {
+    // The user was faster.
+    if (_current != null || _requests > 0) return;
+    _current = NowPlaying(episode: episode, podcast: podcast);
+    _lastPosition = position;
+    _heldDuration = duration ?? episode.duration;
+    _publishEpisode();
+    _publish();
+  }
+
   /// Loads [next], or with [resume] the held [_current] again at its
   /// position. A newer request silently supersedes this one. On failure the
   /// previous episode is back, paused where it was, and the error is thrown.
@@ -179,7 +195,8 @@ class PodcastAudioHandler extends BaseAudioHandler
 
     // Reads the outgoing episode's position before anything changes.
     final saving = saveProgress();
-    if (!_loading) _fallback = _hold();
+    final superseding = _loading;
+    if (!superseding) _fallback = _hold();
     final start = resume ? _lastPosition : startAt ?? Duration.zero;
     _heldDuration = resume ? _duration : episode.duration;
     _activeLoad = request;
@@ -198,6 +215,9 @@ class PodcastAudioHandler extends BaseAudioHandler
     await saving;
 
     try {
+      // just_audio can make a new load wait for the previous one to finish;
+      // stopping aborts that one.
+      if (superseding) await _quietly(_player.stop);
       if (request != _activeLoad) return;
       await _setSource(request, local, streamUri, start);
     } on Object catch (e) {

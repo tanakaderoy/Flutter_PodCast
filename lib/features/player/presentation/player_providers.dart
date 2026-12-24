@@ -86,14 +86,16 @@ class PlayerController extends Notifier<void> {
       final last = await ref.read(progressStoreProvider).lastPlayed();
       if (last == null) return;
       final (episode, podcast, state) = last;
-      await _engine.playEpisode(
+      _engine.restoreEpisode(
         episode,
         podcast: podcast,
-        startAt: ProgressPolicy.resumeAt(
-          saved: state.position,
-          played: state.played,
-        ),
-        autoplay: false,
+        position:
+            ProgressPolicy.resumeAt(
+              saved: state.position,
+              played: state.played,
+            ) ??
+            Duration.zero,
+        duration: state.duration,
       );
     } on Object catch (e) {
       _log.warning('Restoring last episode failed', e);
