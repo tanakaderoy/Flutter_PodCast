@@ -167,7 +167,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       return Block.then(
         () => _showPlayerPanel(
           router,
-          rootNavigatorKey,
           () => ref.read(playerPanelProvider.notifier).expand(),
         ),
       );
@@ -254,17 +253,19 @@ final routerProvider = Provider<GoRouter>((ref) {
 
 /// Makes the shell (and its player panel) visible, then expands the panel:
 /// pages pushed over the shell on the root navigator (settings, queue) are
-/// popped; if the shell is not in the stack at all, goes home.
-void _showPlayerPanel(
-  GoRouter router,
-  GlobalKey<NavigatorState> rootNavigatorKey,
-  VoidCallback openPanel,
-) {
-  final matches = router.routerDelegate.currentConfiguration.matches;
-  if (matches.isNotEmpty && matches.first is ShellRouteMatch) {
-    rootNavigatorKey.currentState?.popUntil((route) => route.isFirst);
-  } else {
+/// dropped; if the shell is not in the stack at all, goes home.
+void _showPlayerPanel(GoRouter router, VoidCallback openPanel) {
+  final current = router.routerDelegate.currentConfiguration;
+  if (current.matches.isEmpty || current.matches.first is! ShellRouteMatch) {
     router.go(Routes.home);
+  } else {
+    var shell = current;
+    while (shell.matches.length > 1) {
+      shell = shell.remove(shell.matches.last);
+    }
+    // A new navigation (not a Navigator pop), so it supersedes the blocked
+    // one that restores the current stack.
+    if (shell.matches.length != current.matches.length) router.restore(shell);
   }
   openPanel();
 }

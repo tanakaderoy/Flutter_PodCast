@@ -358,11 +358,14 @@ void main() {
 
     engine.unload();
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
     await tester.pump(const Duration(milliseconds: 50));
     final mid = panelRect(tester);
     expect(mid.height, lessThan(914));
     expect(mid.height, greaterThan(300));
 
+    // The collapse, then the mini-player's exit.
+    await settle(tester);
     await settle(tester);
     expect(find.byType(NowPlayingScreen), findsNothing);
     expect(find.byType(MiniPlayer), findsNothing);
@@ -409,6 +412,9 @@ void main() {
     expect(find.byType(SettingsScreen), findsOneWidget);
 
     routerOf(c).go(Routes.player);
+    // The root page's pop (which re-enables the shell's tickers), then the
+    // panel's expansion.
+    await settle(tester);
     await settle(tester);
     expect(find.byType(SettingsScreen), findsNothing);
     expect(find.byType(NowPlayingScreen), findsOneWidget);
