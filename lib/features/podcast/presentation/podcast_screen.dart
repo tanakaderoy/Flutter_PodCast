@@ -199,19 +199,24 @@ class _HeaderState extends ConsumerState<_Header> {
   bool _busy = false;
 
   /// Offers to delete the show's downloads; `false` when there are none or
-  /// the user keeps them.
-  Future<bool> _askDeleteDownloads() async {
+  /// the user keeps them, `null` when the unfollow is cancelled.
+  Future<bool?> _askDeleteDownloads() async {
     final count = await ref
         .read(downloadRepositoryProvider)
         .downloadCountForFeed(widget.feedUrl);
-    if (count == 0 || !mounted) return false;
+    if (count == 0) return false;
+    if (!mounted) return null;
     final l10n = context.l10n;
-    final delete = await showDialog<bool>(
+    return showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(l10n.unfollowDownloadsTitle),
         content: Text(l10n.unfollowDownloadsMessage(count)),
         actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(l10n.settingsCancelAction),
+          ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(l10n.unfollowDownloadsKeep),
@@ -223,7 +228,6 @@ class _HeaderState extends ConsumerState<_Header> {
         ],
       ),
     );
-    return delete ?? false;
   }
 
   Future<void> _toggle(bool subscribed) async {
@@ -238,6 +242,7 @@ class _HeaderState extends ConsumerState<_Header> {
       if (subscribed) {
         unawaited(AppHaptics.lightImpact());
         final deleteDownloads = await _askDeleteDownloads();
+        if (deleteDownloads == null) return;
         await library.unsubscribe(widget.feedUrl);
         if (deleteDownloads) {
           await ref
