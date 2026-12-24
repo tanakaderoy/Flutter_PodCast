@@ -109,6 +109,12 @@ class _FeaturedItem extends StatelessWidget {
 
   final ChartEntry entry;
 
+  // The scrim is black in both themes, so text on it is always white.
+  static const _onScrim = Colors.white;
+  static const _textShadow = [
+    Shadow(color: Color(0x99000000), blurRadius: 8, offset: Offset(0, 1)),
+  ];
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
@@ -129,9 +135,10 @@ class _FeaturedItem extends StatelessWidget {
                   end: Alignment.bottomCenter,
                   colors: [
                     context.podColors.scrim.withValues(alpha: 0),
+                    context.podColors.scrim.withValues(alpha: 0.55),
                     context.podColors.scrim,
                   ],
-                  stops: const [0.45, 1],
+                  stops: const [0.25, 0.6, 1],
                 ),
               ),
               child: Align(
@@ -147,7 +154,8 @@ class _FeaturedItem extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: context.text.titleLarge?.copyWith(
-                          color: context.colors.onInverseSurface,
+                          color: _onScrim,
+                          shadows: _textShadow,
                         ),
                       ),
                       Text(
@@ -155,9 +163,8 @@ class _FeaturedItem extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: context.text.bodyMedium?.copyWith(
-                          color: context.colors.onInverseSurface.withValues(
-                            alpha: 0.8,
-                          ),
+                          color: _onScrim.withValues(alpha: 0.85),
+                          shadows: _textShadow,
                         ),
                       ),
                     ],
