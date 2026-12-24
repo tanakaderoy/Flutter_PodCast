@@ -651,6 +651,10 @@
   "@podcastSearchClose": {
     "description": "Tooltip of the button that closes the episode search."
   },
+  "podcastSearchPreparing": "Preparing search\u2026",
+  "@podcastSearchPreparing": {
+    "description": "Progress text while a long show's episodes are being made searchable."
+  },
   "podcastSortNewest": "Newest",
   "@podcastSortNewest": {
     "description": "Sort toggle label when the newest episodes are first."

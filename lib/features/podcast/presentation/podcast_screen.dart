@@ -17,6 +17,7 @@ import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
+import 'package:pod_cast_app/features/podcast/data/search_text_provider.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 import 'package:pod_cast_app/features/podcast/presentation/episode_actions.dart';
 import 'package:pod_cast_app/features/podcast/presentation/episode_list_controls.dart';
@@ -52,6 +53,10 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
   final _searchText = TextEditingController();
   final _toolbarKey = GlobalKey();
   Timer? _debounce;
+
+  /// The list whose search text is ready, and whether more is being built.
+  List<EpisodeWithState>? _indexed;
+  bool _indexing = false;
   String _query = '';
   bool _searchOpen = false;
   bool _oldestFirst = false;
@@ -70,8 +75,12 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
       _searchOpen = !_searchOpen;
       _query = '';
     });
-    if (!_searchOpen) return;
-    // Scroll the field under the app bar so results stay above the keyboard.
+    if (_searchOpen) _showToolbar();
+  }
+
+  /// Scrolls the search field under the app bar, so it and the first results
+  /// are on screen, above the keyboard.
+  void _showToolbar() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final toolbar = _toolbarKey.currentContext;
       if (toolbar == null || !toolbar.mounted) return;
@@ -87,11 +96,53 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
 
   void _onQueryChanged(String query) {
     _debounce?.cancel();
-    if (query.isEmpty) {
-      setState(() => _query = '');
-      return;
+    void apply() {
+      setState(() => _query = query);
+      _showToolbar();
     }
-    _debounce = Timer(_searchDebounce, () => setState(() => _query = query));
+
+    if (query.isEmpty) return apply();
+    _debounce = Timer(_searchDebounce, apply);
+  }
+
+  /// Whether [list] can be searched now. If not, starts building the missing
+  /// text and rebuilds when it is done. Text is kept per episode, so a result
+  /// that arrives after the list or query changed is still correct.
+  bool _prepareSearch(List<EpisodeWithState> list) {
+    if (identical(list, _indexed)) return true;
+    if (_indexing) return false;
+    final missing = _search.missing(list.map((i) => i.episode));
+    final built = missing.isEmpty
+        ? const <String>[]
+        : ref.read(searchTextBuilderProvider)(missing);
+    if (built is List<String>) {
+      _search.add(missing, built);
+      _indexed = list;
+      return true;
+    }
+    _indexing = true;
+    unawaited(_addWhenBuilt(missing, built));
+    return false;
+  }
+
+  Future<void> _addWhenBuilt(
+    List<Episode> episodes,
+    Future<List<String>> texts,
+  ) async {
+    try {
+      _search.add(episodes, await texts);
+    } on Object catch (e, stack) {
+      // Still searchable, without the notes.
+      _log.warning('Could not prepare episode search', e, stack);
+      _search.add(
+        episodes,
+        EpisodeSearch.textsOf([
+          for (final e in episodes) e.copyWith(contentHtml: ''),
+        ]),
+      );
+    }
+    _indexing = false;
+    if (mounted) setState(() {});
   }
 
   /// [list] (newest first) filtered by the query and in the chosen order.
@@ -178,18 +229,32 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     final artwork = podcast?.artworkUrl ?? hint?.artworkUrl;
     final list = episodes.value ?? const <EpisodeWithState>[];
 
+    // Prepared as soon as the search opens, before anything is typed.
+    final ready = !_searchOpen || _prepareSearch(list);
     final terms = EpisodeSearch.termsOf(_query);
-    final visible = _visible(list, terms);
+    final preparing = !ready && terms.isNotEmpty;
+    final visible = preparing
+        ? const <EpisodeWithState>[]
+        : _visible(list, terms);
 
     final Widget body;
-    if (list.isNotEmpty && visible.isEmpty) {
+    if (preparing) {
+      body = const SliverToBoxAdapter(child: SearchPreparing());
+    } else if (list.isNotEmpty && visible.isEmpty) {
+      final title = context.l10n.podcastNoMatchesTitle;
+      final message = context.l10n.podcastNoMatchesMessage(_query.trim());
       body = SliverToBoxAdapter(
+        // One labelled node: a live region without a label is not announced.
         child: Semantics(
+          container: true,
           liveRegion: true,
-          child: EmptyState(
-            icon: Icons.search_off_rounded,
-            title: context.l10n.podcastNoMatchesTitle,
-            message: context.l10n.podcastNoMatchesMessage(_query.trim()),
+          label: [title, message].join('\n'),
+          child: ExcludeSemantics(
+            child: EmptyState(
+              icon: Icons.search_off_rounded,
+              title: title,
+              message: message,
+            ),
           ),
         ),
       );
@@ -261,20 +326,11 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
               ),
             ),
             if (list.isNotEmpty) ...[
-              if (refresh.hasError)
-                SliverToBoxAdapter(
-                  child: RefreshFailedCard(
-                    error: refresh.error!,
-                    onRetry: refresh.isLoading
-                        ? null
-                        : () => ref.invalidate(refreshOnOpenProvider(feedUrl)),
-                  ),
-                ),
               SliverToBoxAdapter(
                 child: EpisodeListToolbar(
                   key: _toolbarKey,
                   total: list.length,
-                  matches: terms.isEmpty ? null : visible.length,
+                  matches: terms.isEmpty || preparing ? null : visible.length,
                   oldestFirst: _oldestFirst,
                   searchOpen: _searchOpen,
                   controller: _searchText,
@@ -284,6 +340,16 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                       setState(() => _oldestFirst = !_oldestFirst),
                 ),
               ),
+              // Below the toolbar: a late failure must not move the field.
+              if (refresh.hasError)
+                SliverToBoxAdapter(
+                  child: RefreshFailedCard(
+                    error: refresh.error!,
+                    onRetry: refresh.isLoading
+                        ? null
+                        : () => ref.invalidate(refreshOnOpenProvider(feedUrl)),
+                  ),
+                ),
             ],
             body,
             // Extra room while searching, so a short result list does not

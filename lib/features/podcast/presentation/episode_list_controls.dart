@@ -85,8 +85,9 @@ class EpisodeListToolbar extends StatelessWidget {
                     ),
                   ),
                 ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+                // Also wraps: both do not fit one line at the largest text.
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     IconButton(
                       tooltip: searchOpen
@@ -148,40 +149,77 @@ class RefreshFailedCard extends StatelessWidget {
       final Failure f => failureMessage(l10n, f),
       _ => l10n.errorGenericMessage,
     };
+    return Card(
+      color: colors.errorContainer,
+      margin: const EdgeInsets.symmetric(horizontal: Space.lg),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          Space.lg,
+          Space.md,
+          Space.sm,
+          Space.xs,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // One labelled node: a live region without a label (the card
+            // makes its own node) is not announced.
+            Semantics(
+              container: true,
+              liveRegion: true,
+              label: [l10n.podcastRefreshFailed, reason].join('\n'),
+              child: ExcludeSemantics(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final line in [l10n.podcastRefreshFailed, reason])
+                      Text(
+                        line,
+                        style: context.text.bodyMedium?.copyWith(
+                          color: colors.onErrorContainer,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton(
+                style: TextButton.styleFrom(
+                  foregroundColor: colors.onErrorContainer,
+                  minimumSize: const Size(Sizes.minTouch, Sizes.minTouch),
+                ),
+                onPressed: onRetry,
+                child: Text(l10n.commonRetry),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown for a query typed before a long show's text is ready.
+class SearchPreparing extends StatelessWidget {
+  const SearchPreparing({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final label = context.l10n.podcastSearchPreparing;
     return Semantics(
       container: true,
       liveRegion: true,
-      child: Card(
-        color: colors.errorContainer,
-        margin: const EdgeInsets.symmetric(horizontal: Space.lg),
+      label: label,
+      child: ExcludeSemantics(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            Space.lg,
-            Space.md,
-            Space.sm,
-            Space.xs,
-          ),
+          padding: const EdgeInsets.all(Space.xl),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final line in [l10n.podcastRefreshFailed, reason])
-                Text(
-                  line,
-                  style: context.text.bodyMedium?.copyWith(
-                    color: colors.onErrorContainer,
-                  ),
-                ),
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: TextButton(
-                  style: TextButton.styleFrom(
-                    foregroundColor: colors.onErrorContainer,
-                    minimumSize: const Size(Sizes.minTouch, Sizes.minTouch),
-                  ),
-                  onPressed: onRetry,
-                  child: Text(l10n.commonRetry),
-                ),
-              ),
+              const CircularProgressIndicator(),
+              const SizedBox(height: Space.md),
+              Text(label, textAlign: TextAlign.center),
             ],
           ),
         ),

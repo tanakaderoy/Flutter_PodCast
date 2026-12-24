@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
+import 'package:pod_cast_app/features/podcast/data/search_text_provider.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 import '../../helpers/fakes.dart';
@@ -41,6 +42,8 @@ Future<void> _open(WidgetTester tester, FakePodcastRepository repo) async {
 
 Future<void> _search(WidgetTester tester, String query) async {
   await tester.enterText(find.byType(SearchBar), query);
+  await settle(tester);
+  // The scroll back to the field starts after the debounce.
   await settle(tester);
 }
 
@@ -172,9 +175,121 @@ void main() {
     expect(find.textContaining("Couldn't refresh"), findsNothing);
   });
 
+  testWidgets('a query typed before the text is ready waits for it', (
+    tester,
+  ) async {
+    final built = Completer<List<String>>();
+    final requests = <List<Episode>>[];
+    final c = await pumpApp(
+      tester,
+      podcasts: _show(FakePodcastRepository()),
+      size: const Size(412, 1600),
+      overrides: [
+        searchTextBuilderProvider.overrideWithValue((episodes) {
+          requests.add(episodes);
+          return built.future;
+        }),
+      ],
+    );
+    unawaited(routerOf(c).push(Routes.podcast(_feed)));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Search episodes'));
+    await settle(tester);
+    // Started on opening; the list stays until something is typed.
+    expect(requests, hasLength(1));
+    expect(_titles(tester), hasLength(3));
+
+    await _search(tester, 'zebra');
+    await _search(tester, 'grace');
+    expect(find.text('Preparing search\u2026'), findsOneWidget);
+    expect(find.text('No matches'), findsNothing);
+    expect(_titles(tester), isEmpty);
+
+    built.complete(EpisodeSearch.textsOf(requests.single));
+    await settle(tester);
+    expect(find.text('Preparing search\u2026'), findsNothing);
+    expect(_titles(tester), ['Episode 2']);
+    expect(requests, hasLength(1));
+  });
+
+  test('long shows are prepared in an isolate, with the same result', () async {
+    final short = [testEpisode(_feed, 1)];
+    expect(buildSearchTexts(short), isA<List<String>>());
+    final long = [
+      testEpisode(
+        _feed,
+        1,
+      ).copyWith(contentHtml: 'squid ' * isolateSearchTextLength),
+    ];
+    final built = buildSearchTexts(long);
+    expect(built, isA<Future<List<String>>>());
+    expect(await built, EpisodeSearch.textsOf(long));
+  });
+
+  testWidgets('the failed refresh and "No matches" are announced', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final repo = _show(FakePodcastRepository())
+      ..refreshResult = const Err(NetworkFailure('down'));
+    await _open(tester, repo);
+    void expectAnnounced(String label) {
+      final node = tester.getSemantics(find.bySemanticsLabel(RegExp(label)));
+      expect(node.flagsCollection.isLiveRegion, isTrue, reason: label);
+      expect(node.label, matches(RegExp(label)));
+    }
+
+    expectAnnounced("Couldn't refresh.*\n.*Check your connection");
+    await tester.tap(find.byTooltip('Search episodes'));
+    await settle(tester);
+    await _search(tester, 'zebra');
+    expectAnnounced('No matches\n.*zebra');
+    semantics.dispose();
+  });
+
+  testWidgets('a new query brings the field and first result back on screen', (
+    tester,
+  ) async {
+    final repo = FakePodcastRepository()
+      ..put(const Podcast(feedUrl: _feed, title: 'My Show'), [
+        for (var i = 28; i > 0; i--) testEpisode(_feed, i),
+      ]);
+    final c = await pumpApp(tester, podcasts: repo);
+    unawaited(routerOf(c).push(Routes.podcast(_feed)));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Search episodes'));
+    await settle(tester);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -2000));
+    await settle(tester);
+
+    // Typed into the focused field, which is now scrolled off screen.
+    tester.testTextInput.enterText('episode 2');
+    await settle(tester);
+    await settle(tester);
+    final appBar = tester.getRect(find.byType(AppBar));
+    final field = tester.getRect(find.byType(SearchBar));
+    expect(field.top, greaterThanOrEqualTo(appBar.bottom));
+    expect(field.bottom, lessThan(892 / 2));
+    expect(tester.getRect(find.text('Episode 28')).top, lessThan(892));
+    expect(tester.getRect(find.text('Episode 28')).top, greaterThan(field.top));
+  });
+
+  testWidgets('a late refresh failure does not move the field', (tester) async {
+    final repo = _show(_SlowRepository());
+    await _open(tester, repo);
+    await tester.tap(find.byTooltip('Search episodes'));
+    await settle(tester);
+    await settle(tester);
+    final before = tester.getRect(find.byType(SearchBar));
+    repo.pending.complete(const Err(NetworkFailure('down')));
+    await settle(tester);
+    expect(find.textContaining("Couldn't refresh"), findsOneWidget);
+    expect(tester.getRect(find.byType(SearchBar)), before);
+  });
+
   testWidgets('toolbar targets are at least 48dp and fit a narrow screen '
       'with large text', (tester) async {
-    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    tester.platformDispatcher.textScaleFactorTestValue = 3.2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final c = await pumpApp(
       tester,

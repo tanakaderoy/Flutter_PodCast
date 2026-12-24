@@ -62,6 +62,39 @@ void main() {
     expect(_matches(hostile, 'zzz'), isFalse);
   });
 
+  test('ignores accents, composed or not', () {
+    final e = _episode(
+      title: 'Caf\u00e9 Zu\u0308rich',
+      contentHtml: 'Se\u00f1or',
+    );
+    for (final query in [
+      'cafe',
+      'Caf\u00c9',
+      'cafe\u0301',
+      'zurich',
+      'senor',
+    ]) {
+      expect(_matches(e, query), isTrue, reason: query);
+    }
+  });
+
+  test('text built elsewhere is used, and each query scans it once', () {
+    final search = EpisodeSearch();
+    final e = _episode(title: 'Squid');
+    expect(search.missing([e]), [e]);
+    search.add([e], EpisodeSearch.textsOf([e]));
+    // The same words read again from the database.
+    final again = e.copyWith();
+    expect(search.missing([again]), isEmpty);
+    final terms = EpisodeSearch.termsOf('squid');
+    expect(search.matches(again, terms), isTrue);
+    expect(search.matches(again, terms), isTrue);
+    expect(search.scans, 1);
+    expect(search.matches(again, EpisodeSearch.termsOf('whale')), isFalse);
+    expect(search.scans, 2);
+    expect(search.missing([e.copyWith(title: 'Whale')]), hasLength(1));
+  });
+
   test('sees new notes for the same episode', () {
     final search = EpisodeSearch();
     final terms = EpisodeSearch.termsOf('squid');
