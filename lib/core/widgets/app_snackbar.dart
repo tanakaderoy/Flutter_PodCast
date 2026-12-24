@@ -30,7 +30,9 @@ SnackBar buildAppSnackBar(
   required bool accessible,
   double bottomOffset = 0,
   SnackBarAction? action,
+  VoidCallback? onVisible,
 }) => SnackBar(
+  onVisible: onVisible,
   content: Text(message),
   action: action,
   behavior: SnackBarBehavior.floating,
@@ -46,19 +48,21 @@ SnackBar buildAppSnackBar(
 );
 
 /// Shows an accessible floating snackbar on [messenger].
-void showAppSnackBar(
+ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showAppSnackBar(
   ScaffoldMessengerState messenger,
   String message, {
   required bool accessible,
   double bottomOffset = 0,
   SnackBarAction? action,
+  VoidCallback? onVisible,
 }) {
-  messenger.showSnackBar(
+  return messenger.showSnackBar(
     buildAppSnackBar(
       message,
       accessible: accessible,
       bottomOffset: bottomOffset,
       action: action,
+      onVisible: onVisible,
     ),
   );
 }

@@ -13,6 +13,7 @@ import 'package:pod_cast_app/core/utils/format_duration.dart';
 import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/presentation/now_playing_notes.dart';
 import 'package:pod_cast_app/features/player/presentation/play_pause_button.dart';
+import 'package:pod_cast_app/features/player/presentation/playback_error.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/skip_icon.dart';
@@ -263,7 +264,7 @@ class _PortraitBody extends StatelessWidget {
             ),
           ],
           const SizedBox(height: Space.xl),
-          const _Scrubber(),
+          const _ScrubberOrError(),
           const SizedBox(height: Space.lg),
           _TransportRow(
             playback: playback,
@@ -339,7 +340,7 @@ class _LandscapeBody extends StatelessWidget {
                     ),
                   ],
                   SizedBox(height: veryShort ? Space.xs : Space.md),
-                  const _Scrubber(),
+                  const _ScrubberOrError(),
                   SizedBox(height: veryShort ? Space.xs : Space.sm),
                   FittedBox(
                     fit: BoxFit.scaleDown,
@@ -437,6 +438,17 @@ class _BlockDragNotification extends Notification {
   /// The pointer that went down (or up) on the blocking area.
   final int pointer;
   final bool active;
+}
+
+/// The scrubber, or the error card after a playback error.
+class _ScrubberOrError extends ConsumerWidget {
+  const _ScrubberOrError();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ref.watch(playbackFailedProvider)
+      ? const PlaybackErrorCard()
+      : const _Scrubber();
 }
 
 /// Position slider; only this subtree rebuilds on position ticks.

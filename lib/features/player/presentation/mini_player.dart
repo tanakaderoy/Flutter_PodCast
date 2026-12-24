@@ -45,11 +45,13 @@ class MiniPlayer extends ConsumerWidget {
     final skip = ref.watch(playbackSettingsProvider).skipForwardSeconds;
     final showSkip = MediaQuery.sizeOf(context).width >= 360;
     final panel = PlayerPanelScope.maybeOf(context);
+    final failed = ref.watch(playbackFailedProvider);
     return Semantics(
       container: true,
       button: true,
       expanded: false,
       label: l10n.playerMiniLabel(now.title),
+      value: failed ? l10n.playbackErrorShort : null,
       hint: l10n.playerMiniHint,
       customSemanticsActions: {
         CustomSemanticsAction(label: l10n.playerPlayPauseAction): () {
@@ -86,7 +88,16 @@ class MiniPlayer extends ConsumerWidget {
                                   overflow: TextOverflow.ellipsis,
                                   style: context.text.titleSmall,
                                 ),
-                                if (now.subtitle.isNotEmpty)
+                                if (failed)
+                                  Text(
+                                    l10n.playbackErrorShort,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: context.text.bodySmall?.copyWith(
+                                      color: colors.error,
+                                    ),
+                                  )
+                                else if (now.subtitle.isNotEmpty)
                                   Text(
                                     now.subtitle,
                                     maxLines: 1,

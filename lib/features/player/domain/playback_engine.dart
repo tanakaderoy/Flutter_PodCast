@@ -22,6 +22,16 @@ abstract interface class PlaybackEngine {
     Duration? startAt,
     bool autoplay = true,
   });
+
+  /// Shows [episode] paused at [position] without loading its audio, which
+  /// needs no network; [play] loads it. Does nothing if there already is an
+  /// episode.
+  void restoreEpisode(
+    Episode episode, {
+    Podcast? podcast,
+    Duration position,
+    Duration? duration,
+  });
   Future<void> play();
   Future<void> pause();
   Future<void> stop();

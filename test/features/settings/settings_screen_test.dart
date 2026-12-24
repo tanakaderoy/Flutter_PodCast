@@ -57,6 +57,17 @@ class _SeekRecordingPlayer implements AudioPlayer {
   Stream<Duration> get positionStream => _position.stream;
 
   @override
+  Future<Duration?> setAudioSource(
+    AudioSource source, {
+    bool preload = true,
+    int? initialIndex,
+    Duration? initialPosition,
+  }) async {
+    _pos = initialPosition ?? Duration.zero;
+    return _dur;
+  }
+
+  @override
   Future<void> seek(Duration? position, {int? index}) async {
     final target = position ?? Duration.zero;
     seeks.add(target);
@@ -232,6 +243,12 @@ void main() {
       expect(c.read(playbackSettingsProvider).skipForwardSeconds, 45);
       expect(store.getInt('skip_forward_seconds'), 45);
 
+      // Skipping needs an episode in the player.
+      await handler.playEpisode(
+        testEpisode('https://feeds.test/1.xml', 1),
+        startAt: const Duration(minutes: 1),
+        autoplay: false,
+      );
       await handler.fastForward();
       expect(player.seeks.last, const Duration(seconds: 105));
       await handler.rewind();

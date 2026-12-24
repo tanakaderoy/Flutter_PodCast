@@ -4,7 +4,6 @@ import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
-import 'package:pod_cast_app/ui/components/episode_row.dart';
 
 /// Play/pause [episodeId] from a button. Failures show a snackbar.
 ///
@@ -21,9 +20,7 @@ Future<void> togglePlayback(
   final bottomOffset = AppSnackBarScope.readBottomOffset(context);
   final panel = ref.read(playerPanelProvider.notifier);
   final message = context.l10n.playFailed;
-  final wasPlaying =
-      ref.read(episodePlayStatusProvider(episodeId)) ==
-      EpisodePlayStatus.playing;
+  final wasPlaying = ref.read(episodePlayStatusProvider(episodeId)).isActive;
   final ok = await ref
       .read(playerControllerProvider.notifier)
       .tryToggleEpisode(episodeId);

@@ -187,6 +187,19 @@ class FakePlaybackEngine implements PlaybackEngine {
   }
 
   @override
+  void restoreEpisode(
+    Episode episode, {
+    Podcast? podcast,
+    Duration position = Duration.zero,
+    Duration? duration,
+  }) {
+    calls.add('restoreEpisode:${episode.id}');
+    _current = NowPlaying(episode: episode, podcast: podcast);
+    _now.add(_current);
+    emit(PlayerSnapshot(position: position, duration: duration));
+  }
+
+  @override
   Future<void> play() async {
     calls.add('play');
     emit(_snapshot.copyWith(playing: true));

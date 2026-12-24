@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
@@ -77,9 +78,18 @@ void main() {
     store.last = (ep, null, saved(ep.id, 42));
     c.read(playerControllerProvider);
     await c.read(playerControllerProvider.notifier).restored;
-    expect(engine.calls, ['playEpisode:${ep.id}']);
-    expect(engine.lastAutoplay, isFalse);
-    expect(engine.lastStartAt, const Duration(seconds: 42));
+    // Restoring must not load audio: that needs the network.
+    expect(engine.calls, ['restoreEpisode:${ep.id}']);
+    expect(engine.currentNowPlaying?.episode.id, ep.id);
+    expect(engine.currentSnapshot.playing, isFalse);
+    expect(engine.currentSnapshot.position, const Duration(seconds: 42));
+  });
+
+  test('restores a played episode at the start', () async {
+    final ep = testEpisode(feed, 2);
+    store.last = (ep, null, saved(ep.id, 42, played: true));
+    await c.read(playerControllerProvider.notifier).restored;
+    expect(engine.currentSnapshot.position, Duration.zero);
   });
 
   test('episodePlayStatusProvider follows the engine', () async {
@@ -96,6 +106,23 @@ void main() {
       EpisodePlayStatus.idle,
     );
   });
+
+  test(
+    'episodePlayStatusProvider shows a loading episode as loading',
+    () async {
+      final id = testEpisode(feed, 1).id;
+      final sub = c.listen(episodePlayStatusProvider(id), (_, _) {});
+      await c.read(playerControllerProvider.notifier).playEpisode(id);
+      engine.emit(
+        engine.currentSnapshot.copyWith(processing: PlayerProcessing.loading),
+      );
+      await pumpEventQueue();
+      expect(sub.read(), EpisodePlayStatus.loading);
+      await engine.pause();
+      await pumpEventQueue();
+      expect(sub.read(), EpisodePlayStatus.paused);
+    },
+  );
 
   test('seek and save commands reach the engine', () async {
     final ctrl = c.read(playerControllerProvider.notifier);

@@ -420,7 +420,7 @@ final handler = await AudioService.init(
 - `playEpisode` without `startAt` resumes from the stored position if not played and > 5 s.
 - `onTaskRemoved`: pause + save (keeps the notification for resumption per `androidStopForegroundOnPause`).
 - On cold start, `PlayerController.build` restores the last `NowPlaying` (episode with greatest `last_played_at`) into the
-  handler **paused** (`autoplay: false`) so the mini-player shows and the lock screen can resume.
+  handler **paused** (`restoreEpisode`: no audio is loaded, so it works offline; Play loads it) so the mini-player shows and the lock screen can resume.
 
 ### 8.4 Queue / auto-advance (#7), sleep timer (#11), speed (#10)
 

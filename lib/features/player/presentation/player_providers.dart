@@ -33,6 +33,11 @@ final positionProvider = StreamProvider<Duration>(
   (ref) => ref.watch(playbackEngineProvider).position,
 );
 
+/// Playback of the current episode stopped because of an error.
+final playbackFailedProvider = Provider<bool>(
+  (ref) => ref.watch(playerSnapshotProvider).value?.failed ?? false,
+);
+
 /// Play status of one episode as shown by rows and buttons.
 final episodePlayStatusProvider = Provider.family<EpisodePlayStatus, String>((
   ref,
@@ -40,8 +45,11 @@ final episodePlayStatusProvider = Provider.family<EpisodePlayStatus, String>((
 ) {
   final now = ref.watch(nowPlayingProvider).value;
   if (now?.episode.id != episodeId) return EpisodePlayStatus.idle;
-  final playing = ref.watch(playerSnapshotProvider).value?.playing ?? false;
-  return playing ? EpisodePlayStatus.playing : EpisodePlayStatus.paused;
+  final snapshot = ref.watch(playerSnapshotProvider).value;
+  if (!(snapshot?.playing ?? false)) return EpisodePlayStatus.paused;
+  return snapshot?.processing == PlayerProcessing.loading
+      ? EpisodePlayStatus.loading
+      : EpisodePlayStatus.playing;
 });
 
 /// The episode to play could not be found.
@@ -78,14 +86,16 @@ class PlayerController extends Notifier<void> {
       final last = await ref.read(progressStoreProvider).lastPlayed();
       if (last == null) return;
       final (episode, podcast, state) = last;
-      await _engine.playEpisode(
+      _engine.restoreEpisode(
         episode,
         podcast: podcast,
-        startAt: ProgressPolicy.resumeAt(
-          saved: state.position,
-          played: state.played,
-        ),
-        autoplay: false,
+        position:
+            ProgressPolicy.resumeAt(
+              saved: state.position,
+              played: state.played,
+            ) ??
+            Duration.zero,
+        duration: state.duration,
       );
     } on Object catch (e) {
       _log.warning('Restoring last episode failed', e);
@@ -155,6 +165,9 @@ class PlayerController extends Notifier<void> {
 
   Future<void> toggle() =>
       _engine.currentSnapshot.playing ? _engine.pause() : _engine.play();
+
+  /// Loads the current episode again after an error, where it stopped.
+  Future<void> retry() => _engine.play();
 
   Future<void> seekBy(Duration delta) => _engine.seekBy(delta);
 
