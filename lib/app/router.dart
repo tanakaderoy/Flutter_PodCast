@@ -164,13 +164,18 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
       // Stay on the current page (keeping its `extra` and stacks) and expand
       // the panel over it.
-      return Block.then(
-        () => _showPlayerPanel(
-          router,
-          rootNavigatorKey,
-          () => ref.read(playerPanelProvider.notifier).expand(),
-        ),
-      );
+      return Block.then(() {
+        // After the blocked navigation has restored the current stack.
+        WidgetsBinding.instance
+          ..addPostFrameCallback(
+            (_) => _showPlayerPanel(
+              router,
+              rootNavigatorKey,
+              () => ref.read(playerPanelProvider.notifier).expand(),
+            ),
+          )
+          ..ensureVisualUpdate();
+      });
     },
     redirect: (context, state) {
       final atWelcome = state.matchedLocation == Routes.welcome;

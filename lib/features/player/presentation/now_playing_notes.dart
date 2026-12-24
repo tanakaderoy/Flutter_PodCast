@@ -9,6 +9,9 @@ import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
 import 'package:pod_cast_app/ui/components/timestamp_text.dart';
 import 'package:podcast_core/podcast_core.dart';
 
+/// Plain-text notes per episode, so rebuilds do not re-parse the HTML.
+final _plainNotes = Expando<String>('plainNotes');
+
 /// The playing episode's show notes under the Now Playing controls, as the
 /// same plain text the episode screen shows. Renders nothing without notes.
 class NowPlayingNotes extends StatelessWidget {
@@ -25,8 +28,9 @@ class NowPlayingNotes extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final notes = htmlToPlainText(episode.contentHtml ?? episode.description)
-        .trim();
+    final notes = _plainNotes[episode] ??= htmlToPlainText(
+      episode.contentHtml ?? episode.description,
+    ).trim();
     if (notes.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: padding,
