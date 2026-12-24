@@ -37,8 +37,36 @@ final class QueuedEpisode {
   int get hashCode => Object.hash(episode, podcast, state);
 }
 
-/// Where a removed episode was, so it can be put back.
-typedef QueueSlot = ({String episodeId, double sortKey, int addedAt});
+/// Where a removed episode was, so it can be put back: [order] is the whole
+/// queue as it was, since positions change while Undo is on offer.
+typedef QueueSlot = ({String episodeId, List<String> order, int addedAt});
+
+/// [queue] with the removed [slots] put back, each after the nearest episode
+/// that was ahead of it, else before the nearest one that was behind it, else
+/// first. Episodes queued since keep their order.
+List<String> restoredOrder(List<String> queue, List<QueueSlot> slots) {
+  final result = [...queue];
+  final sorted = [...slots]
+    ..sort(
+      (a, b) =>
+          a.order.indexOf(a.episodeId).compareTo(b.order.indexOf(b.episodeId)),
+    );
+  for (final slot in sorted) {
+    if (result.contains(slot.episodeId)) continue;
+    final was = slot.order.indexOf(slot.episodeId);
+    var at = 0;
+    final ahead = slot.order.take(was).toList().reversed;
+    final before = ahead.where(result.contains).firstOrNull;
+    if (before != null) {
+      at = result.indexOf(before) + 1;
+    } else {
+      final behind = slot.order.skip(was + 1).where(result.contains);
+      if (behind.firstOrNull case final next?) at = result.indexOf(next);
+    }
+    result.insert(at, slot.episodeId);
+  }
+  return result;
+}
 
 /// Up next (DESIGN_SYSTEM 11.7): the `queue_entries` table is the source of
 /// truth; the player and the UI both watch it.

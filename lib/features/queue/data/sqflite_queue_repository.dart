@@ -80,14 +80,12 @@ final class SqfliteQueueRepository implements QueueRepository {
   @override
   Future<QueueSlot?> remove(String episodeId) async {
     final slot = await _db.transaction((txn) async {
-      final rows = await txn.query(
-        _table,
-        where: 'episode_id = ?',
-        whereArgs: [episodeId],
-      );
-      if (rows.isEmpty) return null;
+      final rows = await txn.query(_table, orderBy: _order);
+      final order = _ids(rows);
+      final at = order.indexOf(episodeId);
+      if (at < 0) return null;
       await txn.delete(_table, where: 'episode_id = ?', whereArgs: [episodeId]);
-      return _slot(rows.first);
+      return _slot(rows[at], order);
     });
     if (slot != null) _bus.notify({_table});
     return slot;
@@ -96,10 +94,7 @@ final class SqfliteQueueRepository implements QueueRepository {
   @override
   Future<void> reorder(List<String> episodeIds) async {
     await _db.transaction((txn) async {
-      final current = [
-        for (final r in await txn.query(_table, orderBy: _order))
-          r['episode_id']! as String,
-      ];
+      final current = _ids(await txn.query(_table, orderBy: _order));
       final queued = current.toSet();
       final moved = [
         for (final id in episodeIds)
@@ -108,15 +103,9 @@ final class SqfliteQueueRepository implements QueueRepository {
       final listed = moved.toSet();
       // The listed episodes fill the places they had, in their new order.
       var next = 0;
-      for (var i = 0; i < current.length; i++) {
-        final id = listed.contains(current[i]) ? moved[next++] : current[i];
-        await txn.update(
-          _table,
-          {'sort_key': i.toDouble()},
-          where: 'episode_id = ?',
-          whereArgs: [id],
-        );
-      }
+      await _number(txn, [
+        for (final id in current) listed.contains(id) ? moved[next++] : id,
+      ]);
     });
     _bus.notify({_table});
   }
@@ -126,7 +115,8 @@ final class SqfliteQueueRepository implements QueueRepository {
     final slots = await _db.transaction((txn) async {
       final rows = await txn.query(_table, orderBy: _order);
       await txn.delete(_table);
-      return [for (final r in rows) _slot(r)];
+      final order = _ids(rows);
+      return [for (final r in rows) _slot(r, order)];
     });
     if (slots.isNotEmpty) _bus.notify({_table});
     return slots;
@@ -136,22 +126,39 @@ final class SqfliteQueueRepository implements QueueRepository {
   Future<void> restore(List<QueueSlot> slots) async {
     if (slots.isEmpty) return;
     await _db.transaction((txn) async {
+      final current = _ids(await txn.query(_table, orderBy: _order));
       for (final s in slots) {
         // Skips episodes queued again meanwhile, or gone from the library.
         await txn.rawInsert(
           'INSERT OR IGNORE INTO $_table (episode_id, sort_key, added_at) '
-          'SELECT ?, ?, ? WHERE EXISTS '
+          'SELECT ?, 0, ? WHERE EXISTS '
           '(SELECT 1 FROM episodes WHERE id = ?)',
-          [s.episodeId, s.sortKey, s.addedAt, s.episodeId],
+          [s.episodeId, s.addedAt, s.episodeId],
         );
       }
+      await _number(txn, restoredOrder(current, slots));
     });
     _bus.notify({_table});
   }
 
-  static QueueSlot _slot(Map<String, Object?> r) => (
+  static Future<void> _number(Transaction txn, List<String> order) async {
+    for (var i = 0; i < order.length; i++) {
+      await txn.update(
+        _table,
+        {'sort_key': i.toDouble()},
+        where: 'episode_id = ?',
+        whereArgs: [order[i]],
+      );
+    }
+  }
+
+  static List<String> _ids(List<Map<String, Object?>> rows) => [
+    for (final r in rows) r['episode_id']! as String,
+  ];
+
+  static QueueSlot _slot(Map<String, Object?> r, List<String> order) => (
     episodeId: r['episode_id']! as String,
-    sortKey: (r['sort_key']! as num).toDouble(),
+    order: order,
     addedAt: r['added_at']! as int,
   );
 }

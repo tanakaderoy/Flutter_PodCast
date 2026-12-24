@@ -525,6 +525,9 @@ class FakeQueueRepository implements QueueRepository {
 
   List<String> get ids => [for (final q in queued) q.episode.id];
 
+  /// When set, [remove] waits for this.
+  Completer<void>? removeGate;
+
   void seed(List<Episode> episodes, {Podcast? podcast}) {
     for (final e in episodes) {
       final q = QueuedEpisode(e, podcast: podcast);
@@ -565,11 +568,12 @@ class FakeQueueRepository implements QueueRepository {
 
   @override
   Future<QueueSlot?> remove(String episodeId) async {
-    final i = ids.indexOf(episodeId);
-    if (i < 0) return null;
-    queued.removeAt(i);
+    await removeGate?.future;
+    final order = ids;
+    if (!order.contains(episodeId)) return null;
+    queued.removeAt(order.indexOf(episodeId));
     _changes.add(null);
-    return (episodeId: episodeId, sortKey: i.toDouble(), addedAt: 0);
+    return (episodeId: episodeId, order: order, addedAt: 0);
   }
 
   @override
@@ -589,9 +593,9 @@ class FakeQueueRepository implements QueueRepository {
 
   @override
   Future<List<QueueSlot>> clear() async {
+    final order = ids;
     final slots = [
-      for (final (i, id) in ids.indexed)
-        (episodeId: id, sortKey: i.toDouble(), addedAt: 0),
+      for (final id in order) (episodeId: id, order: order, addedAt: 0),
     ];
     queued.clear();
     _changes.add(null);
@@ -600,13 +604,11 @@ class FakeQueueRepository implements QueueRepository {
 
   @override
   Future<void> restore(List<QueueSlot> slots) async {
-    for (final s in slots) {
-      if (ids.contains(s.episodeId)) continue;
-      queued.insert(
-        math.min(s.sortKey.toInt(), queued.length),
-        known[s.episodeId]!,
-      );
-    }
+    final byId = {...known, for (final q in queued) q.episode.id: q};
+    final order = restoredOrder(ids, slots);
+    queued
+      ..clear()
+      ..addAll([for (final id in order) byId[id]!]);
     _changes.add(null);
   }
 }

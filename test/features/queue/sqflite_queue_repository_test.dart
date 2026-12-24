@@ -87,6 +87,37 @@ void main() {
     expect(await ids(), _ids);
   });
 
+  test('undo after reordering keeps the order made since', () async {
+    for (final id in _ids) {
+      await repo.addLast(id);
+    }
+    final slot = await repo.remove(_ids[1]);
+    await repo.reorder([_ids[3], _ids[2], _ids[0]]);
+    await repo.restore([slot!]);
+    // Back behind the episode it followed.
+    expect(await ids(), [_ids[3], _ids[2], _ids[0], _ids[1]]);
+  });
+
+  test('undo after play next puts it back after its neighbour', () async {
+    for (final id in _ids.take(3)) {
+      await repo.addLast(id);
+    }
+    final slot = await repo.remove(_ids[1]);
+    await repo.playNext(_ids[2]);
+    await repo.restore([slot!]);
+    expect(await ids(), [_ids[2], _ids[0], _ids[1]]);
+  });
+
+  test('undo of Clear goes ahead of what was added since', () async {
+    for (final id in _ids.take(3)) {
+      await repo.addLast(id);
+    }
+    final slots = await repo.clear();
+    await repo.addLast(_ids[3]);
+    await repo.restore(slots);
+    expect(await ids(), _ids);
+  });
+
   test('reorder moves only the listed episodes', () async {
     for (final id in _ids) {
       await repo.addLast(id);
