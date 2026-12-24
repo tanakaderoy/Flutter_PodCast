@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/app_shell.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
+import 'package:pod_cast_app/features/account/presentation/account_screen.dart';
 import 'package:pod_cast_app/features/discover/presentation/home_screen.dart';
 import 'package:pod_cast_app/features/discover/presentation/search_screen.dart';
 import 'package:pod_cast_app/features/inbox/presentation/inbox_screen.dart';
@@ -207,8 +208,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'account',
             parentNavigatorKey: rootNavigatorKey,
-            builder: (context, state) =>
-                const PlaceholderScreen(title: 'Account'),
+            builder: (context, state) => const AccountScreen(),
           ),
         ],
       ),

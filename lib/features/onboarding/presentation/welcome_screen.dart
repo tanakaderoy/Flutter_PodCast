@@ -5,6 +5,8 @@ import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:pod_cast_app/features/account/data/auth_providers.dart';
+import 'package:pod_cast_app/features/account/presentation/sign_in.dart';
 
 /// First launch only, skippable (DESIGN_SYSTEM 11.1).
 class WelcomeScreen extends ConsumerWidget {
@@ -32,7 +34,8 @@ class WelcomeScreen extends ConsumerWidget {
               const SizedBox(height: Space.md),
               Text(
                 'Follow shows, play episodes in the background and pick up '
-                'right where you left off. No account needed.',
+                'right where you left off. No account needed; sign in only '
+                'if you want a backup.',
                 style: context.text.bodyLarge?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),
@@ -45,6 +48,20 @@ class WelcomeScreen extends ConsumerWidget {
                   child: const Text('Continue'),
                 ),
               ),
+              if (ref.watch(firebaseAvailableProvider)) ...[
+                const SizedBox(height: Space.md),
+                SizedBox(
+                  width: double.infinity,
+                  child: GoogleSignInButton(
+                    onPressed: () async {
+                      if (await signInWithGoogle(context, ref) &&
+                          context.mounted) {
+                        await _continue(context, ref);
+                      }
+                    },
+                  ),
+                ),
+              ],
             ],
           ),
         ),

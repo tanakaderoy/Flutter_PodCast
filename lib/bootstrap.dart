@@ -1,5 +1,6 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:logging/logging.dart';
@@ -11,10 +12,12 @@ import 'package:pod_cast_app/core/database/table_change_bus.dart';
 import 'package:pod_cast_app/core/logging/log.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
+import 'package:pod_cast_app/features/account/data/auth_providers.dart';
 import 'package:pod_cast_app/features/player/data/podcast_audio_handler.dart';
 import 'package:pod_cast_app/features/player/data/sqflite_progress_store.dart';
 import 'package:pod_cast_app/features/player/domain/progress_store.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
+import 'package:pod_cast_app/firebase_options.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Initializes services, then runs the app.
@@ -25,6 +28,7 @@ Future<void> bootstrap() async {
   final prefs = await SharedPreferencesWithCache.create(
     cacheOptions: const SharedPreferencesWithCacheOptions(),
   );
+  final firebaseAvailable = await _initFirebase();
   final db = await AppDatabase.open();
   final bus = TableChangeBus();
   final appPrefs = AppPreferences(SharedPrefsKeyValueStore(prefs));
@@ -37,6 +41,7 @@ Future<void> bootstrap() async {
         databaseProvider.overrideWithValue(db),
         tableChangeBusProvider.overrideWithValue(bus),
         playbackEngineProvider.overrideWithValue(engine),
+        firebaseAvailableProvider.overrideWithValue(firebaseAvailable),
       ],
       child: const PodcastApp(),
     ),
@@ -78,6 +83,20 @@ Future<PodcastAudioHandler> _initAudio(
     // Playback still works in the foreground without the service.
     _log.severe('AudioService.init failed', e);
     return create();
+  }
+}
+
+/// Firebase is optional: without it sign-in is hidden and everything else
+/// keeps working.
+Future<bool> _initFirebase() async {
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    return true;
+  } on Object catch (e) {
+    _log.warning('Firebase unavailable: ${e.runtimeType}');
+    return false;
   }
 }
 

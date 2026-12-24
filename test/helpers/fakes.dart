@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:pod_cast_app/core/utils/streams.dart';
+import 'package:pod_cast_app/features/account/domain/auth_repository.dart';
 import 'package:pod_cast_app/features/library/domain/library_repository.dart';
 import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/domain/playback_engine.dart';
@@ -249,6 +250,38 @@ class FakeLibraryRepository implements LibraryRepository {
   @override
   Future<void> unsubscribe(String feedUrl) async {
     subscribed.remove(feedUrl);
+    _changes.add(null);
+  }
+}
+
+/// Scriptable [AuthRepository].
+class FakeAuthRepository implements AuthRepository {
+  FakeAuthRepository({AppUser? user}) : _user = user;
+
+  AppUser? _user;
+  final _changes = StreamController<void>.broadcast();
+  Result<AppUser> nextSignIn = const Ok(
+    AppUser(uid: 'u1', email: 'a@example.com', displayName: 'Ada'),
+  );
+  var signOuts = 0;
+
+  @override
+  Stream<AppUser?> authStateChanges() =>
+      currentThen(() => _user, _changes.stream.map((_) => _user));
+
+  @override
+  Future<Result<AppUser>> signInWithGoogle() async {
+    if (nextSignIn case Ok(:final value)) {
+      _user = value;
+      _changes.add(null);
+    }
+    return nextSignIn;
+  }
+
+  @override
+  Future<void> signOut() async {
+    signOuts++;
+    _user = null;
     _changes.add(null);
   }
 }
