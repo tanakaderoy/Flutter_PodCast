@@ -164,6 +164,27 @@ void main() {
       expect(tapped, Uri.parse('https://sponsor.example/x'));
     });
 
+    testWidgets('a rebuilt onLink callback is used at tap time', (
+      tester,
+    ) async {
+      var first = 0;
+      var second = 0;
+      Widget build(void Function(Uri) cb) => host(
+        TimestampText(
+          text: 'see https://a.example/x',
+          onTimestamp: (_) {},
+          onLink: cb,
+        ),
+      );
+      await tester.pumpWidget(build((_) => first++));
+      await tester.pumpWidget(build((_) => second++));
+      final span = spanOf(tester).children!
+          .whereType<TextSpan>()
+          .firstWhere((s) => s.recognizer != null);
+      (span.recognizer! as TapGestureRecognizer).onTap!();
+      expect([first, second], [0, 1]);
+    });
+
     testWidgets('without onLink urls stay plain text', (tester) async {
       await tester.pumpWidget(
         host(TimestampText(text: 'see https://a.example', onTimestamp: (_) {})),
