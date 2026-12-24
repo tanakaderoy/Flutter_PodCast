@@ -54,15 +54,20 @@ final class ChapterList {
   /// earlier chapter whose explicit [Chapter.end] is still after [position],
   /// such as the segment around a short marker. Returns `null` when there is
   /// none, including when [position] precedes the first chapter.
-  Chapter? chapterAt(Duration position) {
-    final idx = _rightmostStartAtOrBefore(chapters, position);
+  ///
+  /// With [tocOnly], only [tocChapters] are considered: this is the chapter to
+  /// highlight in a list while a silent one is active. Unlike [nextChapter] and
+  /// [previousChapter] it defaults to `false`.
+  Chapter? chapterAt(Duration position, {bool tocOnly = false}) {
+    final list = tocOnly ? tocChapters : chapters;
+    final idx = _rightmostStartAtOrBefore(list, position);
     if (idx < 0) return null;
-    final latest = chapters[idx];
+    final latest = list[idx];
     final latestEnd = latest.end;
     if (latestEnd == null || position < latestEnd) return latest;
     for (var i = idx - 1; i >= 0; i--) {
-      final end = chapters[i].end;
-      if (end != null && position < end) return chapters[i];
+      final end = list[i].end;
+      if (end != null && position < end) return list[i];
     }
     return null;
   }

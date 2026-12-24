@@ -299,6 +299,18 @@ void main() {
       expect(list.chapterAt(const Duration(seconds: 600))?.title, 'Next');
     });
 
+    test('chapterAt with tocOnly skips the active silent chapter', () {
+      final list = ChapterList(
+        chapters: const [
+          Chapter(start: Duration.zero, title: 'Main'),
+          Chapter(start: Duration(seconds: 60), title: 'Silent', toc: false),
+        ],
+      );
+      const position = Duration(seconds: 75);
+      expect(list.chapterAt(position)?.title, 'Silent');
+      expect(list.chapterAt(position, tocOnly: true)?.title, 'Main');
+    });
+
     test('sorts stably across duplicate timestamps in large lists', () {
       final raw = [
         for (var i = 0; i < 60; i++)
