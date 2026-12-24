@@ -23,9 +23,9 @@ class AsyncValueView<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Widget child = switch (value) {
-      AsyncValue<T>(:final value?, hasValue: true) => KeyedSubtree(
+      AsyncValue<T>(hasValue: true) => KeyedSubtree(
         key: const ValueKey('data'),
-        child: data(value),
+        child: data(value.requireValue),
       ),
       AsyncValue<T>(:final error?) => KeyedSubtree(
         key: const ValueKey('error'),
