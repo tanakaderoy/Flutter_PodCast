@@ -371,4 +371,53 @@ void main() {
     );
     expect(DownloadManager.relativePathFor(m4a), endsWith('.m4a'));
   });
+
+  group('bulk removal', () {
+    Future<void> complete(Episode e) async {
+      repo.feeds[e.id] = feed;
+      await manager.download(e);
+      files.sizes[pathOf(e)] = 100;
+      await emit(EngineStatus(taskId(), EngineState.complete));
+    }
+
+    test('removeAll cancels active tasks and deletes every file', () async {
+      final running = testEpisode(feed, 2);
+      await complete(ep);
+      await manager.download(running);
+      final activeTask = taskId();
+
+      expect(await manager.removeAll(), (removed: 1, failed: 0));
+      expect(repo.rows, isEmpty);
+      expect(files.sizes, isEmpty);
+      expect(engine.canceled, [activeTask]);
+    });
+
+    test('removePlayed keeps unplayed downloads', () async {
+      final unplayed = testEpisode(feed, 2);
+      await complete(ep);
+      await complete(unplayed);
+      repo.played.add(ep.id);
+      final left = <String>[];
+      manager.onBeforeFileRemoval = (id) async => left.add(id);
+
+      expect(await manager.removePlayed(), (removed: 1, failed: 0));
+      expect(repo.rows.keys, [unplayed.id]);
+      expect(files.sizes.keys, [pathOf(unplayed)]);
+      expect(left, [ep.id]);
+    });
+
+    test(
+      'a file that cannot be deleted is reported and stays listed',
+      () async {
+        final other = testEpisode(feed, 2);
+        await complete(ep);
+        await complete(other);
+        files.undeletable.add(pathOf(ep));
+
+        expect(await manager.removeAll(), (removed: 1, failed: 1));
+        expect(repo.rows.keys, [ep.id]);
+        expect(repo.rows[ep.id]!.isComplete, isTrue);
+      },
+    );
+  });
 }
