@@ -43,6 +43,12 @@ android {
         }
     }
 
+    lint {
+        // Android lint crashes analyzing some plugin sources under AGP 9
+        // (firebase_core). Dart code is checked by `flutter analyze` in CI.
+        checkReleaseBuilds = false
+    }
+
     buildTypes {
         release {
             // Release keystore when CI provides it, otherwise debug keys so local/fork builds still work.
