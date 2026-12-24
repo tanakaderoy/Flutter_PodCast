@@ -51,9 +51,11 @@ final class ChapterList {
   /// chapters with `toc: false` so they can still drive artwork and titles.
   ///
   /// If the latest chapter to start has already ended, this is the nearest
-  /// earlier chapter whose explicit [Chapter.end] is still after [position],
-  /// such as the segment around a short marker. Returns `null` when there is
-  /// none, including when [position] precedes the first chapter.
+  /// earlier chapter that still covers [position], such as the segment around
+  /// a short marker: one whose explicit [Chapter.end] is after [position], or a
+  /// visible one without an end if only `toc: false` chapters started since.
+  /// Returns `null` when there is none, including when [position] precedes the
+  /// first chapter.
   ///
   /// With [tocOnly], only [tocChapters] are considered: this is the chapter to
   /// highlight in a list while a silent one is active. Unlike [nextChapter] and
@@ -65,9 +67,15 @@ final class ChapterList {
     final latest = list[idx];
     final latestEnd = latest.end;
     if (latestEnd == null || position < latestEnd) return latest;
+    var onlySilentSince = !latest.toc;
     for (var i = idx - 1; i >= 0; i--) {
-      final end = list[i].end;
-      if (end != null && position < end) return list[i];
+      final chapter = list[i];
+      final end = chapter.end;
+      final covers = end == null
+          ? chapter.toc && onlySilentSince
+          : position < end;
+      if (covers) return chapter;
+      if (chapter.toc) onlySilentSince = false;
     }
     return null;
   }

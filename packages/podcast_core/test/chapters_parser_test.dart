@@ -305,6 +305,32 @@ void main() {
       expect(list.chapterAt(const Duration(seconds: 600))?.title, 'Next');
     });
 
+    test('chapterAt returns to an open-ended chapter after silent markers', () {
+      Chapter at(int start, String title, {int? end, bool toc = true}) =>
+          Chapter(
+            start: Duration(seconds: start),
+            end: end == null ? null : Duration(seconds: end),
+            title: title,
+            toc: toc,
+          );
+      final list = ChapterList(
+        chapters: [
+          at(0, 'Main'),
+          at(60, 'Marker 1', end: 90, toc: false),
+          at(120, 'Marker 2', end: 150, toc: false),
+          at(200, 'Visible', end: 210),
+          at(220, 'Marker 3', end: 230, toc: false),
+        ],
+      );
+      String? title(int s) => list.chapterAt(Duration(seconds: s))?.title;
+      expect(title(75), 'Marker 1');
+      expect(title(100), 'Main');
+      expect(title(160), 'Main');
+      // A visible chapter does end it.
+      expect(title(215), isNull);
+      expect(title(240), isNull);
+    });
+
     test('chapterAt with tocOnly skips the active silent chapter', () {
       final list = ChapterList(
         chapters: const [
