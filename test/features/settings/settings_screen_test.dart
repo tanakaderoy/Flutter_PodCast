@@ -9,11 +9,11 @@ import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/account/data/auth_providers.dart';
 import 'package:pod_cast_app/features/account/domain/auth_repository.dart';
 import 'package:pod_cast_app/features/account/presentation/account_screen.dart';
+import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
 import 'package:pod_cast_app/features/player/data/podcast_audio_handler.dart';
 import 'package:pod_cast_app/features/settings/data/settings_providers.dart';
-import 'package:pod_cast_app/features/settings/domain/download_storage_repository.dart';
 import 'package:pod_cast_app/features/settings/presentation/about_section.dart';
-import 'package:pod_cast_app/features/settings/presentation/format_storage_bytes.dart';
+import 'package:pod_cast_app/features/settings/presentation/format_playback_speed.dart';
 import 'package:pod_cast_app/features/settings/presentation/settings_screen.dart';
 
 import '../../helpers/fakes.dart';
@@ -76,6 +76,28 @@ class _SeekRecordingPlayer implements AudioPlayer {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// Completed downloads of [bytes] each; the first [played] are marked played.
+(FakeDownloadRepository, FakeDownloadFiles) _downloads(
+  int count, {
+  int played = 0,
+  int bytes = 1000 * 1000,
+}) {
+  final repo = FakeDownloadRepository();
+  final files = FakeDownloadFiles();
+  for (var i = 0; i < count; i++) {
+    repo.rows['e$i'] = DownloadInfo(
+      episodeId: 'e$i',
+      status: DownloadStatus.complete,
+      relativePath: 'episodes/e$i.mp3',
+      bytesDone: bytes,
+      updatedAt: DateTime.utc(2026),
+    );
+    files.sizes['/files/episodes/e$i.mp3'] = bytes;
+    if (i < played) repo.played.add('e$i');
+  }
+  return (repo, files);
+}
+
 Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
   await tester.scrollUntilVisible(
     finder,
@@ -86,12 +108,7 @@ Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
-  test('formatStorageBytes and formatPlaybackSpeed', () {
-    expect(formatStorageBytes(0), '0 B');
-    expect(formatStorageBytes(512), '512 B');
-    expect(formatStorageBytes(1536), '1.5 KB');
-    expect(formatStorageBytes(1024 * 1024 * 5), '5.0 MB');
-    expect(formatStorageBytes(1024 * 1024 * 1024 * 2), '2.00 GB');
+  test('formatPlaybackSpeed', () {
     expect(formatPlaybackSpeed(1.0), '1.0');
     expect(formatPlaybackSpeed(1.2), '1.2');
     expect(formatPlaybackSpeed(1.25), '1.25');
@@ -346,17 +363,12 @@ void main() {
   testWidgets('storage usage, delete played, and delete all confirmations', (
     tester,
   ) async {
-    final storage = FakeDownloadStorageRepository(
-      summary: const DownloadStorageSummary(
-        totalBytes: 4 * 1024 * 1024,
-        downloadedCount: 3,
-        playedDownloadedCount: 1,
-      ),
-    );
+    final (repo, files) = _downloads(3, played: 1);
     await pumpApp(
       tester,
       initialLocation: '/settings',
-      downloadStorage: storage,
+      downloads: repo,
+      downloadFiles: files,
       overrides: [
         wallpaperColorsSupportedProvider.overrideWith((_) async => false),
       ],
@@ -364,20 +376,21 @@ void main() {
     await settle(tester);
 
     await _scrollTo(tester, find.text('Delete all downloads'));
-    expect(find.text('4.0 MB · 3 episodes'), findsOneWidget);
+    expect(find.text('3.0 MB · 3 episodes'), findsOneWidget);
 
     await tester.tap(find.text('Delete played downloads'));
     await settle(tester);
     expect(find.text('Delete played downloads?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await settle(tester);
-    expect(storage.deletePlayedCalls, 0);
+    expect(repo.rows, hasLength(3));
 
     await tester.tap(find.text('Delete played downloads'));
     await settle(tester);
     await tester.tap(find.text('Delete'));
     await settle(tester);
-    expect(storage.deletePlayedCalls, 1);
+    expect(repo.rows.keys, ['e1', 'e2']);
+    expect(files.sizes, hasLength(2));
     expect(find.text('Deleted 1 download'), findsOneWidget);
     expect(find.text('2.0 MB · 2 episodes'), findsOneWidget);
 
@@ -391,9 +404,37 @@ void main() {
     expect(find.text('Delete all downloads?'), findsOneWidget);
     await tester.tap(find.text('Delete'));
     await settle(tester);
-    expect(storage.deleteAllCalls, 1);
+    expect(repo.rows, isEmpty);
+    expect(files.sizes, isEmpty);
     expect(find.text('Deleted 2 downloads'), findsOneWidget);
-    expect(find.text('0 B · No episodes'), findsOneWidget);
+    expect(find.text('0 KB · No episodes'), findsOneWidget);
+  });
+
+  testWidgets('a file that cannot be deleted is reported as a failure', (
+    tester,
+  ) async {
+    final (repo, files) = _downloads(2);
+    files.undeletable.add('/files/episodes/e0.mp3');
+    await pumpApp(
+      tester,
+      initialLocation: '/settings',
+      downloads: repo,
+      downloadFiles: files,
+      overrides: [
+        wallpaperColorsSupportedProvider.overrideWith((_) async => false),
+      ],
+    );
+    await settle(tester);
+
+    await _scrollTo(tester, find.text('Delete all downloads'));
+    await tester.tap(find.text('Delete all downloads'));
+    await settle(tester);
+    await tester.tap(find.text('Delete'));
+    await settle(tester);
+
+    expect(find.text("Couldn't delete 1 download"), findsOneWidget);
+    expect(find.textContaining('Deleted'), findsNothing);
+    expect(find.text('1.0 MB · 1 episode'), findsOneWidget);
   });
 
   testWidgets(
@@ -465,13 +506,7 @@ void main() {
   testWidgets(
     'meets accessibility guidelines in light, dark, and 2x text scale',
     (tester) async {
-      final storage = FakeDownloadStorageRepository(
-        summary: const DownloadStorageSummary(
-          totalBytes: 12 * 1024 * 1024,
-          downloadedCount: 4,
-          playedDownloadedCount: 2,
-        ),
-      );
+      final (repo, files) = _downloads(4, played: 2, bytes: 3000000);
 
       for (final mode in ['light', 'dark']) {
         final handle = tester.ensureSemantics();
@@ -483,7 +518,8 @@ void main() {
               onboardingDone: true,
               values: {'theme_mode': mode},
             ),
-            downloadStorage: storage,
+            downloads: repo,
+            downloadFiles: files,
             size: const Size(412, 915),
             overrides: [
               wallpaperColorsSupportedProvider.overrideWith((_) async => true),
@@ -512,7 +548,8 @@ void main() {
         await pumpApp(
           tester,
           initialLocation: '/settings',
-          downloadStorage: storage,
+          downloads: repo,
+          downloadFiles: files,
           size: size,
           overrides: [
             wallpaperColorsSupportedProvider.overrideWith((_) async => true),

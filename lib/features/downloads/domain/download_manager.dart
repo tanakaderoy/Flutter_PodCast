@@ -188,6 +188,29 @@ class DownloadManager {
     }
   });
 
+  /// Removes every download, including active and failed ones.
+  Future<DownloadRemoval> removeAll() =>
+      _serial(() async => _removeEach(await _repo.all()));
+
+  /// Removes the complete downloads of played episodes.
+  Future<DownloadRemoval> removePlayed() => _serial(() async {
+    final ids = await _repo.playedEpisodeIds();
+    return _removeEach([for (final id in ids) ?await _repo.get(id)]);
+  });
+
+  Future<DownloadRemoval> _removeEach(List<DownloadInfo> downloads) async {
+    var removed = 0;
+    var failed = 0;
+    for (final info in downloads) {
+      if (!await _discard(info)) {
+        failed++;
+      } else if (info.isComplete) {
+        removed++;
+      }
+    }
+    return (removed: removed, failed: failed);
+  }
+
   /// Stable, filesystem-safe location for [episode]'s audio.
   static String relativePathFor(Episode episode) =>
       '$directory/${_fnv(episode.id)}${_extension(episode)}';
@@ -218,7 +241,9 @@ class DownloadManager {
   String _newTaskId() =>
       'dl-${_clock().microsecondsSinceEpoch}-${_taskCounter++}';
 
-  Future<void> _discard(DownloadInfo info) async {
+  /// Cancels the task, deletes the row and the file of [info]. Returns false,
+  /// keeping a row so it can be deleted again, when the file would not go.
+  Future<bool> _discard(DownloadInfo info) async {
     final taskId = info.taskId;
     if (info.isActive && taskId != null) {
       try {
@@ -236,16 +261,33 @@ class DownloadManager {
         _log.warning('Leaving ${info.episodeId} before deleting failed', e);
       }
     }
-    await _deleteFile(info);
+    if (await _deleteFile(info)) return true;
+    try {
+      await _repo.upsert(
+        info.isActive
+            // Its task is canceled, so it cannot stay active.
+            ? info.copyWith(
+                status: DownloadStatus.failed,
+                error: DownloadErrorKind.storage,
+                updatedAt: _clock().toUtc(),
+              )
+            : info,
+      );
+    } on Object catch (e) {
+      _log.warning('Keeping the row of ${info.episodeId} failed', e);
+    }
+    return false;
   }
 
-  Future<void> _deleteFile(DownloadInfo info) async {
+  Future<bool> _deleteFile(DownloadInfo info) async {
     final rel = info.relativePath;
-    if (rel == null) return;
+    if (rel == null) return true;
     try {
       await _files.delete(await _files.resolve(rel));
+      return true;
     } on Object catch (e) {
       _log.warning('Deleting file of ${info.episodeId} failed', e);
+      return false;
     }
   }
 

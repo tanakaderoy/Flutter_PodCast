@@ -12,7 +12,6 @@ import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
-import 'package:pod_cast_app/features/settings/data/settings_providers.dart';
 
 import 'fakes.dart';
 
@@ -27,7 +26,6 @@ Future<ProviderContainer> pumpApp(
   FakePlaybackEngine? engine,
   FakeProgressStore? progress,
   FakeLibraryRepository? library,
-  FakeDownloadStorageRepository? downloadStorage,
   FakeDownloadRepository? downloads,
   FakeDownloadEngine? downloadEngine,
   FakeDownloadFiles? downloadFiles,
@@ -50,9 +48,6 @@ Future<ProviderContainer> pumpApp(
       progressStoreProvider.overrideWithValue(progress ?? FakeProgressStore()),
       libraryRepositoryProvider.overrideWithValue(
         library ?? FakeLibraryRepository(),
-      ),
-      downloadStorageRepositoryProvider.overrideWithValue(
-        downloadStorage ?? FakeDownloadStorageRepository(),
       ),
       downloadRepositoryProvider.overrideWithValue(
         downloads ?? FakeDownloadRepository(),

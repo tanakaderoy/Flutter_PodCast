@@ -1,24 +1,10 @@
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:pod_cast_app/core/database/database_providers.dart';
-import 'package:pod_cast_app/features/settings/data/sqflite_download_storage_repository.dart';
-import 'package:pod_cast_app/features/settings/domain/download_storage_repository.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Opens an external [uri], returning `true` when the platform accepted it.
 typedef UrlOpener = Future<bool> Function(Uri uri);
-
-final downloadStorageRepositoryProvider = Provider<DownloadStorageRepository>(
-  (ref) => SqfliteDownloadStorageRepository(
-    ref.watch(databaseProvider),
-    ref.watch(tableChangeBusProvider),
-  ),
-);
-
-final downloadStorageSummaryProvider = StreamProvider<DownloadStorageSummary>(
-  (ref) => ref.watch(downloadStorageRepositoryProvider).watchSummary(),
-);
 
 /// Whether the platform exposes a dynamic wallpaper color palette.
 final wallpaperColorsSupportedProvider = FutureProvider<bool>((ref) async {

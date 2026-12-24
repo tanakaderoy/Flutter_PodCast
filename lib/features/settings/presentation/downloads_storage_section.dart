@@ -7,10 +7,10 @@ import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/theme/typography.dart';
+import 'package:pod_cast_app/core/utils/format_bytes.dart';
 import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
-import 'package:pod_cast_app/features/settings/data/settings_providers.dart';
-import 'package:pod_cast_app/features/settings/domain/download_storage_repository.dart';
-import 'package:pod_cast_app/features/settings/presentation/format_storage_bytes.dart';
+import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
+import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
 import 'package:pod_cast_app/features/settings/presentation/settings_section_card.dart';
 
 /// Wi-Fi download preference, storage usage, and destructive cleanup actions.
@@ -32,12 +32,11 @@ class _DownloadsStorageSectionState
 
   Future<void> _confirmAndDelete({required bool playedOnly}) async {
     final l10n = context.l10n;
-    final summary = ref.read(downloadStorageSummaryProvider).value;
-    final count = playedOnly
-        ? (summary?.playedDownloadedCount ?? 0)
-        : (summary?.downloadedCount ?? 0);
+    final usage = ref.read(downloadUsageProvider).value;
+    final count = playedOnly ? (usage?.playedCount ?? 0) : (usage?.count ?? 0);
     if (count == 0 || _busy) return;
 
+    final manager = ref.read(downloadManagerProvider);
     final messenger = ScaffoldMessenger.of(context);
     final accessible = MediaQuery.accessibleNavigationOf(context);
     final bottomOffset = AppSnackBarScope.readBottomOffset(context);
@@ -74,13 +73,14 @@ class _DownloadsStorageSectionState
 
     setState(() => _busy = true);
     try {
-      final repo = ref.read(downloadStorageRepositoryProvider);
-      final deleted = playedOnly
-          ? await repo.deletePlayedDownloads()
-          : await repo.deleteAllDownloads();
+      final result = playedOnly
+          ? await manager.removePlayed()
+          : await manager.removeAll();
       showAppSnackBar(
         messenger,
-        l10n.settingsDownloadsDeletedSnack(deleted),
+        result.failed > 0
+            ? l10n.settingsDeleteIncompleteSnack(result.failed)
+            : l10n.settingsDownloadsDeletedSnack(result.removed),
         accessible: accessible,
         bottomOffset: bottomOffset,
       );
@@ -100,12 +100,10 @@ class _DownloadsStorageSectionState
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final behavior = ref.watch(appBehaviorSettingsProvider);
-    final summaryAsync = ref.watch(downloadStorageSummaryProvider);
-    final summary = summaryAsync.value ?? DownloadStorageSummary.empty;
-    final hasSummary = summaryAsync.hasValue;
-    final canDeletePlayed =
-        !_busy && hasSummary && summary.playedDownloadedCount > 0;
-    final canDeleteAll = !_busy && hasSummary && summary.downloadedCount > 0;
+    final usageAsync = ref.watch(downloadUsageProvider);
+    final usage = usageAsync.value ?? const DownloadUsage();
+    final canDeletePlayed = !_busy && usage.playedCount > 0;
+    final canDeleteAll = !_busy && usage.count > 0;
 
     return SettingsSectionCard(
       title: l10n.settingsSectionDownloads,
@@ -130,10 +128,10 @@ class _DownloadsStorageSectionState
           leading: const Icon(Icons.storage_rounded),
           title: Text(l10n.settingsStorageUsedTitle),
           subtitle: Text(
-            hasSummary
+            usageAsync.hasValue
                 ? l10n.settingsStorageUsedValue(
-                    formatStorageBytes(summary.totalBytes),
-                    summary.downloadedCount,
+                    formatBytes(l10n, usage.bytes),
+                    usage.count,
                   )
                 : l10n.commonLoading,
             style: const TextStyle(fontFeatures: tabular),
@@ -143,9 +141,7 @@ class _DownloadsStorageSectionState
           enabled: canDeletePlayed,
           leading: const Icon(Icons.cleaning_services_outlined),
           title: Text(l10n.settingsDeletePlayedTitle),
-          subtitle: Text(
-            l10n.settingsDeletePlayedSubtitle(summary.playedDownloadedCount),
-          ),
+          subtitle: Text(l10n.settingsDeletePlayedSubtitle(usage.playedCount)),
           onTap: canDeletePlayed
               ? () => unawaited(_confirmAndDelete(playedOnly: true))
               : null,
@@ -160,9 +156,7 @@ class _DownloadsStorageSectionState
             l10n.settingsDeleteAllTitle,
             style: canDeleteAll ? TextStyle(color: context.colors.error) : null,
           ),
-          subtitle: Text(
-            l10n.settingsDeleteAllSubtitle(summary.downloadedCount),
-          ),
+          subtitle: Text(l10n.settingsDeleteAllSubtitle(usage.count)),
           onTap: canDeleteAll
               ? () => unawaited(_confirmAndDelete(playedOnly: false))
               : null,

@@ -7,7 +7,7 @@ import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/theme/typography.dart';
-import 'package:pod_cast_app/features/settings/presentation/format_storage_bytes.dart';
+import 'package:pod_cast_app/features/settings/presentation/format_playback_speed.dart';
 import 'package:pod_cast_app/features/settings/presentation/settings_section_card.dart';
 
 /// Skip intervals, default playback speed, and continuous playback.

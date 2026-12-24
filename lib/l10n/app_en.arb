@@ -979,6 +979,15 @@
       }
     }
   },
+  "settingsDeleteIncompleteSnack": "{count, plural, =1{Couldn't delete 1 download} other{Couldn't delete {count} downloads}}",
+  "@settingsDeleteIncompleteSnack": {
+    "description": "Snackbar shown when some download files could not be deleted.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "settingsDeleteFailedSnack": "Couldn't delete downloads.",
   "@settingsDeleteFailedSnack": {
     "description": "Snackbar shown when deleting downloads fails."
