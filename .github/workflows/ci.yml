@@ -1,4 +1,4 @@
-# CI for every pull request (any base branch) and every push to main.
+# CI for every pull request (any base branch) and every push to main and dev.
 # Two jobs run in parallel: checks (format, analyze, test, dependency scan)
 # and build (release-mode arm64 APK). Then a sticky PR comment with a
 # mobile-friendly download link. See docs/ci/CI.md.
@@ -7,7 +7,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 # A new push to the same PR/branch cancels the superseded run.

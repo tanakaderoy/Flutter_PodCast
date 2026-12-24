@@ -3,6 +3,7 @@
 version: 2
 updates:
   - package-ecosystem: pub
+    target-branch: dev
     directory: /
     schedule:
       interval: weekly
@@ -14,6 +15,7 @@ updates:
         update-types: [minor, patch]
 
   - package-ecosystem: pub
+    target-branch: dev
     directory: /packages/podcast_core
     schedule:
       interval: weekly
@@ -25,6 +27,7 @@ updates:
         update-types: [minor, patch]
 
   - package-ecosystem: github-actions
+    target-branch: dev
     directory: /
     schedule:
       interval: weekly
@@ -35,6 +38,7 @@ updates:
         patterns: ['*']
 
   - package-ecosystem: gradle
+    target-branch: dev
     directory: /android
     schedule:
       interval: monthly
