@@ -64,6 +64,7 @@ final class AppPreferences {
   Future<void> setAutoPlayNext(bool value) =>
       _store.setBool(_autoPlayNext, value);
 
+  /// Downloads wait for an unmetered connection (default on).
   bool get downloadWifiOnly => _store.getBool(_downloadWifiOnly) ?? true;
   Future<void> setDownloadWifiOnly(bool value) =>
       _store.setBool(_downloadWifiOnly, value);

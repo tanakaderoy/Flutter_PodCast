@@ -10,6 +10,8 @@ import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
+import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
+import 'package:pod_cast_app/features/downloads/presentation/download_button.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
@@ -196,6 +198,34 @@ class _Header extends ConsumerStatefulWidget {
 class _HeaderState extends ConsumerState<_Header> {
   bool _busy = false;
 
+  /// Offers to delete the show's downloads; `false` when there are none or
+  /// the user keeps them.
+  Future<bool> _askDeleteDownloads() async {
+    final count = await ref
+        .read(downloadRepositoryProvider)
+        .downloadCountForFeed(widget.feedUrl);
+    if (count == 0 || !mounted) return false;
+    final l10n = context.l10n;
+    final delete = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.unfollowDownloadsTitle),
+        content: Text(l10n.unfollowDownloadsMessage(count)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.unfollowDownloadsKeep),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.unfollowDownloadsDelete),
+          ),
+        ],
+      ),
+    );
+    return delete ?? false;
+  }
+
   Future<void> _toggle(bool subscribed) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -207,7 +237,13 @@ class _HeaderState extends ConsumerState<_Header> {
     try {
       if (subscribed) {
         unawaited(AppHaptics.lightImpact());
+        final deleteDownloads = await _askDeleteDownloads();
         await library.unsubscribe(widget.feedUrl);
+        if (deleteDownloads) {
+          await ref
+              .read(downloadManagerProvider)
+              .removeForPodcast(widget.feedUrl);
+        }
       } else {
         unawaited(AppHaptics.mediumImpact());
         await library.subscribe(widget.podcast);
@@ -406,6 +442,7 @@ class EpisodeListItem extends ConsumerWidget {
       onTap: () =>
           context.push(Routes.episode(e.id, base: Routes.branchOf(context))),
       onPlay: () => togglePlayback(context, ref, e.id),
+      trailing: DownloadButton(episode: e),
     );
   }
 }

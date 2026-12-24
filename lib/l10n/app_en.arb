@@ -414,10 +414,6 @@
   "@placeholderUpNext": {
     "description": "Title of the queue placeholder screen."
   },
-  "placeholderDownloads": "Downloads",
-  "@placeholderDownloads": {
-    "description": "Title of the downloads placeholder screen."
-  },
   "notificationChannelName": "Playback",
   "@notificationChannelName": {
     "description": "Android media notification channel name."
@@ -604,6 +600,192 @@
         "type": "int"
       }
     }
+  },
+  "downloadsTitle": "Downloads",
+  "@downloadsTitle": {
+    "description": "Title of the downloads screen and its entry points."
+  },
+  "downloadAction": "Download",
+  "@downloadAction": {
+    "description": "Label of the download button on the episode screen."
+  },
+  "downloadEpisodeTooltip": "Download episode",
+  "@downloadEpisodeTooltip": {
+    "description": "Tooltip and screen reader label of the download icon on an episode row."
+  },
+  "downloadQueued": "Waiting to download",
+  "@downloadQueued": {
+    "description": "Label of a download that has not started yet."
+  },
+  "downloadQueuedWifi": "Waiting for Wi-Fi",
+  "@downloadQueuedWifi": {
+    "description": "Label of a download that has not started because downloads are limited to Wi-Fi."
+  },
+  "downloadProgressLabel": "Downloading, {percent} percent",
+  "@downloadProgressLabel": {
+    "description": "Screen reader label of a running download.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadPercent": "{percent}%",
+  "@downloadPercent": {
+    "description": "Download progress text.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadCancel": "Cancel download",
+  "@downloadCancel": {
+    "description": "Tooltip and label of the control that stops a running download."
+  },
+  "downloadResume": "Resume download",
+  "@downloadResume": {
+    "description": "Tooltip and label of the control that continues a paused download."
+  },
+  "downloadPaused": "Paused",
+  "@downloadPaused": {
+    "description": "Label of a paused download."
+  },
+  "downloadRetry": "Retry download",
+  "@downloadRetry": {
+    "description": "Tooltip and label of the control that retries a failed download."
+  },
+  "downloadDownloaded": "Downloaded",
+  "@downloadDownloaded": {
+    "description": "Label of an episode that is saved on the device."
+  },
+  "downloadDeleteTooltip": "Downloaded, tap to delete",
+  "@downloadDeleteTooltip": {
+    "description": "Tooltip and screen reader label of the downloaded check mark."
+  },
+  "downloadDeleteTitle": "Delete this download?",
+  "@downloadDeleteTitle": {
+    "description": "Title of the confirm dialog for deleting a downloaded episode."
+  },
+  "downloadDeleteMessage": "The file is removed from this device. You can still stream the episode.",
+  "@downloadDeleteMessage": {
+    "description": "Body of the delete download dialog."
+  },
+  "downloadDeleteConfirm": "Delete",
+  "@downloadDeleteConfirm": {
+    "description": "Confirm button of the delete download dialog."
+  },
+  "downloadDeleteDismiss": "Keep",
+  "@downloadDeleteDismiss": {
+    "description": "Dismiss button of the delete download dialog."
+  },
+  "downloadErrorNetwork": "Download failed: no connection. Try again when you are online.",
+  "@downloadErrorNetwork": {
+    "description": "Message for a download that failed because of the network."
+  },
+  "downloadErrorStorage": "Download failed: not enough free space, or the file could not be saved.",
+  "@downloadErrorStorage": {
+    "description": "Message for a download that failed because of storage."
+  },
+  "downloadErrorHttp": "Download failed: the server could not provide this episode.",
+  "@downloadErrorHttp": {
+    "description": "Message for a download the server refused."
+  },
+  "downloadErrorUnknown": "Download failed. Try again.",
+  "@downloadErrorUnknown": {
+    "description": "Generic download failure message."
+  },
+  "downloadsUsage": "{count, plural, =1{1 episode} other{{count} episodes}} · {size} used",
+  "@downloadsUsage": {
+    "description": "Summary above the downloads list.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadsEmptyTitle": "No downloads yet",
+  "@downloadsEmptyTitle": {
+    "description": "Empty state title of the downloads screen."
+  },
+  "downloadsEmptyMessage": "Download episodes to listen without a connection.",
+  "@downloadsEmptyMessage": {
+    "description": "Empty state message of the downloads screen."
+  },
+  "downloadsWifiOnly": "Download on Wi-Fi only",
+  "@downloadsWifiOnly": {
+    "description": "Switch label on the downloads screen."
+  },
+  "downloadsWifiOnlyHint": "Downloads wait until you are on Wi-Fi.",
+  "@downloadsWifiOnlyHint": {
+    "description": "Description of the Wi-Fi only switch."
+  },
+  "fileSizeKb": "{value} KB",
+  "@fileSizeKb": {
+    "description": "File size in kilobytes.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "fileSizeMb": "{value} MB",
+  "@fileSizeMb": {
+    "description": "File size in megabytes.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "fileSizeGb": "{value} GB",
+  "@fileSizeGb": {
+    "description": "File size in gigabytes.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadNotificationRunning": "Downloading episode",
+  "@downloadNotificationRunning": {
+    "description": "Title of the system notification while an episode downloads."
+  },
+  "downloadNotificationComplete": "Download complete",
+  "@downloadNotificationComplete": {
+    "description": "Title of the system notification when a download finishes."
+  },
+  "downloadNotificationFailed": "Download failed",
+  "@downloadNotificationFailed": {
+    "description": "Title of the system notification when a download fails."
+  },
+  "unfollowDownloadsTitle": "Delete downloads too?",
+  "@unfollowDownloadsTitle": {
+    "description": "Title of the dialog asking whether to delete a show's downloads on unfollow."
+  },
+  "unfollowDownloadsMessage": "{count, plural, =1{You have 1 downloaded episode of this show.} other{You have {count} downloaded episodes of this show.}}",
+  "@unfollowDownloadsMessage": {
+    "description": "Body of the unfollow downloads dialog.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "unfollowDownloadsDelete": "Delete downloads",
+  "@unfollowDownloadsDelete": {
+    "description": "Button that deletes the show's downloads."
+  },
+  "unfollowDownloadsKeep": "Keep downloads",
+  "@unfollowDownloadsKeep": {
+    "description": "Button that keeps the show's downloads."
+  },
+  "placeholderDownloads": "Downloads",
+  "@placeholderDownloads": {
+    "description": "Title of the downloads placeholder screen."
   },
   "settingsSectionAppearance": "Appearance",
   "@settingsSectionAppearance": {

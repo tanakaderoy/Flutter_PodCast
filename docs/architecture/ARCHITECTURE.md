@@ -63,7 +63,7 @@ salvageable as code; we keep the **applicationId**, the **launcher icons**, the 
 | D12 | Images | `cached_network_image` ^4.1.2 | Artwork everywhere; disk cache. |
 | D13 | Carousel / marquee / shimmer etc. | Removed | Use `CarouselView` from material_ui; Designer specifies loading states (`lib/ui/components`). Fonts/dynamic color per DESIGN_SYSTEM: `google_fonts` ^9.0.0, `dynamic_color` ^2.1.0. |
 | D14 | Background refresh (#9) | `workmanager` ^0.10.11 (added in that ticket) | Periodic (>=15 min, default 6 h) feed refresh, Wi-Fi/battery constraints. |
-| D15 | Downloads (#8) | `background_downloader` ^9.8.1 (added in that ticket) | Survives app kill, progress, Wi-Fi-only, notifications. |
+| D15 | Downloads (#8) | `background_downloader` ^9.8.1 (added in that ticket) | Survives app kill, progress, Wi-Fi-only, notifications. Downloads accept any non-empty 2xx response without content-type or size checks (accepted risk); https-only is enforced at enqueue. Excluding downloads from iCloud backup is a follow-up pending iOS runner regeneration. |
 | D16 | Platform folders | Android: **exact file contents** committed (taken from the Flutter 3.50.4 templates). iOS: **regenerated in CI** by a one-off `workflow_dispatch` job (`flutter create` in a temp dir), downloaded with `gh run download` | Android is hand-writable and verified against templates; `project.pbxproj` is not. |
 
 ## 4. Code layout
