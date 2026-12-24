@@ -187,6 +187,16 @@ const kAppleStorefronts = <String>{
   'ZW',
 };
 
+/// Storefronts that can be searched but have no charts: the overall chart
+/// answers 500 and the category charts are empty.
+const kStorefrontsWithoutCharts = <String>{
+  'AD', 'BD', 'CF', 'ET', 'GN', 'LI', 'MC', 'PS', 'WS', //
+};
+
+/// The storefront whose charts [country] is shown.
+String chartStorefront(String country) =>
+    kStorefrontsWithoutCharts.contains(country.toUpperCase()) ? 'US' : country;
+
 /// The storefront for a device's regions, most preferred first: the first one
 /// Apple serves, or `US`.
 String storefrontFor(Iterable<String?> countryCodes) {
