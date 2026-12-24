@@ -24,9 +24,14 @@ final class TranscriptParser {
   );
   // Classes exclude '.', and the name starts with a non-space, so there is only
   // one way to match any input (no catastrophic backtracking).
+  // No match can run past the next '<', so scanning a whole cue stays linear.
   static final _voiceTagPattern = RegExp(
-    r'^<v(?:\.[^>\s.]+)*[ \t]+([^>\s][^>]*)>',
+    r'<v(?:\.[^<>\s.]+)*[ \t]+([^<>\s][^<>]*)>',
     caseSensitive: false,
+  );
+  // A dialogue dash introducing the next voice, not part of the text before it.
+  static final _trailingDashPattern = RegExp(
+    r'(^|\n)[ \t]*[-\u2013\u2014][ \t]*$',
   );
   static final _inlineTimestampTagPattern = RegExp(
     r'<\d+:\d{2}(?::\d{2})?[.,]\d+>',
@@ -105,16 +110,19 @@ final class TranscriptParser {
     final cues = <TranscriptCue>[];
     for (final cue in _scanCues(lines.skip(header + 1), vtt: true)) {
       if (cues.length >= maxCues) break;
-      final parsed = _parseCueText(cue.lines, extractSpeaker: true);
-      if (parsed.text.isEmpty) continue;
-      cues.add(
-        TranscriptCue(
-          start: cue.timing.start,
-          end: cue.timing.end,
-          text: parsed.text,
-          speaker: parsed.speaker,
-        ),
-      );
+      for (final voice in _splitVoices(cue.lines.join('\n'))) {
+        if (cues.length >= maxCues) break;
+        final text = _cleanCueText(voice.text);
+        if (text.isEmpty) continue;
+        cues.add(
+          TranscriptCue(
+            start: cue.timing.start,
+            end: cue.timing.end,
+            text: text,
+            speaker: voice.speaker,
+          ),
+        );
+      }
     }
     if (cues.isEmpty) {
       return const Err(ParseFailure('No valid VTT cues found'));
@@ -134,14 +142,10 @@ final class TranscriptParser {
     final cues = <TranscriptCue>[];
     for (final cue in _scanCues(lines, vtt: false)) {
       if (cues.length >= maxCues) break;
-      final parsed = _parseCueText(cue.lines, extractSpeaker: false);
-      if (parsed.text.isEmpty) continue;
+      final text = _cleanCueText(cue.lines.join('\n'));
+      if (text.isEmpty) continue;
       cues.add(
-        TranscriptCue(
-          start: cue.timing.start,
-          end: cue.timing.end,
-          text: parsed.text,
-        ),
+        TranscriptCue(start: cue.timing.start, end: cue.timing.end, text: text),
       );
     }
     if (cues.isEmpty) {
@@ -308,20 +312,25 @@ final class TranscriptParser {
     );
   }
 
-  static ({String text, String? speaker}) _parseCueText(
-    List<String> lines, {
-    required bool extractSpeaker,
-  }) {
-    final joined = lines.join('\n').trimLeft();
+  /// Splits a VTT cue body at each voice tag, one part per speaker.
+  static Iterable<({String text, String? speaker})> _splitVoices(
+    String body,
+  ) sync* {
+    var from = 0;
     String? speaker;
-    var body = joined;
-    if (extractSpeaker) {
-      final voiceMatch = _voiceTagPattern.firstMatch(joined);
-      if (voiceMatch != null) {
-        speaker = _cleanOptional(htmlToPlainText(voiceMatch.group(1)));
-        body = joined.substring(voiceMatch.end);
-      }
+    for (final voice in _voiceTagPattern.allMatches(body)) {
+      final before = body.substring(from, voice.start);
+      yield (
+        text: before.replaceFirst(_trailingDashPattern, ''),
+        speaker: speaker,
+      );
+      speaker = _cleanOptional(htmlToPlainText(voice.group(1)));
+      from = voice.end;
     }
+    yield (text: body.substring(from), speaker: speaker);
+  }
+
+  static String _cleanCueText(String body) {
     final cleanedLines = <String>[];
     for (final rawLine in body.split('\n')) {
       final withoutTimestampTags = rawLine.replaceAll(
@@ -332,7 +341,7 @@ final class TranscriptParser {
       final plainLine = htmlToPlainText(withoutTimestampTags);
       if (plainLine.isNotEmpty) cleanedLines.add(plainLine);
     }
-    return (text: cleanedLines.join('\n').trim(), speaker: speaker);
+    return cleanedLines.join('\n').trim();
   }
 
   static List<TranscriptCue> _stableSortCues(List<TranscriptCue> cues) {

@@ -195,6 +195,39 @@ void main() {
       expect(sw.elapsed, lessThan(const Duration(seconds: 5)));
     });
 
+    test('splits several voices into one cue each', () {
+      final cues = parser
+          .parseVtt(
+            'WEBVTT\n\n$_timing\n'
+            '- <v Alex>Hi</v>\n- <v.loud Sam>Hello <i>there</i></v>\n',
+          )
+          .valueOrNull!
+          .cues;
+      expect(cues.map((c) => (c.speaker, c.text)), [
+        ('Alex', 'Hi'),
+        ('Sam', 'Hello there'),
+      ]);
+      expect(cues.map((c) => c.start).toSet(), {Duration.zero});
+      expect(cues.map((c) => c.end).toSet(), {const Duration(seconds: 1)});
+    });
+
+    test('finds a voice tag that is not at the start', () {
+      final cues = parser
+          .parseVtt('WEBVTT\n\n$_timing\n(Music) <v Alex>Hi\n')
+          .valueOrNull!
+          .cues;
+      expect(cues.map((c) => (c.speaker, c.text)), [
+        (null, '(Music)'),
+        ('Alex', 'Hi'),
+      ]);
+    });
+
+    test('many unclosed voice tags stay fast', () {
+      final sw = Stopwatch()..start();
+      parser.parseVtt('WEBVTT\n\n$_timing\n${'<v a' * 100000}\n');
+      expect(sw.elapsed, lessThan(const Duration(seconds: 5)));
+    });
+
     test('classes and multi-word names still parse', () {
       final cue = parser
           .parseVtt('WEBVTT\n\n$_timing\n<v.loud.first Mary Jane>Hi</v>\n')
