@@ -7,6 +7,7 @@ import 'package:pod_cast_app/features/player/presentation/player_providers.dart'
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/podcast/presentation/episode_screen.dart';
 import 'package:pod_cast_app/l10n/gen/app_localizations.dart';
+import 'package:pod_cast_app/ui/components/timestamp_text.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 import '../../helpers/fakes.dart';
@@ -50,7 +51,12 @@ void main() {
   }
 
   List<TextSpan> tappable(WidgetTester tester) {
-    final rich = tester.widget<SelectableText>(find.byType(SelectableText));
+    final rich = tester.widget<Text>(
+      find.descendant(
+        of: find.byType(TimestampText),
+        matching: find.byType(Text),
+      ),
+    );
     final out = <TextSpan>[];
     rich.textSpan!.visitChildren((s) {
       if (s is TextSpan && s.recognizer != null) out.add(s);

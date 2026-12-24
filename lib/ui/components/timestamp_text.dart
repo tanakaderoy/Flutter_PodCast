@@ -5,7 +5,7 @@ import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/utils/format_duration.dart';
 import 'package:podcast_core/podcast_core.dart';
 
-/// Selectable text whose timestamps ("12:34") are highlighted and tappable.
+/// Selectable rich text whose timestamps ("12:34") are highlighted and tappable.
 ///
 /// Timestamps well past [maxPosition] (the episode length, when known; a
 /// grace margin covers feed durations that omit inserted ads) stay plain.
@@ -116,6 +116,8 @@ class _TimestampTextState extends State<TimestampText> {
   @override
   Widget build(BuildContext context) {
     final span = _span ??= _buildSpan(context);
-    return SelectableText.rich(span);
+    // Text.rich (not SelectableText) so each timestamp is announced as its
+    // own tappable link; SelectionArea keeps the notes selectable.
+    return SelectionArea(child: Text.rich(span));
   }
 }

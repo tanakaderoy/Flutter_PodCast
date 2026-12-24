@@ -13,8 +13,14 @@ void main() {
     home: Scaffold(body: child),
   );
 
-  TextSpan spanOf(WidgetTester tester) =>
-      tester.widget<SelectableText>(find.byType(SelectableText)).textSpan!;
+  TextSpan spanOf(WidgetTester tester) => tester
+      .widget<Text>(
+        find.descendant(
+          of: find.byType(TimestampText),
+          matching: find.byType(Text),
+        ),
+      )
+      .textSpan!;
 
   testWidgets('a parent rebuild keeps the same span instance', (tester) async {
     Widget build() =>
