@@ -14,7 +14,7 @@ Gradle 5.6 / AGP 3.5, global singletons and `dart_notification_center` as an eve
 salvageable as code; we keep the **applicationId**, the **launcher icons**, the **Firebase project**
 (`podcast-94ce0`) and the **feature set** (search, top podcasts, podcast detail, player, library).
 
-**Tooling decisions (drive several choices below):** CI (`ci.yml`: format -> analyze -> test -> release APK + PR comment) is the gate for every PR. Therefore:
+**Tooling decisions (drive several choices below):** CI (`ci.yml`: format/analyze/test and a release APK in parallel, then a PR comment) is the gate for every PR. Therefore:
 
 1. **No code generation** (no build_runner, freezed, json_serializable, riverpod_generator, drift).
    Simpler builds, no generated files to keep in sync, and faster CI. The one exception is Flutter's built-in

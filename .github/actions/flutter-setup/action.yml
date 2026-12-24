@@ -1,5 +1,5 @@
 # Shared setup used by ci.yml and release.yml:
-#   Java 17 (Temurin) + Gradle cache, a pinned Flutter SDK (+ SDK/pub cache),
+#   Java 17 (Temurin) + Gradle dependency/build cache, a pinned Flutter SDK (+ SDK/pub cache),
 #   `flutter pub get`, optional build_runner, and optional release keystore.
 name: Flutter setup
 description: Install Java 17 and Flutter, fetch packages, and prepare optional signing.
@@ -30,7 +30,14 @@ runs:
       with:
         distribution: temurin
         java-version: "17"
-        cache: gradle
+
+    # Caches Gradle dependencies, wrapper and the build cache (compiled
+    # Kotlin/Java outputs). PR runs may write PR-scoped entries; pushes to
+    # main seed the cache every PR can read.
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      with:
+        cache-read-only: false
 
     - name: Set up Flutter ${{ inputs.flutter-version }}
       uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
