@@ -5,8 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pod_cast_app/app/app.dart';
 import 'package:pod_cast_app/app/router.dart';
+import 'package:pod_cast_app/core/network/http_providers.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
+
+import 'fakes.dart';
 
 /// Pumps the full app with test overrides. Onboarding is done by default.
 Future<ProviderContainer> pumpApp(
@@ -14,6 +17,7 @@ Future<ProviderContainer> pumpApp(
   List<Override> overrides = const [],
   String? initialLocation,
   KeyValueStore? store,
+  FakeItunesApi? itunes,
   Size size = const Size(412, 892),
 }) async {
   tester.view.physicalSize = size;
@@ -24,6 +28,7 @@ Future<ProviderContainer> pumpApp(
       appPreferencesProvider.overrideWithValue(
         AppPreferences(store ?? InMemoryKeyValueStore(onboardingDone: true)),
       ),
+      itunesApiProvider.overrideWithValue(itunes ?? FakeItunesApi()),
       ...overrides,
     ],
   );

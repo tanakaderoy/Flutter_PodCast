@@ -1,20 +1,164 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:pod_cast_app/core/widgets/async_value_view.dart';
 import 'package:pod_cast_app/core/widgets/top_level_scaffold.dart';
+import 'package:pod_cast_app/features/discover/presentation/discover_providers.dart';
+import 'package:pod_cast_app/features/discover/presentation/open_podcast.dart';
+import 'package:pod_cast_app/ui/components/artwork_image.dart';
+import 'package:pod_cast_app/ui/components/podcast_card.dart';
+import 'package:pod_cast_app/ui/components/section_header.dart';
+import 'package:podcast_core/podcast_core.dart';
 
-/// Discover home (#2): featured carousel and top charts.
-class HomeScreen extends StatelessWidget {
+/// Discover home: featured carousel (top 8) and the rest of the top chart.
+class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final charts = ref.watch(topChartsProvider);
     return TopLevelScaffold(
       branch: 0,
       title: 'Home',
-      body: (context, controller) => ListView(
-        controller: controller,
-        padding: const EdgeInsets.all(Space.lg),
-        children: const [Text('Top podcasts are on their way.')],
+      body: (context, controller) => AsyncValueView(
+        value: charts,
+        onRetry: () => ref.invalidate(topChartsProvider),
+        data: (entries) => RefreshIndicator(
+          onRefresh: () async {
+            await AppHaptics.lightImpact();
+            return ref.refresh(topChartsProvider.future);
+          },
+          child: _ChartsView(entries: entries, controller: controller),
+        ),
+      ),
+    );
+  }
+}
+
+class _ChartsView extends ConsumerWidget {
+  const _ChartsView({required this.entries, required this.controller});
+
+  final List<ChartEntry> entries;
+  final ScrollController controller;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final featured = entries.take(8).toList();
+    final rest = entries.skip(8).toList();
+    final wide = MediaQuery.sizeOf(context).width >= Breakpoints.medium;
+    return CustomScrollView(
+      controller: controller,
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        if (featured.isNotEmpty) ...[
+          const SliverToBoxAdapter(child: SectionHeader(title: 'Featured')),
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: wide ? 280 : 220,
+              child: CarouselView.weighted(
+                flexWeights: const [7, 2, 1],
+                itemSnapping: true,
+                padding: const EdgeInsets.symmetric(horizontal: Space.xs),
+                onTap: (i) => openChartEntry(context, ref, featured[i]),
+                children: [for (final e in featured) _FeaturedItem(entry: e)],
+              ),
+            ),
+          ),
+        ],
+        if (rest.isNotEmpty) ...[
+          const SliverToBoxAdapter(child: SectionHeader(title: 'Top charts')),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+            sliver: SliverGrid.builder(
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: Sizes.artCardMedium + Space.lg,
+                mainAxisSpacing: Space.lg,
+                crossAxisSpacing: Space.lg,
+                childAspectRatio: 0.62,
+              ),
+              itemCount: rest.length,
+              itemBuilder: (context, i) => LayoutBuilder(
+                builder: (context, c) => PodcastCard(
+                  width: c.maxWidth,
+                  title: rest[i].title,
+                  author: rest[i].author,
+                  artworkUrl: rest[i].artworkUrl,
+                  rank: i + 9,
+                  onTap: () => openChartEntry(context, ref, rest[i]),
+                ),
+              ),
+            ),
+          ),
+        ],
+        const SliverToBoxAdapter(child: SizedBox(height: Space.xxl)),
+      ],
+    );
+  }
+}
+
+class _FeaturedItem extends StatelessWidget {
+  const _FeaturedItem({required this.entry});
+
+  final ChartEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, c) => Stack(
+        fit: StackFit.expand,
+        children: [
+          ArtworkImage(
+            url: entry.artworkUrl,
+            size: c.maxHeight,
+            radius: 0,
+            semanticLabel: '${entry.title} artwork',
+          ),
+          if (c.maxWidth >= 120)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    context.podColors.scrim.withValues(alpha: 0),
+                    context.podColors.scrim,
+                  ],
+                  stops: const [0.45, 1],
+                ),
+              ),
+              child: Align(
+                alignment: Alignment.bottomLeft,
+                child: Padding(
+                  padding: const EdgeInsets.all(Space.lg),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        entry.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.text.titleLarge?.copyWith(
+                          color: context.colors.onInverseSurface,
+                        ),
+                      ),
+                      Text(
+                        entry.author,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.text.bodyMedium?.copyWith(
+                          color: context.colors.onInverseSurface.withValues(
+                            alpha: 0.8,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
