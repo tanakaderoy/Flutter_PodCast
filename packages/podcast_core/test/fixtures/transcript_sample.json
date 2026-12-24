@@ -1,0 +1,21 @@
+{
+  "version": "1.0.0",
+  "segments": [
+    {
+      "speaker": "Alex",
+      "startTime": 0.0,
+      "endTime": 4.25,
+      "body": "Welcome back to the show."
+    },
+    {
+      "speaker": "Jordan",
+      "startTime": 4.25,
+      "endTime": 9.5,
+      "body": "Thanks Alex! Today we're covering Podcasting 2.0 transcripts."
+    },
+    {
+      "startTime": 10.0,
+      "body": "Let's dive into how JSON segments work."
+    }
+  ]
+}

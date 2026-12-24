@@ -15,6 +15,11 @@ void main() {
       '1:2:3:4': null,
       '-5': null,
       '1:xx': null,
+      // Too large for a Duration: must not overflow to a negative value.
+      '99999999999999999': null,
+      '1e300': null,
+      '999999999999:00:00': null,
+      '3153600000': const Duration(days: 36500),
     };
     cases.forEach((raw, expected) {
       test('"$raw"', () => expect(parseItunesDuration(raw), expected));

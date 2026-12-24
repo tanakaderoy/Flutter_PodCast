@@ -1,5 +1,7 @@
+import '../duration_limits.dart';
+
 /// Parses `itunes:duration`: `HH:MM:SS`, `MM:SS`, plain or fractional seconds.
-/// Returns `null` for anything else.
+/// Returns `null` for anything else, including values over 100 years.
 Duration? parseItunesDuration(String? raw) {
   final s = raw?.trim();
   if (s == null || s.isEmpty) return null;
@@ -15,5 +17,6 @@ Duration? parseItunesDuration(String? raw) {
     }
     seconds = seconds * 60 + value;
   }
+  if (seconds > maxMediaSeconds) return null;
   return Duration(milliseconds: (seconds * 1000).round());
 }
