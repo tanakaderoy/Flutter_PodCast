@@ -55,27 +55,32 @@ final class OpmlImportSummary {
     required this.added,
     required this.alreadySubscribed,
     required this.failed,
+    this.truncated = false,
   });
 
   final int added;
   final int alreadySubscribed;
   final List<OpmlImportFailure> failed;
 
+  /// Whether part of the file was left out by the parser's size limits.
+  final bool truncated;
+
   @override
   bool operator ==(Object other) =>
       other is OpmlImportSummary &&
       other.added == added &&
       other.alreadySubscribed == alreadySubscribed &&
+      other.truncated == truncated &&
       _listEquals(other.failed, failed);
 
   @override
   int get hashCode =>
-      Object.hash(added, alreadySubscribed, Object.hashAll(failed));
+      Object.hash(added, alreadySubscribed, truncated, Object.hashAll(failed));
 
   @override
   String toString() =>
       'OpmlImportSummary(added: $added, alreadySubscribed: $alreadySubscribed, '
-      'failed: ${failed.length})';
+      'failed: ${failed.length}, truncated: $truncated)';
 }
 
 /// Coordinates OPML parsing, subscription import, sync scheduling, and export.
@@ -102,10 +107,14 @@ final class OpmlService {
 
   /// Imports subscriptions from [xml], skipping feeds already followed.
   ///
-  /// Schedules a single sync at the end when at least one new show is added.
+  /// Shows are followed last-to-first so the library, newest first, lists them
+  /// in file order. Schedules a single sync at the end when at least one new
+  /// show is added, and passes the added feed URLs (in file order) to
+  /// [onAdded].
   Future<Result<OpmlImportSummary>> importOpml(
     String xml, {
     void Function(OpmlImportProgress progress)? onProgress,
+    void Function(List<String> feedUrls)? onAdded,
   }) async {
     final parsed = await _parse(xml);
     final OpmlDocument doc;
@@ -119,27 +128,22 @@ final class OpmlService {
     final Set<String> existing;
     try {
       final current = await _library.watchSubscriptions().first;
-      existing = {for (final podcast in current) podcast.feedUrl};
+      existing = {for (final podcast in current) _matchKey(podcast.feedUrl)};
     } catch (e, s) {
       return Err(UnexpectedFailure(e, s));
     }
 
-    var added = 0;
+    final addedUrls = <String>[];
     var alreadySubscribed = 0;
-    final failed = <OpmlImportFailure>[
-      for (final invalid in doc.invalidEntries)
-        OpmlImportFailure(
-          label: invalid.title ?? invalid.rawUrl,
-          url: invalid.rawUrl,
-        ),
-    ];
+    final unsaved = <OpmlImportFailure>[];
 
     final total = doc.feeds.length;
     onProgress?.call(OpmlImportProgress(processed: 0, total: total));
 
     for (var i = 0; i < total; i++) {
-      final feed = doc.feeds[i];
-      if (existing.contains(feed.feedUrl)) {
+      final feed = doc.feeds[total - 1 - i];
+      final key = _matchKey(feed.feedUrl);
+      if (existing.contains(key)) {
         alreadySubscribed++;
       } else {
         try {
@@ -150,10 +154,10 @@ final class OpmlService {
               websiteUrl: feed.websiteUrl,
             ),
           );
-          existing.add(feed.feedUrl);
-          added++;
+          existing.add(key);
+          addedUrls.add(feed.feedUrl);
         } catch (_) {
-          failed.add(OpmlImportFailure(label: feed.title, url: feed.feedUrl));
+          unsaved.add(OpmlImportFailure(label: feed.title, url: feed.feedUrl));
         }
       }
 
@@ -164,18 +168,31 @@ final class OpmlService {
       }
     }
 
-    if (added > 0) {
+    if (addedUrls.isNotEmpty) {
       _sync.scheduleSync();
+      onAdded?.call(List.unmodifiable(addedUrls.reversed));
     }
 
     return Ok(
       OpmlImportSummary(
-        added: added,
+        added: addedUrls.length,
         alreadySubscribed: alreadySubscribed,
-        failed: List.unmodifiable(failed),
+        failed: List.unmodifiable([
+          for (final invalid in doc.invalidEntries)
+            OpmlImportFailure(
+              label: invalid.title ?? invalid.rawUrl,
+              url: invalid.rawUrl,
+            ),
+          ...unsaved.reversed,
+        ]),
+        truncated: doc.truncated,
       ),
     );
   }
+
+  /// Compares feed URLs the way the parser normalizes them: stored keys keep
+  /// `http://` and their original encoding, parsed ones do not.
+  static String _matchKey(String url) => SafeUrl.httpsString(url) ?? url;
 
   /// Exports current subscriptions as an OPML 2.0 XML document.
   Future<Result<String>> exportOpml() => guardAsync(() async {

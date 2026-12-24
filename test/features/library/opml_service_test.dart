@@ -223,6 +223,90 @@ void main() {
     );
   });
 
+  group('matching existing subscriptions', () {
+    Future<OpmlImportSummary> importInto(
+      FakeLibraryRepository library,
+      String xml,
+    ) async =>
+        (await OpmlService(library, _RecordingSyncRepository()).importOpml(xml))
+            .getOrThrow();
+
+    test('re-importing an export of an http:// subscription adds 0', () async {
+      const url = 'http://example.com/feed.xml';
+      final library = FakeLibraryRepository()
+        ..subscribed[url] = const Podcast(feedUrl: url, title: 'Plain');
+      final xml = (await OpmlService(
+        library,
+        _RecordingSyncRepository(),
+      ).exportOpml()).getOrThrow();
+
+      final summary = await importInto(library, xml);
+
+      expect(summary.added, 0);
+      expect(summary.alreadySubscribed, 1);
+      expect(library.subscribed.keys, [url]);
+    });
+
+    test('ignores percent-encoding and host case differences', () async {
+      const stored = [
+        'https://Example.com/%7eshow/a%2fb.xml',
+        'http://example.com:80/my feed.xml',
+      ];
+      final library = FakeLibraryRepository();
+      for (final url in stored) {
+        library.subscribed[url] = Podcast(feedUrl: url, title: url);
+      }
+
+      final summary = await importInto(
+        library,
+        '<opml><body>'
+        '<outline xmlUrl="https://example.com/~show/a%2Fb.xml"/>'
+        '<outline xmlUrl="https://example.com/my%20feed.xml"/>'
+        '</body></opml>',
+      );
+
+      expect(summary.added, 0);
+      expect(summary.alreadySubscribed, 2);
+      expect(library.subscribed.keys, stored);
+    });
+  });
+
+  test('passes only the added feeds to onAdded, in file order', () async {
+    const a = 'https://example.com/a.xml';
+    const b = 'https://example.com/b.xml';
+    const c = 'https://example.com/c.xml';
+    const d = 'https://example.com/d.xml';
+    final library = _FailingLibraryRepository({c})
+      ..subscribed[b] = const Podcast(feedUrl: b, title: 'B');
+    final calls = <List<String>>[];
+
+    await OpmlService(library, _RecordingSyncRepository()).importOpml(
+      '<opml><body>'
+      '<outline xmlUrl="$a"/><outline xmlUrl="$b"/>'
+      '<outline xmlUrl="$c"/><outline xmlUrl="$d"/>'
+      '</body></opml>',
+      onAdded: calls.add,
+    );
+
+    expect(calls, [
+      [a, d],
+    ]);
+  });
+
+  test('reports that the parser left entries out', () async {
+    final xml =
+        '<opml><body>${'<outline text="f">' * (OpmlLimits.maxDepth + 1)}'
+        '<outline xmlUrl="https://example.com/deep.xml"/>'
+        '${'</outline>' * (OpmlLimits.maxDepth + 1)}</body></opml>';
+
+    final summary = (await OpmlService(
+      FakeLibraryRepository(),
+      _RecordingSyncRepository(),
+    ).importOpml(xml)).getOrThrow();
+
+    expect(summary.truncated, isTrue);
+  });
+
   group('sqflite round-trip', () {
     late Directory tempDir;
     late Database sourceDb;
@@ -253,6 +337,26 @@ void main() {
       if (tempDir.existsSync()) {
         await tempDir.delete(recursive: true);
       }
+    });
+
+    test('lists imported shows in file order', () async {
+      var now = DateTime.utc(2026, 12, 24);
+      final repo = SqfliteLibraryRepository(
+        targetDb,
+        targetBus,
+        clock: () => now = now.add(const Duration(milliseconds: 5)),
+      );
+
+      await OpmlService(repo, _RecordingSyncRepository()).importOpml(
+        '<opml><body>'
+        '<outline title="Zulu" xmlUrl="https://example.com/z.xml"/>'
+        '<outline title="Mike" xmlUrl="https://example.com/m.xml"/>'
+        '<outline title="Alpha" xmlUrl="https://example.com/a.xml"/>'
+        '</body></opml>',
+      );
+
+      final stored = await repo.watchSubscriptions().first;
+      expect(stored.map((p) => p.title), ['Zulu', 'Mike', 'Alpha']);
     });
 
     test('exports from SQLite and re-imports into a clean database', () async {
