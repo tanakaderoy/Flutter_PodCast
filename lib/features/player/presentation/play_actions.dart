@@ -1,11 +1,8 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
+import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/ui/components/episode_row.dart';
 
@@ -22,7 +19,7 @@ Future<void> togglePlayback(
   final messenger = ScaffoldMessenger.of(context);
   final accessible = MediaQuery.accessibleNavigationOf(context);
   final bottomOffset = AppSnackBarScope.readBottomOffset(context);
-  final router = GoRouter.of(context);
+  final panel = ref.read(playerPanelProvider.notifier);
   final message = context.l10n.playFailed;
   final wasPlaying =
       ref.read(episodePlayStatusProvider(episodeId)) ==
@@ -38,7 +35,7 @@ Future<void> togglePlayback(
       bottomOffset: bottomOffset,
     );
   } else if (openPlayer && !wasPlaying) {
-    unawaited(router.push(Routes.player));
+    panel.expand();
   }
 }
 
