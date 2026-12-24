@@ -250,7 +250,9 @@ class PodcastAudioHandler extends BaseAudioHandler
     _sourceLoaded = true;
     // The user may have moved the slider meanwhile.
     if (wanted != start) unawaited(_quietly(() => _player.seek(wanted)));
-    _onDuration(_player.duration);
+    _updateItemDuration(_player.duration);
+    // No publishing before this: a moment of "paused" would drop the service
+    // out of the foreground.
     if (_playWhenLoaded) await play();
     _publish();
   }
@@ -468,11 +470,15 @@ class PodcastAudioHandler extends BaseAudioHandler
   }
 
   void _onDuration(Duration? d) {
+    _updateItemDuration(d);
+    _publish();
+  }
+
+  void _updateItemDuration(Duration? d) {
     final item = mediaItem.value;
     if (_sourceLoaded && d != null && item != null && item.duration != d) {
       mediaItem.add(item.copyWith(duration: d));
     }
-    _publish();
   }
 
   void _onError(Object e, StackTrace s) => _onPlaybackError(e);
@@ -501,7 +507,13 @@ class PodcastAudioHandler extends BaseAudioHandler
     _completed = false;
     _lastPosition = held?.position ?? Duration.zero;
     _heldDuration = held?.duration;
-    if (_player.playing) unawaited(_quietly(_player.pause));
+    // just_audio is still firing the error event and refuses commands until
+    // it is done.
+    scheduleMicrotask(() {
+      if (!_sourceLoaded && _player.playing) {
+        unawaited(_quietly(_player.pause));
+      }
+    });
     _publish();
   }
 
@@ -553,6 +565,23 @@ class PodcastAudioHandler extends BaseAudioHandler
       failed: _failed,
     );
     _snapshots.add(_snapshot);
+    final osState = switch (processing) {
+      // On hold: keep the paused notification so Play works from it.
+      PlayerProcessing.idle when !live && _current != null && !_stopped =>
+        AudioProcessingState.ready,
+      PlayerProcessing.idle => AudioProcessingState.idle,
+      // The notification shows a spinner instead of its play button while
+      // loading, so only say so when playback is wanted.
+      PlayerProcessing.loading ||
+      PlayerProcessing.buffering when !playing => AudioProcessingState.ready,
+      PlayerProcessing.loading => AudioProcessingState.loading,
+      PlayerProcessing.buffering => AudioProcessingState.buffering,
+      PlayerProcessing.ready => AudioProcessingState.ready,
+      PlayerProcessing.completed => AudioProcessingState.completed,
+    };
+    final spinner =
+        osState == AudioProcessingState.loading ||
+        osState == AudioProcessingState.buffering;
     playbackState.add(
       playbackState.value.copyWith(
         controls: [
@@ -560,22 +589,18 @@ class PodcastAudioHandler extends BaseAudioHandler
           if (playing) MediaControl.pause else MediaControl.play,
           _labelled(MediaControl.fastForward, _skipForwardLabel, _skipForward),
         ],
-        systemActions: const {
+        systemActions: {
           MediaAction.seek,
-          MediaAction.seekForward,
           MediaAction.seekBackward,
+          // Android's media card counts loading, buffering and paused all as
+          // "not playing", and ignores a change between them unless the
+          // available actions change too: it would keep the spinner, which
+          // can't be tapped, while paused. This one can be missed meanwhile
+          // (audio_service always enables most others on Android).
+          if (!spinner) MediaAction.seekForward,
         },
         androidCompactActionIndices: const [0, 1, 2],
-        processingState: switch (processing) {
-          // On hold: keep the paused notification so Play works from it.
-          PlayerProcessing.idle when !live && _current != null && !_stopped =>
-            AudioProcessingState.ready,
-          PlayerProcessing.idle => AudioProcessingState.idle,
-          PlayerProcessing.loading => AudioProcessingState.loading,
-          PlayerProcessing.buffering => AudioProcessingState.buffering,
-          PlayerProcessing.ready => AudioProcessingState.ready,
-          PlayerProcessing.completed => AudioProcessingState.completed,
-        },
+        processingState: osState,
         playing: playing,
         updatePosition: position,
         bufferedPosition: buffered,

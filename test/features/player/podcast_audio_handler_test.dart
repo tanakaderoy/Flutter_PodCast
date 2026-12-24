@@ -14,7 +14,9 @@ import 'package:podcast_core/podcast_core.dart';
 import '../../helpers/fakes.dart';
 
 class _FakeAudioPlayer implements AudioPlayer {
-  final _events = StreamController<PlaybackEvent>.broadcast();
+  // Synchronous like just_audio's.
+  final _events = StreamController<PlaybackEvent>.broadcast(sync: true);
+  bool _firing = false;
   final _playing = StreamController<bool>.broadcast();
   final _speed = StreamController<double>.broadcast();
   final _duration = StreamController<Duration?>.broadcast();
@@ -84,6 +86,7 @@ class _FakeAudioPlayer implements AudioPlayer {
     _pos = stalePosition;
     _processing.add(_state);
     _position.add(_pos);
+    _firing = true;
     _events.add(
       PlaybackEvent(
         processingState: _state,
@@ -92,6 +95,13 @@ class _FakeAudioPlayer implements AudioPlayer {
         errorMessage: 'Source error',
       ),
     );
+    _firing = false;
+  }
+
+  void emitBuffering() {
+    _state = ProcessingState.buffering;
+    _processing.add(_state);
+    _events.add(PlaybackEvent(processingState: _state, updatePosition: _pos));
   }
 
   void emitCompleted() {
@@ -147,6 +157,11 @@ class _FakeAudioPlayer implements AudioPlayer {
 
   @override
   Future<void> pause() async {
+    if (_firing) {
+      throw StateError(
+        'Cannot fire new event. Controller is already firing an event',
+      );
+    }
     calls.add('pause');
     _isPlaying = false;
     _playing.add(false);
@@ -617,6 +632,119 @@ void main() {
       expect(handler.currentNowPlaying?.episode.id, httpEp.id);
     },
   );
+
+  group('system media controls', () {
+    // Android's media card shows a spinner, which can't be tapped, for loading
+    // and buffering. It counts both as "not playing", like paused, and skips
+    // an update when neither that nor the available actions changed.
+    late List<PlaybackState> states;
+    late StreamSubscription<PlaybackState> sub;
+
+    setUp(() {
+      states = [];
+      sub = handler.playbackState.listen(states.add);
+    });
+
+    tearDown(() => sub.cancel());
+
+    // audio_service always sets these on Android, so they can't make a
+    // difference (AUTO_ENABLED_ACTIONS).
+    const always = {
+      MediaAction.stop,
+      MediaAction.pause,
+      MediaAction.play,
+      MediaAction.rewind,
+      MediaAction.fastForward,
+      MediaAction.setRating,
+      MediaAction.playPause,
+      MediaAction.playFromMediaId,
+      MediaAction.playFromSearch,
+      MediaAction.skipToQueueItem,
+      MediaAction.playFromUri,
+      MediaAction.prepare,
+      MediaAction.prepareFromMediaId,
+      MediaAction.prepareFromSearch,
+      MediaAction.prepareFromUri,
+      MediaAction.setRepeatMode,
+      MediaAction.setShuffleMode,
+      MediaAction.setCaptioningEnabled,
+    };
+    Set<MediaAction> androidActions(PlaybackState s) => s.systemActions.union({
+      for (final c in s.controls) c.action,
+      ...always,
+    });
+
+    bool spins(PlaybackState s) =>
+        s.processingState == AudioProcessingState.loading ||
+        s.processingState == AudioProcessingState.buffering;
+
+    void expectPlayButton() {
+      final last = states.last;
+      expect(last.playing, isFalse);
+      expect(last.processingState, AudioProcessingState.ready);
+      expect(last.controls.map((c) => c.action), contains(MediaAction.play));
+      final spinning = states.where(spins);
+      expect(spinning, isNotEmpty);
+      for (final s in spinning) {
+        expect(s.playing, isTrue);
+        expect(androidActions(s), isNot(androidActions(last)));
+      }
+    }
+
+    test('buffering, then an error', () async {
+      await handler.playEpisode(testEpisode(feed, 1));
+      player.emitBuffering();
+      await pumpEventQueue();
+      expect(spins(states.last), isTrue);
+      player.emitError(stalePosition: Duration.zero);
+      await pumpEventQueue();
+      expectPlayButton();
+      expect(player.playing, isFalse);
+    });
+
+    test('goes from loading to playing without a paused moment', () async {
+      final gate = player.gates['1.mp3'] = Completer<void>();
+      final loading = handler.playEpisode(testEpisode(feed, 1));
+      await pumpEventQueue();
+      states.clear();
+      gate.complete();
+      await loading;
+      await pumpEventQueue();
+      expect(states.where((s) => !s.playing), isEmpty);
+      expect(states.last.processingState, AudioProcessingState.ready);
+    });
+
+    test('pausing while buffering', () async {
+      await handler.playEpisode(testEpisode(feed, 1));
+      player.emitBuffering();
+      await pumpEventQueue();
+      await handler.pause();
+      await pumpEventQueue();
+      expectPlayButton();
+    });
+
+    test('Play on a restored episode that fails to load', () async {
+      handler.restoreEpisode(testEpisode(feed, 1));
+      player.setAudioSourceError = PlayerException(0, 'offline', null);
+      await handler.play();
+      await pumpEventQueue();
+      expectPlayButton();
+    });
+
+    test('pausing while loading, before and after it is loaded', () async {
+      final gate = player.gates['1.mp3'] = Completer<void>();
+      final loading = handler.playEpisode(testEpisode(feed, 1));
+      await pumpEventQueue();
+      expect(spins(states.last), isTrue);
+      await handler.pause();
+      await pumpEventQueue();
+      expectPlayButton();
+      gate.complete();
+      await loading;
+      await pumpEventQueue();
+      expectPlayButton();
+    });
+  });
 
   group('losing the connection', () {
     final ep = testEpisode(feed, 1);
