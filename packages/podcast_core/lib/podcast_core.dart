@@ -22,5 +22,6 @@ export 'src/net/safe_url.dart';
 export 'src/opml/opml.dart';
 export 'src/opml/opml_decoder.dart';
 export 'src/result.dart';
+export 'src/search/episode_search.dart';
 export 'src/transcripts/transcript_client.dart';
 export 'src/transcripts/transcript_parser.dart';

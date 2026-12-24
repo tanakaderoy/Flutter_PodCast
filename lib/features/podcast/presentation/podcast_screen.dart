@@ -14,10 +14,13 @@ import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
 import 'package:pod_cast_app/features/downloads/presentation/download_button.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
+import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
+import 'package:pod_cast_app/features/podcast/data/search_text_provider.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 import 'package:pod_cast_app/features/podcast/presentation/episode_actions.dart';
+import 'package:pod_cast_app/features/podcast/presentation/episode_list_controls.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 import 'package:pod_cast_app/ui/components/episode_row.dart';
@@ -43,6 +46,123 @@ class PodcastScreen extends ConsumerStatefulWidget {
 
 class _PodcastScreenState extends ConsumerState<PodcastScreen> {
   String get _feedUrl => SafeUrl.canonicalFeedUrl(widget.feedUrl);
+
+  static const _searchDebounce = Duration(milliseconds: 200);
+
+  final _search = EpisodeSearch();
+  final _searchText = TextEditingController();
+  final _toolbarKey = GlobalKey();
+  Timer? _debounce;
+
+  /// The list whose search text is ready, and whether more is being built.
+  List<EpisodeWithState>? _indexed;
+  bool _indexing = false;
+  String _query = '';
+  bool _searchOpen = false;
+  bool _oldestFirst = false;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchText.dispose();
+    super.dispose();
+  }
+
+  void _toggleSearch() {
+    _debounce?.cancel();
+    _searchText.clear();
+    setState(() {
+      _searchOpen = !_searchOpen;
+      _query = '';
+    });
+    if (_searchOpen) _showToolbar();
+  }
+
+  /// Scrolls the search field under the app bar, so it and the first results
+  /// are on screen, above the keyboard.
+  void _showToolbar() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final toolbar = _toolbarKey.currentContext;
+      if (toolbar == null || !toolbar.mounted) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          toolbar,
+          duration: toolbar.motion(Durations.medium2),
+          curve: Easing.standard,
+        ),
+      );
+    });
+  }
+
+  void _onQueryChanged(String query) {
+    _debounce?.cancel();
+    void apply() {
+      setState(() => _query = query);
+      _showToolbar();
+    }
+
+    if (query.isEmpty) return apply();
+    _debounce = Timer(_searchDebounce, apply);
+  }
+
+  /// Whether [list] can be searched now. If not, starts building the missing
+  /// text and rebuilds when it is done. Text is kept per episode, so a result
+  /// that arrives after the list or query changed is still correct.
+  bool _prepareSearch(List<EpisodeWithState> list) {
+    if (identical(list, _indexed)) return true;
+    if (_indexing) return false;
+    final missing = _search.missing(list.map((i) => i.episode));
+    final built = missing.isEmpty
+        ? const <String>[]
+        : ref.read(searchTextBuilderProvider)(missing);
+    if (built is List<String>) {
+      _search.add(missing, built);
+      _indexed = list;
+      return true;
+    }
+    _indexing = true;
+    unawaited(_addWhenBuilt(missing, built));
+    return false;
+  }
+
+  Future<void> _addWhenBuilt(
+    List<Episode> episodes,
+    Future<List<String>> texts,
+  ) async {
+    try {
+      _search.add(episodes, await texts);
+    } on Object catch (e, stack) {
+      // Still searchable, without the notes.
+      _log.warning('Could not prepare episode search', e, stack);
+      _search.add(
+        episodes,
+        EpisodeSearch.textsOf([
+          for (final e in episodes) e.copyWith(contentHtml: ''),
+        ]),
+      );
+    }
+    _indexing = false;
+    if (mounted) setState(() {});
+  }
+
+  /// [list] (newest first) filtered by the query and in the chosen order.
+  /// Undated episodes stay last either way.
+  List<EpisodeWithState> _visible(
+    List<EpisodeWithState> list,
+    List<String> terms,
+  ) {
+    final found = terms.isEmpty
+        ? list
+        : [
+            for (final item in list)
+              if (_search.matches(item.episode, terms)) item,
+          ];
+    if (!_oldestFirst) return found;
+    return [
+      ...found.reversed.where((i) => i.episode.publishedAt != null),
+      ...found.where((i) => i.episode.publishedAt == null),
+    ];
+  }
 
   @override
   void initState() {
@@ -73,6 +193,10 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     unawaited(AppHaptics.lightImpact());
     final result = await ref.read(podcastRepositoryProvider).refresh(_feedUrl);
     if (!mounted) return;
+    // A successful pull clears the notice left by a failed refresh on open.
+    if (result is Ok && ref.read(refreshOnOpenProvider(_feedUrl)).hasError) {
+      ref.invalidate(refreshOnOpenProvider(_feedUrl));
+    }
     if (result case Err(:final failure)) {
       showAppSnackBar(
         messenger,
@@ -105,11 +229,42 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     final artwork = podcast?.artworkUrl ?? hint?.artworkUrl;
     final list = episodes.value ?? const <EpisodeWithState>[];
 
+    // Prepared as soon as the search opens, before anything is typed.
+    final ready = !_searchOpen || _prepareSearch(list);
+    final terms = EpisodeSearch.termsOf(_query);
+    final preparing = !ready && terms.isNotEmpty;
+    final visible = preparing
+        ? const <EpisodeWithState>[]
+        : _visible(list, terms);
+
     final Widget body;
-    if (list.isNotEmpty) {
+    if (preparing) {
+      body = const SliverToBoxAdapter(child: SearchPreparing());
+    } else if (list.isNotEmpty && visible.isEmpty) {
+      final title = context.l10n.podcastNoMatchesTitle;
+      final message = context.l10n.podcastNoMatchesMessage(_query.trim());
+      body = SliverToBoxAdapter(
+        // One labelled node: a live region without a label is not announced.
+        child: Semantics(
+          container: true,
+          liveRegion: true,
+          label: [title, message].join('\n'),
+          child: ExcludeSemantics(
+            child: EmptyState(
+              icon: Icons.search_off_rounded,
+              title: title,
+              message: message,
+            ),
+          ),
+        ),
+      );
+    } else if (list.isNotEmpty) {
       body = SliverList.builder(
-        itemCount: list.length,
-        itemBuilder: (context, i) => EpisodeListItem(item: list[i]),
+        itemCount: visible.length,
+        itemBuilder: (context, i) => EpisodeListItem(
+          key: ValueKey(visible[i].episode.id),
+          item: visible[i],
+        ),
       );
     } else if (refresh.hasError) {
       body = SliverFillRemaining(
@@ -134,7 +289,14 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
       );
     }
 
-    return Scaffold(
+    // Back closes the search first, but only on the page that is on top: a
+    // hidden tab or a page under the player leaves back alone.
+    final closesSearch =
+        _searchOpen &&
+        TickerMode.valuesOf(context).enabled &&
+        !(PlayerPanelScope.maybeOf(context)?.coversPages ?? false);
+
+    final scaffold = Scaffold(
       body: RefreshIndicator(
         onRefresh: _pullToRefresh,
         child: CustomScrollView(
@@ -163,11 +325,52 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                 websiteUrl: podcast?.websiteUrl,
               ),
             ),
+            if (list.isNotEmpty) ...[
+              SliverToBoxAdapter(
+                child: EpisodeListToolbar(
+                  key: _toolbarKey,
+                  total: list.length,
+                  matches: terms.isEmpty || preparing ? null : visible.length,
+                  oldestFirst: _oldestFirst,
+                  searchOpen: _searchOpen,
+                  controller: _searchText,
+                  onToggleSearch: _toggleSearch,
+                  onQueryChanged: _onQueryChanged,
+                  onToggleSort: () =>
+                      setState(() => _oldestFirst = !_oldestFirst),
+                ),
+              ),
+              // Below the toolbar: a late failure must not move the field.
+              if (refresh.hasError)
+                SliverToBoxAdapter(
+                  child: RefreshFailedCard(
+                    error: refresh.error!,
+                    onRetry: refresh.isLoading
+                        ? null
+                        : () => ref.invalidate(refreshOnOpenProvider(feedUrl)),
+                  ),
+                ),
+            ],
             body,
-            const SliverToBoxAdapter(child: SizedBox(height: Space.xxxl)),
+            // Extra room while searching, so a short result list does not
+            // scroll the field back down behind the keyboard.
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: _searchOpen
+                    ? MediaQuery.sizeOf(context).height * 0.6
+                    : Space.xxxl,
+              ),
+            ),
           ],
         ),
       ),
+    );
+    return PopScope(
+      canPop: !closesSearch,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && closesSearch) _toggleSearch();
+      },
+      child: scaffold,
     );
   }
 }
