@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:pod_cast_app/core/utils/streams.dart';
 import 'package:pod_cast_app/features/account/domain/auth_repository.dart';
+import 'package:pod_cast_app/features/discover/domain/continue_listening_repository.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_engine.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_repository.dart';
@@ -512,4 +513,24 @@ class FakeDownloadFiles implements DownloadFiles {
     }
     sizes.remove(absolutePath);
   }
+}
+
+/// In-memory [ContinueListeningRepository]; tests replace [items].
+class FakeContinueListeningRepository implements ContinueListeningRepository {
+  FakeContinueListeningRepository([this._items = const []]);
+
+  List<InProgressEpisode> _items;
+  final _changes = StreamController<void>.broadcast();
+
+  set items(List<InProgressEpisode> value) {
+    _items = value;
+    _changes.add(null);
+  }
+
+  @override
+  Stream<List<InProgressEpisode>> watchInProgress({int limit = 10}) =>
+      currentThen(
+        () => _items.take(limit).toList(),
+        _changes.stream.map((_) => _items.take(limit).toList()),
+      );
 }

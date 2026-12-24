@@ -727,8 +727,8 @@ Mapped to the PM tickets (GitHub issues #2 to #17). Each screen lists layout, st
 │ ┌─────────────┐┌───┐┌─┐       │  FeaturedCarousel (7:2:1)
 │ │  featured   ││   ││ │       │
 │ └─────────────┘└───┘└─┘       │
-│ Continue listening      ›     │  only if something is in progress: horizontal
-│ [▣ Ep title  ▶ 23m left] ...  │  "resume cards" 280×88 (art 56 + 2-line title + play chip)
+│ Continue listening            │  only if something is in progress (#34): horizontal
+│ [▣ Ep title  (▶)] [▣ ...  →   │  resume cards 280 wide, min 88 (art 56 + text + play)
 │ Top charts          See all › │
 │ [card][card][card][card] →    │  ranked PodcastCards, horizontal ListView
 │ [All][News][Comedy][Tech]...  │  FilterChips by genre (horizontal); refilters the row below
@@ -738,6 +738,7 @@ Mapped to the PM tickets (GitHub issues #2 to #17). Each screen lists layout, st
 └───────────────────────────────┘
 ```
 - **Your shows (#32):** plain horizontal scrolling row (not a second `CarouselView`), above Featured. Contains followed shows only, up to 12, ordered by the later of follow time and last listen time (newest first; ties by title). Hidden completely when no shows are followed (no header, placeholder, skeleton or extra spacing). Independent of charts: remains visible while charts load or fail. Tapping a show opens its detail inside the Home tab; **See all** switches to the Library tab. Row height scales with text size. Stays a single scrolling row below and above 600dp, with no auto-scrolling or entrance animation.
+- **Continue listening (#34):** horizontal row of resume cards between Featured and Top charts, for episodes with a saved position of at least 5s that are not marked played; most recently listened first, at most 10. Each card: artwork, episode title (2 lines, 1 above 1.3× text), show name, time left and a progress bar (both omitted when the length is unknown), and a separate 48dp play/pause button. Play resumes from the saved position without leaving Home; tapping the rest of the card opens the episode inside the Home tab. Hidden completely when empty. Independent of charts: while they load or fail it follows Your shows. No "See all". Card height follows the text; width is capped to the screen.
 - Data: iTunes top podcasts (overall + per genre). Skeleton: carousel block + 2 rows of card skeletons. Error: `ErrorState` replaces the sections that failed; the sections that loaded stay.
 - **Top charts (See all):** `CustomScrollView` with genre `ChoiceChip`s pinned under the app bar; a list of ranked rows (rank `titleLarge` w800 primary · 64dp art · title/author · Subscribe `IconButton` `add`/`check`). On medium+ it becomes a 3 to 4 column ranked grid.
 

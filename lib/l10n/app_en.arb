@@ -681,6 +681,20 @@
   "@episodeStatusPlay": {
     "description": "Episode row chip: not started, no known duration."
   },
+  "homeContinueListening": "Continue listening",
+  "@homeContinueListening": {
+    "description": "Home section header above episodes that are part-way through."
+  },
+  "continuePlayTooltip": "Resume {title}",
+  "@continuePlayTooltip": {
+    "description": "Tooltip of the play button on a Continue listening card.",
+    "placeholders": {"title": {"type": "String"}}
+  },
+  "continuePauseTooltip": "Pause {title}",
+  "@continuePauseTooltip": {
+    "description": "Tooltip of the pause button on a Continue listening card.",
+    "placeholders": {"title": {"type": "String"}}
+  },
   "episodeTimeLeft": "{duration} left",
   "@episodeTimeLeft": {
     "description": "Episode row chip with the remaining time.",
