@@ -47,7 +47,7 @@ final class PlatformOpmlFileGateway implements OpmlFileGateway {
         builder.add(chunk);
       }
 
-      return Ok(utf8.decode(builder.takeBytes(), allowMalformed: true));
+      return Ok(decodeOpmlBytes(builder.takeBytes()));
     } catch (e, s) {
       return Err(UnexpectedFailure(e, s));
     }
