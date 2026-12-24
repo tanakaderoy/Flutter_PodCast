@@ -79,44 +79,60 @@ class _SubscribeButtonState extends State<SubscribeButton>
     final scheme = context.colors;
     final follow = context.l10n.podcastFollowButton;
     final following = context.l10n.podcastFollowingButton;
+    final enabled = widget.onPressed != null;
     return Semantics(
       button: true,
+      enabled: enabled,
       toggled: widget.subscribed,
-      excludeSemantics: true,
       label: widget.subscribed ? following : follow,
-      onTap: widget.onPressed,
       child: AnimatedBuilder(
         animation: _morph,
         builder: (context, _) {
           final t = _morph.value.clamp(0.0, 1.0);
-          final fg = Color.lerp(scheme.onPrimary, scheme.primary, t)!;
+          final rawFg = Color.lerp(scheme.onPrimary, scheme.primary, t)!;
+          final rawBg = Color.lerp(scheme.primary, Colors.transparent, t)!;
+          final rawBorder = Color.lerp(Colors.transparent, scheme.outline, t)!;
+          final fg = enabled ? rawFg : scheme.onSurface.withValues(alpha: 0.38);
+          final bg = enabled
+              ? rawBg
+              : Color.lerp(
+                  scheme.onSurface.withValues(alpha: 0.12),
+                  Colors.transparent,
+                  t,
+                )!;
+          final border = enabled
+              ? rawBorder
+              : Color.lerp(
+                  Colors.transparent,
+                  scheme.onSurface.withValues(alpha: 0.12),
+                  t,
+                )!;
           return Material(
             clipBehavior: Clip.none,
-            color: Color.lerp(scheme.primary, Colors.transparent, t),
+            color: bg,
             shape: StadiumBorder(
-              side: BorderSide(
-                color: Color.lerp(Colors.transparent, scheme.outline, t)!,
-                width: t,
-              ),
+              side: BorderSide(color: border, width: t),
             ),
             child: InkWell(
               customBorder: const StadiumBorder(),
               onTap: widget.onPressed,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 40),
+                constraints: const BoxConstraints(minHeight: Sizes.minTouch),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-                  child: IconTheme.merge(
-                    data: IconThemeData(color: fg, size: 20),
-                    child: DefaultTextStyle.merge(
-                      style: context.text.labelLarge?.copyWith(color: fg),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _icon(t),
-                          const SizedBox(width: Space.sm),
-                          _label(follow, following, t),
-                        ],
+                  child: ExcludeSemantics(
+                    child: IconTheme.merge(
+                      data: IconThemeData(color: fg, size: 20),
+                      child: DefaultTextStyle.merge(
+                        style: context.text.labelLarge?.copyWith(color: fg),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _icon(t),
+                            const SizedBox(width: Space.sm),
+                            Flexible(child: _label(follow, following, t)),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -139,7 +155,11 @@ class _SubscribeButtonState extends State<SubscribeButton>
       children: [
         Opacity(
           opacity: fadeIn,
-          child: Text(target ? following : follow, softWrap: false),
+          child: Text(
+            target ? following : follow,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
         if (fadeIn < 1)
           Positioned(
@@ -147,7 +167,11 @@ class _SubscribeButtonState extends State<SubscribeButton>
             top: 0,
             child: Opacity(
               opacity: 1 - fadeIn,
-              child: Text(target ? follow : following, softWrap: false),
+              child: Text(
+                target ? follow : following,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
       ],

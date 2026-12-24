@@ -12,13 +12,31 @@ String formatClock(Duration d) {
   return negative ? '-$text' : text;
 }
 
-/// `1 hr 5 min` / `52 min` / `45 sec`, localized.
+/// `1 hr 5 min` / `52 min` / `45 sec`, localized. Negative values clamp to 0.
 String formatMinutes(AppLocalizations l10n, Duration d) {
-  final h = d.inHours;
-  final m = d.inMinutes.remainder(60);
+  final safe = d.isNegative ? Duration.zero : d;
+  final h = safe.inHours;
+  final m = safe.inMinutes.remainder(60);
   if (h > 0) {
     return m > 0 ? l10n.durationHoursMinutes(h, m) : l10n.durationHours(h);
   }
-  if (d.inMinutes > 0) return l10n.durationMinutes(d.inMinutes);
-  return l10n.durationSeconds(d.inSeconds);
+  if (safe.inMinutes > 0) return l10n.durationMinutes(safe.inMinutes);
+  return l10n.durationSeconds(safe.inSeconds);
+}
+
+/// Spoken duration preserving seconds (e.g. `2 min 30 sec`, `1 hr 2 min 5 sec`).
+/// Negative values clamp to 0.
+String formatSpokenDuration(AppLocalizations l10n, Duration d) {
+  final safe = d.isNegative ? Duration.zero : d;
+  final h = safe.inHours;
+  final m = safe.inMinutes.remainder(60);
+  final s = safe.inSeconds.remainder(60);
+  if (h > 0) {
+    if (s > 0) return l10n.durationHoursMinutesSeconds(h, m, s);
+    return m > 0 ? l10n.durationHoursMinutes(h, m) : l10n.durationHours(h);
+  }
+  if (m > 0) {
+    return s > 0 ? l10n.durationMinutesSeconds(m, s) : l10n.durationMinutes(m);
+  }
+  return l10n.durationSeconds(s);
 }

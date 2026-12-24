@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/ui/components/episode_row.dart';
 
@@ -19,6 +20,8 @@ Future<void> togglePlayback(
   bool openPlayer = false,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
+  final accessible = MediaQuery.accessibleNavigationOf(context);
+  final bottomOffset = AppSnackBarScope.readBottomOffset(context);
   final router = GoRouter.of(context);
   final message = context.l10n.playFailed;
   final wasPlaying =
@@ -28,7 +31,12 @@ Future<void> togglePlayback(
       .read(playerControllerProvider.notifier)
       .tryToggleEpisode(episodeId);
   if (!ok) {
-    messenger.showSnackBar(SnackBar(content: Text(message)));
+    showAppSnackBar(
+      messenger,
+      message,
+      accessible: accessible,
+      bottomOffset: bottomOffset,
+    );
   } else if (openPlayer && !wasPlaying) {
     unawaited(router.push(Routes.player));
   }

@@ -13,11 +13,20 @@ class UserAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final photo = SafeUrl.httpsString(user.photoUrl);
-    final initial = (user.displayName ?? user.email ?? '?').characters.first;
-    return CircleAvatar(
-      radius: radius,
-      foregroundImage: photo == null ? null : CachedNetworkImageProvider(photo),
-      child: Text(initial.toUpperCase()),
+    final name = user.displayName?.trim();
+    final email = user.email?.trim();
+    final source = (name != null && name.isNotEmpty)
+        ? name
+        : (email != null && email.isNotEmpty ? email : '?');
+    final initial = source.characters.first.toUpperCase();
+    return ExcludeSemantics(
+      child: CircleAvatar(
+        radius: radius,
+        foregroundImage: photo == null
+            ? null
+            : CachedNetworkImageProvider(photo),
+        child: Text(initial),
+      ),
     );
   }
 }

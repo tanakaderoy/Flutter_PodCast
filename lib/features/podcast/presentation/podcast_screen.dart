@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/failure_l10n.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
@@ -21,6 +23,8 @@ import 'package:pod_cast_app/ui/components/error_state.dart';
 import 'package:pod_cast_app/ui/components/skeleton.dart';
 import 'package:pod_cast_app/ui/components/subscribe_button.dart';
 import 'package:podcast_core/podcast_core.dart';
+
+final _log = Logger('PodcastScreen');
 
 /// Podcast detail (#3): header, description and episode list.
 class PodcastScreen extends ConsumerStatefulWidget {
@@ -40,7 +44,7 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
   void initState() {
     super.initState();
     final hint = widget.hint;
-    if (hint != null) {
+    if (hint != null && widget.feedUrl.trim().isNotEmpty) {
       unawaited(
         ref
             .read(podcastRepositoryProvider)
@@ -58,14 +62,21 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
   }
 
   Future<void> _pullToRefresh() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final accessible = MediaQuery.accessibleNavigationOf(context);
+    final bottomOffset = AppSnackBarScope.readBottomOffset(context);
+    final l10n = context.l10n;
     unawaited(AppHaptics.lightImpact());
     final result = await ref
         .read(podcastRepositoryProvider)
         .refresh(widget.feedUrl);
     if (!mounted) return;
     if (result case Err(:final failure)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(failureMessage(context.l10n, failure))),
+      showAppSnackBar(
+        messenger,
+        failureMessage(l10n, failure),
+        accessible: accessible,
+        bottomOffset: bottomOffset,
       );
     }
   }
@@ -73,6 +84,16 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
   @override
   Widget build(BuildContext context) {
     final feedUrl = widget.feedUrl;
+    if (feedUrl.trim().isEmpty) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: EmptyState(
+          icon: Icons.podcasts_rounded,
+          title: context.l10n.podcastInvalidUrlTitle,
+          message: context.l10n.podcastInvalidUrlMessage,
+        ),
+      );
+    }
     final podcast = ref.watch(podcastProvider(feedUrl)).value;
     final episodes = ref.watch(episodesProvider(feedUrl));
     final refresh = ref.watch(refreshOnOpenProvider(feedUrl));
@@ -149,7 +170,7 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
   }
 }
 
-class _Header extends ConsumerWidget {
+class _Header extends ConsumerStatefulWidget {
   const _Header({
     required this.feedUrl,
     required this.podcast,
@@ -168,77 +189,115 @@ class _Header extends ConsumerWidget {
   final String description;
   final String? websiteUrl;
 
-  Future<void> _toggle(
-    BuildContext context,
-    WidgetRef ref,
-    bool subscribed,
-  ) async {
+  @override
+  ConsumerState<_Header> createState() => _HeaderState();
+}
+
+class _HeaderState extends ConsumerState<_Header> {
+  bool _busy = false;
+
+  Future<void> _toggle(bool subscribed) async {
+    if (_busy) return;
+    setState(() => _busy = true);
     final library = ref.read(libraryControllerProvider);
     final messenger = ScaffoldMessenger.of(context);
+    final accessible = MediaQuery.accessibleNavigationOf(context);
+    final bottomOffset = AppSnackBarScope.readBottomOffset(context);
     final l10n = context.l10n;
-    if (subscribed) {
-      unawaited(AppHaptics.lightImpact());
-      await library.unsubscribe(feedUrl);
-    } else {
-      unawaited(AppHaptics.mediumImpact());
-      await library.subscribe(podcast);
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.podcastFollowingSnack(podcast.title))),
+    try {
+      if (subscribed) {
+        unawaited(AppHaptics.lightImpact());
+        await library.unsubscribe(widget.feedUrl);
+      } else {
+        unawaited(AppHaptics.mediumImpact());
+        await library.subscribe(widget.podcast);
+        showAppSnackBar(
+          messenger,
+          l10n.podcastFollowingSnack(widget.podcast.title),
+          accessible: accessible,
+          bottomOffset: bottomOffset,
+        );
+      }
+    } on Object catch (e) {
+      _log.warning('Could not update subscription for ${widget.feedUrl}', e);
+      showAppSnackBar(
+        messenger,
+        l10n.podcastSubscribeFailed,
+        accessible: accessible,
+        bottomOffset: bottomOffset,
       );
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final subscribed = ref.watch(isSubscribedProvider(feedUrl)).value ?? false;
+  Widget build(BuildContext context) {
+    final subscribed =
+        ref.watch(isSubscribedProvider(widget.feedUrl)).value ?? false;
+    final width = MediaQuery.sizeOf(context).width;
+    final largeText = MediaQuery.textScalerOf(context).scale(1.0) > 1.3;
+    final stackHeader = width < 380 || largeText;
+    final artworkLabel = widget.title.trim().isEmpty
+        ? null
+        : context.l10n.artworkSemanticLabel(widget.title);
+    final artwork = ArtworkImage(
+      url: widget.artworkUrl,
+      size: Sizes.artDetail,
+      semanticLabel: artworkLabel,
+    );
+    final info = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            widget.title,
+            style: context.text.headlineSmall,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        const SizedBox(height: Space.xs),
+        Text(
+          widget.author,
+          style: context.text.bodyMedium?.copyWith(
+            color: context.colors.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              ArtworkImage(
-                url: artworkUrl,
-                size: Sizes.artDetail,
-                semanticLabel: context.l10n.artworkSemanticLabel(title),
-              ),
-              const SizedBox(width: Space.lg),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: context.text.headlineSmall,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: Space.xs),
-                    Text(
-                      author,
-                      style: context.text.bodyMedium?.copyWith(
-                        color: context.colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+          if (stackHeader) ...[
+            artwork,
+            const SizedBox(height: Space.md),
+            info,
+          ] else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                artwork,
+                const SizedBox(width: Space.lg),
+                Expanded(child: info),
+              ],
+            ),
           const SizedBox(height: Space.lg),
           SubscribeButton(
             subscribed: subscribed,
-            onPressed: title.isEmpty
+            onPressed: widget.title.isEmpty || _busy
                 ? null
-                : () => _toggle(context, ref, subscribed),
+                : () => _toggle(subscribed),
           ),
-          if (description.isNotEmpty) ...[
+          if (widget.description.isNotEmpty) ...[
             const SizedBox(height: Space.lg),
-            _ExpandableText(text: description),
+            _ExpandableText(text: widget.description),
           ],
-          if (websiteUrl case final url?)
+          if (widget.websiteUrl case final url?)
             TextButton.icon(
               onPressed: () => openExternalLink(context, url),
               icon: const Icon(Icons.open_in_new_rounded),
@@ -264,19 +323,60 @@ class _ExpandableTextState extends State<_ExpandableText> {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => setState(() => _expanded = !_expanded),
-      child: AnimatedSize(
-        duration: context.motion(Durations.medium2),
-        curve: Curves.easeInOutCubicEmphasized,
-        alignment: Alignment.topCenter,
-        child: Text(
-          widget.text,
-          maxLines: _expanded ? null : 3,
-          overflow: _expanded ? TextOverflow.visible : TextOverflow.ellipsis,
-          style: context.text.bodyMedium,
-        ),
-      ),
+    final style = context.text.bodyMedium;
+    final l10n = context.l10n;
+    return LayoutBuilder(
+      builder: (context, c) {
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 3,
+        )..layout(maxWidth: c.maxWidth);
+        final overflows = painter.didExceedMaxLines;
+        painter.dispose();
+
+        final textWidget = AnimatedSize(
+          duration: context.motion(Durations.medium2),
+          curve: Curves.easeInOutCubicEmphasized,
+          alignment: Alignment.topCenter,
+          child: Text(
+            widget.text,
+            maxLines: _expanded ? null : 3,
+            overflow: _expanded ? TextOverflow.visible : TextOverflow.ellipsis,
+            style: style,
+          ),
+        );
+
+        if (!overflows && !_expanded) return textWidget;
+        return Semantics(
+          button: true,
+          expanded: _expanded,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(Radii.sm),
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: Sizes.minTouch),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  textWidget,
+                  const SizedBox(height: Space.xs),
+                  Text(
+                    _expanded
+                        ? l10n.podcastDescriptionLess
+                        : l10n.podcastDescriptionMore,
+                    style: context.text.labelLarge?.copyWith(
+                      color: context.colors.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

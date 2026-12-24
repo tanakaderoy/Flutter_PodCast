@@ -20,18 +20,22 @@ The repo is **public**, so GitHub-hosted standard runners are **free with no min
 
 - Flutter **3.50.4** stable (Dart 3.14.4), pinned as `FLUTTER_VERSION` in **both** workflows. Bump both together. Dependabot does not bump it.
   - You can also pin it with `environment: flutter: 3.50.4` in `pubspec.yaml` and replace `flutter-version:` with `flutter-version-file: pubspec.yaml` in the setup action.
-- actions/checkout v7.0.1, actions/setup-java v6.3.0, subosito/flutter-action v2.24.0, actions/upload-artifact v7.0.2, actions/labeler v7.0.0, each **pinned to a full commit SHA** with the version in a `# vX.Y.Z` comment (Dependabot updates the pins). Checkout uses `persist-credentials: false`. Releases and comments use the preinstalled `gh` CLI, so there are no third-party release or comment actions.
+- actions/checkout v7.0.1, actions/setup-java v6.3.0, gradle/actions/setup-gradle v6.5.0, subosito/flutter-action v2.24.0, actions/upload-artifact v7.0.2, actions/labeler v7.0.0, each **pinned to a full commit SHA** with the version in a `# vX.Y.Z` comment (Dependabot updates the pins). Checkout uses `persist-credentials: false`. Releases and comments use the preinstalled `gh` CLI, so there are no third-party release or comment actions.
 - osv-scanner v2.8.1 (binary downloaded and checked against its SHA-256) scans `pubspec.lock` on every CI run.
 - Java 17 Temurin.
 
 ## ci.yml in detail
+
+Two jobs run **in parallel** after checkout and setup: `checks` ("Analyze & test", steps 3 to 5) and `build` ("Build APK", steps 6 and 7). Wall time is the slower of the two instead of their sum. The comment job waits for both.
+
+**Caching:** the Flutter SDK and pub cache (flutter-action), plus Gradle dependencies, wrapper and the **Gradle build cache** (`setup-gradle`, with `org.gradle.caching=true` in `android/gradle.properties`). Pushes to `main` seed the cache that every PR reads; PR runs also write PR-scoped entries, so later pushes to the same PR are faster.
 
 1. **Concurrency**: the group is `ci-<PR number or ref>` with `cancel-in-progress`, so a new push cancels the old run.
 2. **Permissions**: `contents: read` at the top level. Only the `comment` job gets `pull-requests: write`.
 3. **Format check**: `dart format --output=none --set-exit-if-changed` runs on tracked `.dart` files. It skips generated files (`*.g.dart`, `*.freezed.dart`, `*.mocks.dart`, `*.gr.dart`, `*.config.dart`, `lib/generated/`, protobuf files). You can run the same check locally (see LOCAL_BUILD.md).
 4. If `build_runner` appears in `pubspec.yaml`, `dart run build_runner build --delete-conflicting-outputs` runs before analyze. Generated code does not need to be committed.
 5. `flutter analyze`, then `flutter test --coverage`, then `dart analyze --fatal-infos` + `dart test` in `packages/podcast_core`. `lcov.info` is uploaded as the `coverage-<run id>` artifact and kept for 7 days. The resolved `pubspec.lock` is uploaded as the `pubspec-lock` artifact, and osv-scanner checks it for known vulnerabilities.
-6. `flutter build apk --release --build-number=$BUILD_NUMBER --android-project-arg=preview=true --dart-define=FLAVOR=preview`. This is the **preview app** (see Signing): release mode, so performance on a device is realistic, but a separate application id.
+6. `flutter build apk --release --build-number=$BUILD_NUMBER --target-platform android-arm64 --android-project-arg=preview=true --dart-define=FLAVOR=preview`. PR builds are **arm64 only** (every current Android device), which compiles one ABI instead of three; release builds stay universal. This is the **preview app** (see Signing): release mode, so performance on a device is realistic, but a separate application id.
 7. **Upload**: the APK is renamed `podcast-pr<N>-<sha7>.apk` (pushes use the branch name instead of `pr<N>`). It is uploaded with `archive: false`, so the artifact **is the raw `.apk`, not a zip**. It is kept for 14 days.
 8. **Sticky comment**: a single bot comment, found by the marker `<!-- ci-apk-comment -->`, is created once and then edited on every push. It shows the download link, size, signing status and a link to the run. If the build fails, the comment says so and links the logs.
 
@@ -197,5 +201,5 @@ Security note: secrets are exposed to `pull_request` runs from branches in this 
 
 ## Suggested repo settings
 
-- Branch protection or a ruleset on `main`: require the **"Analyze, test & build APK"** check to pass.
+- Branch protection or a ruleset on `main`: require the **"Analyze & test"** and **"Build APK"** checks to pass.
 - Settings > Actions > General > Workflow permissions: "Read repository contents" (the default). Each workflow asks for the extra permissions it needs.

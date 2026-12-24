@@ -18,12 +18,14 @@ class PodcastApp extends ConsumerStatefulWidget {
   ConsumerState<PodcastApp> createState() => _PodcastAppState();
 }
 
-class _PodcastAppState extends ConsumerState<PodcastApp> {
+class _PodcastAppState extends ConsumerState<PodcastApp>
+    with WidgetsBindingObserver {
   late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Persist the listening position whenever the app leaves the foreground,
     // independent of whether playback continues.
     _lifecycle = AppLifecycleListener(
@@ -32,12 +34,18 @@ class _PodcastAppState extends ConsumerState<PodcastApp> {
     );
   }
 
+  @override
+  void didChangeAccessibilityFeatures() {
+    if (mounted) setState(() {});
+  }
+
   void _saveProgress() {
     unawaited(ref.read(playerControllerProvider.notifier).saveProgressNow());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
     super.dispose();
   }
@@ -64,7 +72,7 @@ class _PodcastAppState extends ConsumerState<PodcastApp> {
       supportedLocales: AppLocalizations.supportedLocales,
       debugShowCheckedModeBanner: false,
       themeMode: appearance.themeMode,
-      themeAnimationDuration: Durations.medium4,
+      themeAnimationDuration: reduceMotion ? Duration.zero : Durations.medium4,
       theme: themed(AppTheme.light(dynamicPrimary: lightSeed)),
       darkTheme: themed(AppTheme.dark(dynamicPrimary: darkSeed)),
       highContrastTheme: themed(

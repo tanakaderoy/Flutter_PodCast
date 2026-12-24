@@ -31,35 +31,43 @@ class LibraryScreen extends ConsumerWidget {
                 actionLabel: context.l10n.libraryEmptyAction,
                 onAction: () => context.go(Routes.home),
               )
-            : GridView.builder(
-                controller: controller,
-                padding: const EdgeInsets.all(Space.lg),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: Sizes.artCardMedium + Space.lg,
-                  mainAxisSpacing: Space.lg,
-                  crossAxisSpacing: Space.lg,
-                  childAspectRatio: 0.66,
-                ),
-                itemCount: podcasts.length,
-                itemBuilder: (context, i) {
-                  final p = podcasts[i];
-                  return LayoutBuilder(
-                    builder: (context, c) => PodcastCard(
-                      width: c.maxWidth,
-                      title: p.title,
-                      author: p.author,
-                      artworkUrl: p.artworkUrl,
-                      subscribed: true,
-                      onTap: () => context.push(
-                        Routes.podcast(
-                          p.feedUrl,
-                          itunesId: p.itunesId,
-                          base: Routes.branchOf(context),
+            : LayoutBuilder(
+                builder: (context, c) => GridView.builder(
+                  controller: controller,
+                  padding: const EdgeInsets.all(Space.lg),
+                  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: Sizes.artCardMedium + Space.lg,
+                    mainAxisSpacing: Space.lg,
+                    crossAxisSpacing: Space.lg,
+                    mainAxisExtent: PodcastCard.gridMainAxisExtent(
+                      context: context,
+                      maxWidth: c.maxWidth,
+                      horizontalPadding: Space.lg,
+                      crossAxisSpacing: Space.lg,
+                      maxCrossAxisExtent: Sizes.artCardMedium + Space.lg,
+                    ),
+                  ),
+                  itemCount: podcasts.length,
+                  itemBuilder: (context, i) {
+                    final p = podcasts[i];
+                    return LayoutBuilder(
+                      builder: (context, tileConstraints) => PodcastCard(
+                        width: tileConstraints.maxWidth,
+                        title: p.title,
+                        author: p.author,
+                        artworkUrl: p.artworkUrl,
+                        subscribed: true,
+                        onTap: () => context.push(
+                          Routes.podcast(
+                            p.feedUrl,
+                            itunesId: p.itunesId,
+                            base: Routes.branchOf(context),
+                          ),
                         ),
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
       ),
     );

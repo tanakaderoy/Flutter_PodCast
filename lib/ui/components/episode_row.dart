@@ -1,3 +1,4 @@
+import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
@@ -37,6 +38,8 @@ class EpisodeRow extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onPlay;
 
+  Duration _remaining(Duration d, Duration p) => p >= d ? Duration.zero : d - p;
+
   String _metadata(BuildContext context) {
     final parts = <String>[
       if (publishedAt case final d?) context.formatDate(d).toUpperCase(),
@@ -51,19 +54,26 @@ class EpisodeRow extends StatelessWidget {
     return switch (status) {
       EpisodePlayStatus.playing => l10n.episodeStatusPlaying,
       EpisodePlayStatus.paused when p != null && d != null =>
-        l10n.episodeTimeLeft(formatMinutes(l10n, d - p)),
+        l10n.episodeTimeLeft(formatMinutes(l10n, _remaining(d, p))),
       EpisodePlayStatus.paused => l10n.episodeStatusPaused,
       EpisodePlayStatus.played => l10n.episodeStatusPlayed,
       EpisodePlayStatus.idle when p != null && d != null && p > Duration.zero =>
-        l10n.episodeTimeLeft(formatMinutes(l10n, d - p)),
+        l10n.episodeTimeLeft(formatMinutes(l10n, _remaining(d, p))),
       EpisodePlayStatus.idle =>
         d == null ? l10n.episodeStatusPlay : formatMinutes(l10n, d),
     };
   }
 
+  String _actionLabel(AppLocalizations l10n) => switch (status) {
+    EpisodePlayStatus.playing => l10n.episodePause,
+    EpisodePlayStatus.played => l10n.episodeStatusReplay,
+    _ => l10n.episodePlay,
+  };
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final l10n = context.l10n;
     final played = status == EpisodePlayStatus.played;
     final nowPlaying =
         status == EpisodePlayStatus.playing ||
@@ -78,85 +88,106 @@ class EpisodeRow extends StatelessWidget {
       EpisodePlayStatus.played => Icons.check_circle_rounded,
       _ => Icons.play_arrow_rounded,
     };
-    return Material(
-      color: nowPlaying ? context.podColors.nowPlayingRow : Colors.transparent,
-      borderRadius: BorderRadius.circular(Radii.md),
-      child: InkWell(
-        onTap: onTap,
+    final meta = _metadata(context);
+    final chip = _chipLabel(l10n);
+    final rowLabel = [title, if (meta.isNotEmpty) meta, chip].join(', ');
+    return Semantics(
+      container: true,
+      button: true,
+      label: rowLabel,
+      hint: l10n.episodeRowHint,
+      customSemanticsActions: {
+        CustomSemanticsAction(label: _actionLabel(l10n)): onPlay,
+      },
+      child: Material(
+        color: nowPlaying
+            ? context.podColors.nowPlayingRow
+            : Colors.transparent,
         borderRadius: BorderRadius.circular(Radii.md),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: Space.lg,
-            vertical: Space.md,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (artworkUrl != null) ...[
-                ArtworkImage(url: artworkUrl, size: Sizes.artRow),
-                const SizedBox(width: Space.md),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (_metadata(context).isNotEmpty)
-                      Text(
-                        _metadata(context),
-                        style: context.text.labelSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    const SizedBox(height: Space.xs),
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.text.titleMedium?.copyWith(
-                        color: played ? colors.onSurfaceVariant : null,
-                      ),
-                    ),
-                    if (description case final desc? when desc.isNotEmpty) ...[
-                      const SizedBox(height: Space.xs),
-                      Text(
-                        desc,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.text.bodyMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: Space.sm),
-                    Row(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(Radii.md),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: Space.lg,
+              vertical: Space.md,
+            ),
+            child: ExcludeSemantics(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (artworkUrl != null) ...[
+                    ArtworkImage(url: artworkUrl, size: Sizes.artRow),
+                    const SizedBox(width: Space.md),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        played
-                            ? TextButton.icon(
-                                onPressed: onPlay,
-                                icon: Icon(icon),
-                                label: Text(_chipLabel(context.l10n)),
-                              )
-                            : FilledButton.tonalIcon(
-                                onPressed: onPlay,
-                                icon: Icon(icon),
-                                label: Text(_chipLabel(context.l10n)),
-                              ),
-                        if (progress != null) ...[
-                          const SizedBox(width: Space.md),
-                          SizedBox(
-                            width: 48,
-                            child: LinearProgressIndicator(
-                              value: progress,
-                              backgroundColor: context.podColors.progressTrack,
+                        if (meta.isNotEmpty)
+                          Text(
+                            meta,
+                            style: context.text.labelMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        const SizedBox(height: Space.xs),
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.text.titleMedium?.copyWith(
+                            color: played ? colors.onSurfaceVariant : null,
+                          ),
+                        ),
+                        if (description case final desc?
+                            when desc.isNotEmpty) ...[
+                          const SizedBox(height: Space.xs),
+                          Text(
+                            desc,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.text.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
                             ),
                           ),
                         ],
+                        const SizedBox(height: Space.sm),
+                        Wrap(
+                          spacing: Space.md,
+                          runSpacing: Space.xs,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            played
+                                ? TextButton.icon(
+                                    onPressed: onPlay,
+                                    icon: Icon(icon),
+                                    label: Text(chip),
+                                  )
+                                : FilledButton.tonalIcon(
+                                    onPressed: onPlay,
+                                    icon: Icon(icon),
+                                    label: Text(chip),
+                                  ),
+                            if (progress != null)
+                              SizedBox(
+                                width: 48,
+                                child: ExcludeSemantics(
+                                  child: LinearProgressIndicator(
+                                    value: progress,
+                                    backgroundColor:
+                                        context.podColors.progressTrack,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

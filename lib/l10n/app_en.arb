@@ -445,5 +445,156 @@
   "@shareHeadlineAt": {
     "description": "First line of shared text when sharing at a timestamp.",
     "placeholders": {"headline": {"type": "String"}, "time": {"type": "String"}}
+  },
+  "playerBufferingTooltip": "Buffering",
+  "@playerBufferingTooltip": {
+    "description": "Tooltip of the play/pause button while buffering and paused."
+  },
+  "playerPauseBufferingTooltip": "Buffering, tap to pause",
+  "@playerPauseBufferingTooltip": {
+    "description": "Tooltip of the play/pause button while buffering and playing."
+  },
+  "playerMiniLabel": "Now playing: {title}",
+  "@playerMiniLabel": {
+    "description": "Screen reader label for the mini-player card.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "playerMiniHint": "Double tap to open player",
+  "@playerMiniHint": {
+    "description": "Screen reader hint for the mini-player card."
+  },
+  "playerPlayPauseAction": "Play or pause",
+  "@playerPlayPauseAction": {
+    "description": "Custom screen reader action to toggle playback."
+  },
+  "playerScrubberLabel": "Playback position",
+  "@playerScrubberLabel": {
+    "description": "Screen reader label for the full-player seek slider."
+  },
+  "playerClockElapsed": "Elapsed {time}",
+  "@playerClockElapsed": {
+    "description": "Screen reader label for the elapsed playback clock.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "playerClockRemaining": "{time} remaining",
+  "@playerClockRemaining": {
+    "description": "Screen reader label for the remaining playback clock.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "playerClockRemainingUnknown": "Remaining time unknown",
+  "@playerClockRemainingUnknown": {
+    "description": "Screen reader label when remaining playback time is unknown."
+  },
+  "durationHoursMinutesSeconds": "{hours} hr {minutes} min {seconds} sec",
+  "@durationHoursMinutesSeconds": {
+    "description": "Spoken duration with hours, minutes, and seconds.",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "durationMinutesSeconds": "{minutes} min {seconds} sec",
+  "@durationMinutesSeconds": {
+    "description": "Spoken duration with minutes and seconds.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastDescriptionMore": "More",
+  "@podcastDescriptionMore": {
+    "description": "Button label to expand a truncated podcast description."
+  },
+  "podcastDescriptionLess": "Less",
+  "@podcastDescriptionLess": {
+    "description": "Button label to collapse an expanded podcast description."
+  },
+  "podcastInvalidUrlTitle": "Podcast unavailable",
+  "@podcastInvalidUrlTitle": {
+    "description": "Title shown when a podcast route has an empty or invalid feed URL."
+  },
+  "podcastInvalidUrlMessage": "This podcast link is missing or invalid.",
+  "@podcastInvalidUrlMessage": {
+    "description": "Message shown when a podcast route has an empty or invalid feed URL."
+  },
+  "podcastSubscribeFailed": "Couldn't update subscription.",
+  "@podcastSubscribeFailed": {
+    "description": "Snackbar shown when following or unfollowing a podcast fails."
+  },
+  "podcastCardLabel": "{title}, {author}",
+  "@podcastCardLabel": {
+    "description": "Screen reader label for a podcast or featured card.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastCardRanked": "#{rank} {title}, {author}",
+  "@podcastCardRanked": {
+    "description": "Screen reader label for a ranked podcast card.",
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      },
+      "title": {
+        "type": "String"
+      },
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastSubscribedSemantic": "{label}, following",
+  "@podcastSubscribedSemantic": {
+    "description": "Appends following status to a podcast card screen reader label.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "episodeRowHint": "Opens episode",
+  "@episodeRowHint": {
+    "description": "Screen reader hint for an episode list row."
+  },
+  "episodeStatusReplay": "Play again",
+  "@episodeStatusReplay": {
+    "description": "Custom screen reader action for replaying a finished episode."
+  },
+  "searchResultsCount": "{count, plural, =1{1 result} other{{count} results}}",
+  "@searchResultsCount": {
+    "description": "Live-region announcement for the number of search results.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

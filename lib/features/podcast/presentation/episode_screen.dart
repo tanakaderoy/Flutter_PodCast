@@ -75,19 +75,24 @@ class _EpisodeBody extends ConsumerWidget {
               url: e.artworkUrl ?? podcast?.artworkUrl,
               size: Sizes.artRow + Space.xl,
             ),
-            const SizedBox(width: Space.lg),
-            Expanded(
-              child: Text(
-                podcast?.title ?? '',
-                style: context.text.titleSmall?.copyWith(
-                  color: context.colors.onSurfaceVariant,
+            if (podcast?.title case final pt? when pt.isNotEmpty) ...[
+              const SizedBox(width: Space.lg),
+              Expanded(
+                child: Text(
+                  pt,
+                  style: context.text.titleSmall?.copyWith(
+                    color: context.colors.onSurfaceVariant,
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
         const SizedBox(height: Space.lg),
-        Text(e.title, style: context.text.headlineSmall),
+        Semantics(
+          header: true,
+          child: Text(e.title, style: context.text.headlineSmall),
+        ),
         if (meta.isNotEmpty) ...[
           const SizedBox(height: Space.xs),
           Text(
@@ -115,16 +120,21 @@ class _EpisodeBody extends ConsumerWidget {
             ),
           ),
         ),
-        const SizedBox(height: Space.xl),
-        TimestampText(
-          text: notes,
-          style: context.text.bodyLarge,
-          maxPosition: e.duration,
-          onTimestamp: (position) {
-            unawaited(AppHaptics.selectionClick());
-            unawaited(playAtPosition(context, ref, e.id, position));
-          },
-        ),
+        if (notes.trim().isNotEmpty) ...[
+          const SizedBox(height: Space.xl),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: Sizes.minTouch),
+            child: TimestampText(
+              text: notes,
+              style: context.text.bodyLarge,
+              maxPosition: e.duration,
+              onTimestamp: (position) {
+                unawaited(AppHaptics.selectionClick());
+                unawaited(playAtPosition(context, ref, e.id, position));
+              },
+            ),
+          ),
+        ],
         if (e.link case final link?) ...[
           const SizedBox(height: Space.lg),
           Align(

@@ -50,7 +50,13 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   }
 
   List<Widget> _signedOut(BuildContext context, bool available) => [
-    Text(context.l10n.accountBackUpTitle, style: context.text.titleLarge),
+    Semantics(
+      header: true,
+      child: Text(
+        context.l10n.accountBackUpTitle,
+        style: context.text.titleLarge,
+      ),
+    ),
     const SizedBox(height: Space.md),
     Text(
       available
@@ -66,36 +72,43 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     ),
   ];
 
-  List<Widget> _signedIn(BuildContext context, AppUser user) => [
-    Row(
-      children: [
-        UserAvatar(user: user, radius: 28),
-        const SizedBox(width: Space.lg),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                user.displayName ?? context.l10n.accountSignedIn,
-                style: context.text.titleMedium,
-              ),
-              if (user.email case final email?)
-                Text(email, style: context.text.bodyMedium),
-            ],
-          ),
-        ),
-      ],
-    ),
-    const SizedBox(height: Space.xl),
-    Text(context.l10n.accountSyncNote, style: context.text.bodyMedium),
-    const SizedBox(height: Space.xl),
-    OutlinedButton(
-      onPressed: _busy
-          ? null
-          : () => unawaited(
-              _run(() => ref.read(authRepositoryProvider).signOut()),
+  List<Widget> _signedIn(BuildContext context, AppUser user) {
+    final name = user.displayName?.trim();
+    final display = (name != null && name.isNotEmpty)
+        ? name
+        : context.l10n.accountSignedIn;
+    final email = user.email?.trim();
+    return [
+      Row(
+        children: [
+          UserAvatar(user: user, radius: 28),
+          const SizedBox(width: Space.lg),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(display, style: context.text.titleMedium),
+                ),
+                if (email != null && email.isNotEmpty)
+                  Text(email, style: context.text.bodyMedium),
+              ],
             ),
-      child: Text(context.l10n.accountSignOut),
-    ),
-  ];
+          ),
+        ],
+      ),
+      const SizedBox(height: Space.xl),
+      Text(context.l10n.accountSyncNote, style: context.text.bodyMedium),
+      const SizedBox(height: Space.xl),
+      OutlinedButton(
+        onPressed: _busy
+            ? null
+            : () => unawaited(
+                _run(() => ref.read(authRepositoryProvider).signOut()),
+              ),
+        child: Text(context.l10n.accountSignOut),
+      ),
+    ];
+  }
 }

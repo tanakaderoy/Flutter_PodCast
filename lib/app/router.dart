@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/app_shell.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
+import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/account/presentation/account_screen.dart';
 import 'package:pod_cast_app/features/discover/presentation/home_screen.dart';
 import 'package:pod_cast_app/features/discover/presentation/search_screen.dart';
@@ -104,24 +105,29 @@ List<RouteBase> _rootRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
   GoRoute(
     path: Routes.player,
     parentNavigatorKey: rootNavigatorKey,
-    pageBuilder: (context, state) => CustomTransitionPage<void>(
-      key: state.pageKey,
-      child: const NowPlayingScreen(),
-      transitionDuration: Durations.medium4,
-      reverseTransitionDuration: Durations.short4,
-      transitionsBuilder: (context, animation, secondary, child) =>
-          SlideTransition(
-            position: Tween(begin: const Offset(0, 1), end: Offset.zero)
-                .animate(
-                  CurvedAnimation(
-                    parent: animation,
-                    curve: Easing.emphasizedDecelerate,
-                    reverseCurve: Easing.emphasizedAccelerate,
-                  ),
-                ),
-            child: child,
-          ),
-    ),
+    pageBuilder: (context, state) {
+      final reduce = context.reduceMotion;
+      return CustomTransitionPage<void>(
+        key: state.pageKey,
+        child: const NowPlayingScreen(),
+        transitionDuration: reduce ? Durations.short3 : Durations.medium4,
+        reverseTransitionDuration: reduce ? Durations.short3 : Durations.short4,
+        transitionsBuilder: (context, animation, secondary, child) =>
+            context.reduceMotion
+            ? FadeTransition(opacity: animation, child: child)
+            : SlideTransition(
+                position: Tween(begin: const Offset(0, 1), end: Offset.zero)
+                    .animate(
+                      CurvedAnimation(
+                        parent: animation,
+                        curve: Easing.emphasizedDecelerate,
+                        reverseCurve: Easing.emphasizedAccelerate,
+                      ),
+                    ),
+                child: child,
+              ),
+      );
+    },
   ),
   GoRoute(
     path: Routes.queue,

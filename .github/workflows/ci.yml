@@ -1,5 +1,6 @@
-# CI for every pull request (any base branch) and every push to main:
-# format -> analyze -> test -> release-mode APK -> sticky PR comment with a
+# CI for every pull request (any base branch) and every push to main.
+# Two jobs run in parallel: checks (format, analyze, test, dependency scan)
+# and build (release-mode arm64 APK). Then a sticky PR comment with a
 # mobile-friendly download link. See docs/ci/CI.md.
 name: CI
 
@@ -23,15 +24,10 @@ env:
   FLUTTER_VERSION: "3.50.4"
 
 jobs:
-  build:
-    name: Analyze, test & build APK
+  checks:
+    name: Analyze & test
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    outputs:
-      artifact-url: ${{ steps.upload.outputs.artifact-url }}
-      apk-name: ${{ steps.apk.outputs.name }}
-      apk-size: ${{ steps.apk.outputs.size }}
-      signed-with: ${{ steps.setup.outputs.signed-with }}
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,10 +39,6 @@ jobs:
         uses: ./.github/actions/flutter-setup
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
-          # PR builds use the separate PREVIEW keystore only (never the release
-          # key). Secrets are empty for PRs from forks -> debug-signing fallback.
-          keystore-base64: ${{ secrets.PREVIEW_KEYSTORE_BASE64 }}
-          keystore-name: pr-build-key
 
       - name: Check formatting
         run: |
@@ -101,6 +93,32 @@ jobs:
           path: coverage/lcov.info
           retention-days: 7
 
+
+  build:
+    name: Build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      artifact-url: ${{ steps.upload.outputs.artifact-url }}
+      apk-name: ${{ steps.apk.outputs.name }}
+      apk-size: ${{ steps.apk.outputs.size }}
+      signed-with: ${{ steps.setup.outputs.signed-with }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Java + Flutter
+        id: setup
+        uses: ./.github/actions/flutter-setup
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          # PR builds use the separate PREVIEW keystore only (never the release
+          # key). Secrets are empty for PRs from forks -> debug-signing fallback.
+          keystore-base64: ${{ secrets.PREVIEW_KEYSTORE_BASE64 }}
+          keystore-name: pr-build-key
+
       - name: Build release APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.PREVIEW_KEYSTORE_PASSWORD }}
@@ -108,8 +126,11 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.PREVIEW_KEY_PASSWORD }}
         # Preview app: separate application id (".preview") and label, so it
         # installs next to the real app and never replaces it.
+        # arm64 only: covers current Android devices and compiles one ABI
+        # instead of three. Release builds (release.yml) stay universal.
         run: |
           flutter build apk --release --build-number="$BUILD_NUMBER" \
+            --target-platform android-arm64 \
             --android-project-arg=preview=true \
             --dart-define=FLAVOR=preview
 
@@ -150,7 +171,7 @@ jobs:
 
   comment:
     name: PR comment with APK link
-    needs: build
+    needs: [checks, build]
     # Fork PRs get a read-only token, so only comment for same-repo PRs.
     if: >-
       !cancelled() &&
@@ -167,7 +188,8 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
-          RESULT: ${{ needs.build.result }}
+          # APK link only when checks and build both pass.
+          RESULT: ${{ needs.checks.result != 'success' && needs.checks.result || needs.build.result }}
           URL: ${{ needs.build.outputs.artifact-url }}
           NAME: ${{ needs.build.outputs.apk-name }}
           SIZE: ${{ needs.build.outputs.apk-size }}
@@ -187,7 +209,7 @@ jobs:
           ## APK for ${short}
 
           ### [Download ${NAME}](${URL})
-          ${SIZE}, release build. Open the link in a browser that is signed in to GitHub; it downloads the \`.apk\` directly (no zip). Tap it to install.
+          ${SIZE}, release build (arm64). Open the link in a browser that is signed in to GitHub; it downloads the \`.apk\` directly (no zip). Tap it to install.
 
           Not signed in to GitHub? Try the [nightly.link mirror](https://nightly.link/${REPO}/actions/runs/${RUN_ID}).
 

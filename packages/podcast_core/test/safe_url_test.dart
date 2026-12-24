@@ -97,5 +97,137 @@ void main() {
       expect(res.body, 'héllo');
       expect(res.headers['etag'], 'v1');
     });
+
+    test('blocks https to http redirect downgrade', () async {
+      final seen = <Uri>[];
+      final client = MockClient((req) async {
+        seen.add(req.url);
+        expect(req.followRedirects, isFalse);
+        return http.Response(
+          '',
+          302,
+          headers: {'location': 'http://insecure.example.com/feed.xml'},
+        );
+      });
+      final r = await cappedGet(
+        client,
+        Uri.parse('https://example.com/feed.xml'),
+        maxBytes: 100,
+        timeout: const Duration(seconds: 1),
+      );
+      expect(r.failureOrNull, isA<ParseFailure>());
+      expect(seen, [Uri.parse('https://example.com/feed.xml')]);
+    });
+
+    test('blocks redirects to non-http schemes and userinfo URLs', () async {
+      for (final target in [
+        'file:///etc/passwd',
+        'javascript:alert(1)',
+        'ftp://example.com/a',
+        'https://user:pw@example.com/a',
+      ]) {
+        final client = MockClient(
+          (req) async => http.Response('', 302, headers: {'location': target}),
+        );
+        final r = await cappedGet(
+          client,
+          Uri.parse('https://example.com/start'),
+          maxBytes: 100,
+          timeout: const Duration(seconds: 1),
+        );
+        expect(r.failureOrNull, isA<ParseFailure>(), reason: target);
+      }
+    });
+
+    test(
+      'follows relative https redirect and strips auth cross-origin',
+      () async {
+        final seen = <http.Request>[];
+        final client = MockClient((req) async {
+          seen.add(req);
+          if (req.url.path == '/start') {
+            return http.Response('', 301, headers: {'location': '/hop'});
+          }
+          if (req.url.path == '/hop') {
+            return http.Response(
+              '',
+              307,
+              headers: {'location': 'https://cdn.other.test/final'},
+            );
+          }
+          return http.Response('ok', 200);
+        });
+        final r = await cappedGet(
+          client,
+          Uri.parse('https://feeds.test/start'),
+          maxBytes: 100,
+          timeout: const Duration(seconds: 1),
+          headers: {'Authorization': 'Bearer secret', 'Cookie': 'a=1'},
+        );
+        expect(r.valueOrNull?.body, 'ok');
+        expect(seen, hasLength(3));
+        expect(seen[1].url, Uri.parse('https://feeds.test/hop'));
+        expect(seen[1].headers['Authorization'], 'Bearer secret');
+        expect(seen[2].url, Uri.parse('https://cdn.other.test/final'));
+        expect(seen[2].headers.containsKey('Authorization'), isFalse);
+        expect(seen[2].headers.containsKey('Cookie'), isFalse);
+      },
+    );
+
+    test('enforces kMaxRedirects limit', () async {
+      final client = MockClient(
+        (req) async => http.Response(
+          '',
+          302,
+          headers: {'location': 'https://example.com/loop'},
+        ),
+      );
+      final r = await cappedGet(
+        client,
+        Uri.parse('https://example.com/loop'),
+        maxBytes: 100,
+        timeout: const Duration(seconds: 1),
+      );
+      expect(r.failureOrNull, isA<NetworkFailure>());
+    });
+
+    test('cancels response stream on timeout', () async {
+      var canceled = false;
+      final client = MockClient.streaming((req, _) async {
+        final stream = Stream<List<int>>.multi((controller) {
+          controller.onCancel = () => canceled = true;
+        });
+        return http.StreamedResponse(stream, 200);
+      });
+      final r = await cappedGet(
+        client,
+        Uri.parse('https://example.com/slow'),
+        maxBytes: 100,
+        timeout: const Duration(milliseconds: 50),
+      );
+      expect(r.failureOrNull, isA<NetworkFailure>());
+      await Future<void>.delayed(Duration.zero);
+      expect(canceled, isTrue);
+    });
+
+    test('cancels response stream on body overflow', () async {
+      var canceled = false;
+      final client = MockClient.streaming((req, _) async {
+        final stream = Stream<List<int>>.multi((controller) {
+          controller.onCancel = () => canceled = true;
+          controller.add(List.filled(6, 1));
+        });
+        return http.StreamedResponse(stream, 200);
+      });
+      final r = await cappedGet(
+        client,
+        Uri.parse('https://example.com/big'),
+        maxBytes: 5,
+        timeout: const Duration(seconds: 1),
+      );
+      expect(r.failureOrNull, isA<ResponseTooLargeFailure>());
+      await Future<void>.delayed(Duration.zero);
+      expect(canceled, isTrue);
+    });
   });
 }
