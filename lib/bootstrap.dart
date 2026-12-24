@@ -83,6 +83,8 @@ Future<PodcastAudioHandler> _initAudio(
     localFiles: downloads.localFile,
     skipForward: () => Duration(seconds: prefs.skipForwardSeconds),
     skipBack: () => Duration(seconds: prefs.skipBackSeconds),
+    skipForwardLabel: (s) => deviceL10n().playerSkipForwardTooltip(s),
+    skipBackLabel: (s) => deviceL10n().playerSkipBackTooltip(s),
   );
   try {
     final session = await AudioSession.instance;
@@ -100,6 +102,9 @@ Future<PodcastAudioHandler> _initAudio(
         androidNotificationIcon: 'mipmap/ic_launcher',
         androidNotificationOngoing: true,
         androidStopForegroundOnPause: true,
+        // Fixed for the life of the process: the iOS lock screen shows these
+        // numbers, so a changed setting appears there after a restart (the
+        // skip itself already uses the new value).
         fastForwardInterval: Duration(seconds: prefs.skipForwardSeconds),
         rewindInterval: Duration(seconds: prefs.skipBackSeconds),
       ),

@@ -239,6 +239,41 @@ void main() {
     },
   );
 
+  testWidgets('notification skip labels follow the chosen intervals', (
+    tester,
+  ) async {
+    final prefs = AppPreferences(InMemoryKeyValueStore(onboardingDone: true));
+    final handler = PodcastAudioHandler(
+      progressStore: FakeProgressStore(),
+      skipForward: () => Duration(seconds: prefs.skipForwardSeconds),
+      skipBack: () => Duration(seconds: prefs.skipBackSeconds),
+      skipForwardLabel: (s) => 'forward $s',
+      skipBackLabel: (s) => 'back $s',
+      player: _SeekRecordingPlayer(),
+    );
+    addTearDown(handler.dispose);
+    List<String> labels() => [
+      for (final c in handler.playbackState.value.controls) c.label,
+    ];
+
+    handler.refreshControls();
+    expect(labels(), ['back 10', 'Play', 'forward 30']);
+
+    await prefs.setSkipBackSeconds(15);
+    await prefs.setSkipForwardSeconds(45);
+    handler.refreshControls();
+    expect(labels(), ['back 15', 'Play', 'forward 45']);
+
+    // The app asks for that refresh when a setting changes.
+    final engine = FakePlaybackEngine();
+    final c = await pumpApp(tester, engine: engine);
+    await settle(tester);
+    expect(engine.calls, isNot(contains('refreshControls')));
+    await c.read(playbackSettingsProvider.notifier).setSkipForwardSeconds(60);
+    await tester.pump();
+    expect(engine.calls, contains('refreshControls'));
+  });
+
   testWidgets(
     'MiniPlayer and NowPlayingScreen react to skip interval changes',
     (tester) async {

@@ -38,6 +38,12 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
       (_, speed) => unawaited(ref.read(playbackEngineProvider).setSpeed(speed)),
       fireImmediately: true,
     );
+    ref.listenManual(
+      playbackSettingsProvider.select(
+        (s) => (s.skipBackSeconds, s.skipForwardSeconds),
+      ),
+      (_, _) => ref.read(playbackEngineProvider).refreshControls(),
+    );
   }
 
   @override

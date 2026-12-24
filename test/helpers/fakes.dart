@@ -209,6 +209,9 @@ class FakePlaybackEngine implements PlaybackEngine {
   Future<void> saveProgress() async => calls.add('save');
 
   @override
+  void refreshControls() => calls.add('refreshControls');
+
+  @override
   Future<void> setSpeed(double speed) async => speeds.add(speed);
 
   @override
