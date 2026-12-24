@@ -1,0 +1,115 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/theme/pod_colors.dart';
+import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:pod_cast_app/core/utils/format_duration.dart';
+import 'package:pod_cast_app/core/widgets/async_value_view.dart';
+import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
+import 'package:pod_cast_app/features/podcast/presentation/episode_actions.dart';
+import 'package:pod_cast_app/ui/components/artwork_image.dart';
+import 'package:pod_cast_app/ui/components/empty_state.dart';
+import 'package:pod_cast_app/ui/components/episode_row.dart';
+import 'package:podcast_core/podcast_core.dart';
+
+/// Episode detail with plain-text show notes (rich notes arrive with #3).
+class EpisodeScreen extends ConsumerWidget {
+  const EpisodeScreen({super.key, required this.episodeId});
+
+  final String episodeId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final episode = ref.watch(episodeProvider(episodeId));
+    return Scaffold(
+      appBar: AppBar(),
+      body: AsyncValueView<Episode?>(
+        value: episode,
+        onRetry: () => ref.invalidate(episodeProvider(episodeId)),
+        data: (e) => e == null
+            ? const EmptyState(
+                icon: Icons.search_off_rounded,
+                title: 'Episode not found',
+              )
+            : _EpisodeBody(episode: e),
+      ),
+    );
+  }
+}
+
+class _EpisodeBody extends ConsumerWidget {
+  const _EpisodeBody({required this.episode});
+
+  final Episode episode;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final e = episode;
+    final podcast = ref.watch(podcastProvider(e.feedUrl)).value;
+    final status = ref.watch(episodePlayStatusProvider(e.id));
+    final notes = htmlToPlainText(e.contentHtml ?? e.description);
+    final meta = [
+      if (e.publishedAt case final d?) DateFormat.yMMMd().format(d.toLocal()),
+      if (e.duration case final d?) formatMinutes(d),
+    ].join(' · ');
+    return ListView(
+      padding: const EdgeInsets.all(Space.lg),
+      children: [
+        Row(
+          children: [
+            ArtworkImage(
+              url: e.artworkUrl ?? podcast?.artworkUrl,
+              size: Sizes.artRow + Space.xl,
+            ),
+            const SizedBox(width: Space.lg),
+            Expanded(
+              child: Text(
+                podcast?.title ?? '',
+                style: context.text.titleSmall?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: Space.lg),
+        Text(e.title, style: context.text.headlineSmall),
+        if (meta.isNotEmpty) ...[
+          const SizedBox(height: Space.xs),
+          Text(
+            meta,
+            style: context.text.labelLarge?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+          ),
+        ],
+        const SizedBox(height: Space.lg),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.icon(
+            onPressed: () => ref.read(episodeActionsProvider).togglePlay(e.id),
+            icon: Icon(
+              status == EpisodePlayStatus.playing
+                  ? Icons.pause_rounded
+                  : Icons.play_arrow_rounded,
+            ),
+            label: Text(status == EpisodePlayStatus.playing ? 'Pause' : 'Play'),
+          ),
+        ),
+        const SizedBox(height: Space.xl),
+        SelectableText(notes, style: context.text.bodyLarge),
+        if (e.link case final link?) ...[
+          const SizedBox(height: Space.lg),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => openExternalLink(context, link),
+              icon: const Icon(Icons.open_in_new_rounded),
+              label: const Text('Episode page'),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}

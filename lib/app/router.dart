@@ -8,8 +8,11 @@ import 'package:pod_cast_app/features/discover/presentation/search_screen.dart';
 import 'package:pod_cast_app/features/inbox/presentation/inbox_screen.dart';
 import 'package:pod_cast_app/features/library/presentation/library_screen.dart';
 import 'package:pod_cast_app/features/onboarding/presentation/welcome_screen.dart';
+import 'package:pod_cast_app/features/podcast/presentation/episode_screen.dart';
+import 'package:pod_cast_app/features/podcast/presentation/podcast_screen.dart';
 import 'package:pod_cast_app/features/settings/presentation/settings_screen.dart';
 import 'package:pod_cast_app/ui/components/placeholder_screen.dart';
+import 'package:podcast_core/podcast_core.dart';
 
 /// Route paths and builders.
 abstract final class Routes {
@@ -88,12 +91,18 @@ List<RouteBase> _rootRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
   GoRoute(
     path: Routes.podcastPath,
     parentNavigatorKey: rootNavigatorKey,
-    builder: (context, state) => const PlaceholderScreen(title: 'Podcast'),
+    builder: (context, state) => PodcastScreen(
+      feedUrl: state.uri.queryParameters['feedUrl'] ?? '',
+      hint: state.extra is PodcastSearchResult
+          ? state.extra! as PodcastSearchResult
+          : null,
+    ),
   ),
   GoRoute(
     path: Routes.episodePath,
     parentNavigatorKey: rootNavigatorKey,
-    builder: (context, state) => const PlaceholderScreen(title: 'Episode'),
+    builder: (context, state) =>
+        EpisodeScreen(episodeId: state.uri.queryParameters['id'] ?? ''),
   ),
   GoRoute(
     path: Routes.player,
