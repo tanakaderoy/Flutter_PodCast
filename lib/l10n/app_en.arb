@@ -1326,6 +1326,14 @@
   "@downloadNotificationFailed": {
     "description": "Title of the system notification when a download fails."
   },
+  "playbackErrorMessage": "Playback stopped. Check your connection and try again.",
+  "@playbackErrorMessage": {
+    "description": "Error card on Now Playing and snackbar when the playing episode's audio fails, e.g. the connection is lost. Shown next to a Retry button."
+  },
+  "playbackErrorShort": "Playback stopped",
+  "@playbackErrorShort": {
+    "description": "Replaces the show name in the mini-player when the episode's audio fails. Keep it short."
+  },
   "unfollowDownloadsTitle": "Delete downloads too?",
   "@unfollowDownloadsTitle": {
     "description": "Title of the dialog asking whether to delete a show's downloads on unfollow."

@@ -33,6 +33,11 @@ final positionProvider = StreamProvider<Duration>(
   (ref) => ref.watch(playbackEngineProvider).position,
 );
 
+/// Playback of the current episode stopped because of an error.
+final playbackFailedProvider = Provider<bool>(
+  (ref) => ref.watch(playerSnapshotProvider).value?.failed ?? false,
+);
+
 /// Play status of one episode as shown by rows and buttons.
 final episodePlayStatusProvider = Provider.family<EpisodePlayStatus, String>((
   ref,
@@ -158,6 +163,9 @@ class PlayerController extends Notifier<void> {
 
   Future<void> toggle() =>
       _engine.currentSnapshot.playing ? _engine.pause() : _engine.play();
+
+  /// Loads the current episode again after an error, where it stopped.
+  Future<void> retry() => _engine.play();
 
   Future<void> seekBy(Duration delta) => _engine.seekBy(delta);
 

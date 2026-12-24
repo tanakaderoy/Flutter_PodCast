@@ -14,6 +14,7 @@ import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
 import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/presentation/mini_player.dart';
 import 'package:pod_cast_app/features/player/presentation/now_playing_screen.dart';
+import 'package:pod_cast_app/features/player/presentation/playback_error.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
@@ -491,7 +492,7 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
                     offstage: true,
                     child: AppSnackBarScope(
                       bottomOffset: now == null ? 0 : slot,
-                      child: widget.content,
+                      child: PlaybackErrorListener(child: widget.content),
                     ),
                   ),
                 ),

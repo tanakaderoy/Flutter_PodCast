@@ -446,11 +446,35 @@ class PodcastAudioHandler extends BaseAudioHandler
     _publish();
   }
 
-  void _onError(Object e, StackTrace s) {
-    _log.warning('Playback error', e);
+  void _onError(Object e, StackTrace s) => _onPlaybackError(e);
+
+  void _onEvent(PlaybackEvent? event) {
+    // just_audio reports errors as an idle event with an error code, not as
+    // stream errors.
+    if (event?.errorCode case final code?
+        when _player.processingState == ProcessingState.idle) {
+      _onPlaybackError('($code) ${event?.errorMessage}');
+    }
+    _publish();
   }
 
-  void _onEvent(PlaybackEvent? _) => _publish();
+  /// Playback broke, e.g. the connection was lost: puts the episode on hold
+  /// where it got to, so that one [play] loads it again there.
+  void _onPlaybackError(Object error) {
+    // Errors while loading are reported by the load itself.
+    if (!_sourceLoaded) return;
+    _log.warning('Playback error', error);
+    unawaited(saveProgress());
+    final held = _hold();
+    // An error while paused is no news until the user presses Play.
+    _failed = _player.playing;
+    _sourceLoaded = false;
+    _completed = false;
+    _lastPosition = held?.position ?? Duration.zero;
+    _heldDuration = held?.duration;
+    if (_player.playing) unawaited(_quietly(_player.pause));
+    _publish();
+  }
 
   void _publishEpisode() {
     final now = _current;

@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/features/player/domain/now_playing.dart';
+import 'package:pod_cast_app/features/player/presentation/mini_player.dart';
 import 'package:pod_cast_app/ui/components/episode_row.dart';
 import 'package:podcast_core/podcast_core.dart';
 
@@ -45,5 +47,76 @@ void main() {
     await settle(tester);
     expect(inRow(find.text('Playing')), findsOneWidget);
     expect(inRow(find.byType(EpisodeLoadingIcon)), findsNothing);
+  });
+
+  group('playback error', () {
+    const message = 'Playback stopped. Check your connection and try again.';
+
+    Future<void> fail(WidgetTester tester) async {
+      engine.emit(
+        engine.currentSnapshot.copyWith(playing: false, failed: true),
+      );
+      await settle(tester);
+    }
+
+    testWidgets('mini player says so, snackbar retries in one tap', (
+      tester,
+    ) async {
+      await pumpApp(tester, engine: engine);
+      await engine.playEpisode(
+        episode,
+        podcast: const Podcast(feedUrl: _feed, title: 'Show'),
+      );
+      await settle(tester);
+      await fail(tester);
+      expect(find.text(message), findsOneWidget);
+      final mini = find.byType(MiniPlayer);
+      expect(
+        find.descendant(of: mini, matching: find.text('Playback stopped')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: mini, matching: find.byTooltip('Play')),
+        findsOneWidget,
+      );
+      engine.calls.clear();
+      await tester.tap(find.text('Retry'));
+      expect(engine.calls, ['play']);
+      engine.emit(engine.currentSnapshot.copyWith(failed: false));
+      await settle(tester);
+      expect(find.text('Playback stopped'), findsNothing);
+      expect(find.text('Show'), findsOneWidget);
+    });
+
+    for (final size in [const Size(412, 892), const Size(892, 412)]) {
+      testWidgets('Now Playing swaps the scrubber for a card at $size', (
+        tester,
+      ) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await pumpApp(
+          tester,
+          engine: engine,
+          initialLocation: Routes.player,
+          size: size,
+        );
+        await engine.playEpisode(episode);
+        await settle(tester);
+        await fail(tester);
+        expect(tester.takeException(), isNull);
+        expect(find.byType(Slider), findsNothing);
+        // The card only, not a snackbar as well.
+        expect(find.text(message), findsOneWidget);
+        expect(find.byType(SnackBar), findsNothing);
+        engine.calls.clear();
+        await tester.ensureVisible(find.text('Retry'));
+        await tester.pump();
+        await tester.tap(find.text('Retry'));
+        expect(engine.calls, ['play']);
+        engine.emit(engine.currentSnapshot.copyWith(failed: false));
+        await settle(tester);
+        expect(find.byType(Slider), findsOneWidget);
+      });
+    }
   });
 }

@@ -77,6 +77,23 @@ class _FakeAudioPlayer implements AudioPlayer {
   @override
   Stream<Duration> get positionStream => _position.stream;
 
+  /// Fails like just_audio on Android: an idle event with an error code whose
+  /// position is an old one, while `playing` stays true.
+  void emitError({required Duration stalePosition}) {
+    _state = ProcessingState.idle;
+    _pos = stalePosition;
+    _processing.add(_state);
+    _position.add(_pos);
+    _events.add(
+      PlaybackEvent(
+        processingState: _state,
+        updatePosition: _pos,
+        errorCode: 0,
+        errorMessage: 'Source error',
+      ),
+    );
+  }
+
   void emitCompleted() {
     _state = ProcessingState.completed;
     _processing.add(_state);
@@ -540,6 +557,117 @@ void main() {
       expect(handler.currentNowPlaying?.episode.id, httpEp.id);
     },
   );
+
+  group('losing the connection', () {
+    final ep = testEpisode(feed, 1);
+    const reached = Duration(minutes: 12, seconds: 40);
+    const stale = Duration(minutes: 11, seconds: 50);
+
+    setUp(() async {
+      await handler.playEpisode(ep);
+      player.tick(reached);
+      await pumpEventQueue();
+    });
+
+    test('shows paused with an error and keeps the real position', () async {
+      final positions = <Duration>[];
+      final sub = handler.position.listen(positions.add);
+      player.emitError(stalePosition: stale);
+      await pumpEventQueue();
+
+      final s = handler.currentSnapshot;
+      expect(s.failed, isTrue);
+      expect(s.playing, isFalse);
+      expect(s.isBuffering, isFalse);
+      expect(s.position, reached);
+      expect(positions.toSet(), {reached});
+      expect(handler.currentNowPlaying?.episode.id, ep.id);
+      expect(handler.playbackState.value.playing, isFalse);
+      expect(handler.playbackState.value.updatePosition, reached);
+      // Idle would remove the notification.
+      expect(
+        handler.playbackState.value.processingState,
+        AudioProcessingState.ready,
+      );
+      expect(player.playing, isFalse);
+      expect(store.states[ep.id]?.position, reached);
+
+      // Nor does anything later save the stale position.
+      await handler.pause();
+      await handler.saveProgress();
+      expect(store.states[ep.id]?.position, reached);
+      await sub.cancel();
+    });
+
+    test('one Play loads it again at that position', () async {
+      player
+        ..emitError(stalePosition: stale)
+        ..calls.clear();
+      await pumpEventQueue();
+      player.calls.clear();
+      await handler.play();
+      expect(player.calls, ['setAudioSource', 'play']);
+      expect(player.position, reached);
+      expect(handler.currentSnapshot.playing, isTrue);
+      expect(handler.currentSnapshot.failed, isFalse);
+    });
+
+    test('Play while still offline fails again without losing it', () async {
+      player.emitError(stalePosition: stale);
+      await pumpEventQueue();
+      player.setAudioSourceError = PlayerException(0, 'offline', null);
+      final failed = <bool>[];
+      final sub = handler.snapshots.listen((s) => failed.add(s.failed));
+      await handler.play();
+      await pumpEventQueue();
+      // Cleared while loading, so the UI reports the new failure too.
+      expect(failed, containsAllInOrder([true, false, true]));
+      expect(handler.currentSnapshot.playing, isFalse);
+      expect(handler.currentSnapshot.position, reached);
+
+      player.setAudioSourceError = null;
+      await handler.play();
+      expect(player.position, reached);
+      expect(handler.currentSnapshot.failed, isFalse);
+      await sub.cancel();
+    });
+
+    test('a seek after the error is where Play starts', () async {
+      player.emitError(stalePosition: stale);
+      await pumpEventQueue();
+      await handler.seekBy(const Duration(seconds: 30));
+      expect(
+        store.states[ep.id]?.position,
+        reached + const Duration(seconds: 30),
+      );
+      await handler.play();
+      expect(player.position, reached + const Duration(seconds: 30));
+    });
+
+    test('while paused it is not reported, and Play still works', () async {
+      await handler.pause();
+      player.emitError(stalePosition: stale);
+      await pumpEventQueue();
+      expect(handler.currentSnapshot.failed, isFalse);
+      expect(handler.currentSnapshot.position, reached);
+      await handler.play();
+      expect(player.position, reached);
+      expect(handler.currentSnapshot.playing, isTrue);
+    });
+
+    test('an aborted old load does not fail the new one', () async {
+      final gate = player.gates['2.mp3'] = Completer<void>();
+      final loading = handler.playEpisode(testEpisode(feed, 2));
+      await pumpEventQueue();
+      player.emitError(stalePosition: stale);
+      await pumpEventQueue();
+      expect(handler.currentSnapshot.failed, isFalse);
+      expect(handler.currentSnapshot.processing, PlayerProcessing.loading);
+      gate.complete();
+      await loading;
+      expect(handler.currentSnapshot.playing, isTrue);
+    });
+  });
 
   group('downloaded episodes (#8)', () {
     late PodcastAudioHandler local;
