@@ -8,6 +8,7 @@ import 'package:pod_cast_app/features/discover/presentation/search_screen.dart';
 import 'package:pod_cast_app/features/inbox/presentation/inbox_screen.dart';
 import 'package:pod_cast_app/features/library/presentation/library_screen.dart';
 import 'package:pod_cast_app/features/onboarding/presentation/welcome_screen.dart';
+import 'package:pod_cast_app/features/player/presentation/now_playing_screen.dart';
 import 'package:pod_cast_app/features/podcast/presentation/episode_screen.dart';
 import 'package:pod_cast_app/features/podcast/presentation/podcast_screen.dart';
 import 'package:pod_cast_app/features/settings/presentation/settings_screen.dart';
@@ -107,7 +108,24 @@ List<RouteBase> _rootRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
   GoRoute(
     path: Routes.player,
     parentNavigatorKey: rootNavigatorKey,
-    builder: (context, state) => const PlaceholderScreen(title: 'Now playing'),
+    pageBuilder: (context, state) => CustomTransitionPage<void>(
+      key: state.pageKey,
+      child: const NowPlayingScreen(),
+      transitionDuration: Durations.medium4,
+      reverseTransitionDuration: Durations.short4,
+      transitionsBuilder: (context, animation, secondary, child) =>
+          SlideTransition(
+            position: Tween(begin: const Offset(0, 1), end: Offset.zero)
+                .animate(
+                  CurvedAnimation(
+                    parent: animation,
+                    curve: Easing.emphasizedDecelerate,
+                    reverseCurve: Easing.emphasizedAccelerate,
+                  ),
+                ),
+            child: child,
+          ),
+    ),
   ),
   GoRoute(
     path: Routes.queue,

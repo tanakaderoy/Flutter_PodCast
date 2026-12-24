@@ -20,6 +20,11 @@ dependencies:
   flutter_riverpod: ^3.5.0
   go_router: ^18.2.1
 
+  # Audio
+  just_audio: ^0.10.6
+  audio_service: ^0.18.19
+  audio_session: ^0.2.4
+
   # Data
   http: ^1.7.0
   sqflite: ^2.4.8

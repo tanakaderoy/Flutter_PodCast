@@ -1,0 +1,197 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/preferences/app_preferences.dart';
+import 'package:pod_cast_app/core/theme/pod_colors.dart';
+import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:pod_cast_app/core/theme/typography.dart';
+import 'package:pod_cast_app/core/utils/format_duration.dart';
+import 'package:pod_cast_app/features/player/presentation/play_pause_button.dart';
+import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
+import 'package:pod_cast_app/ui/components/artwork_image.dart';
+import 'package:pod_cast_app/ui/components/empty_state.dart';
+
+/// Full-screen player (#5 delivers the expanding panel; this is the
+/// foundation version).
+class NowPlayingScreen extends ConsumerWidget {
+  const NowPlayingScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(nowPlayingProvider).value;
+    final prefs = ref.watch(appPreferencesProvider);
+    final controller = ref.read(playerControllerProvider.notifier);
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Close player',
+          icon: const Icon(Icons.keyboard_arrow_down_rounded),
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+      ),
+      body: now == null
+          ? const EmptyState(
+              icon: Icons.headphones_rounded,
+              title: 'Nothing playing',
+              message: 'Pick an episode to start listening.',
+            )
+          : SafeArea(
+              child: LayoutBuilder(
+                builder: (context, c) {
+                  final art = (c.maxWidth - Space.xxl * 2).clamp(
+                    120.0,
+                    c.maxHeight * 0.45,
+                  );
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.all(Space.xl),
+                    child: Column(
+                      children: [
+                        RepaintBoundary(
+                          child: ArtworkImage(
+                            url: now.artworkUrl,
+                            size: art,
+                            radius: Radii.xl,
+                            semanticLabel: '${now.subtitle} artwork',
+                          ),
+                        ),
+                        const SizedBox(height: Space.xl),
+                        Text(
+                          now.title,
+                          textAlign: TextAlign.center,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.text.titleLarge,
+                        ),
+                        const SizedBox(height: Space.xs),
+                        Text(
+                          now.subtitle,
+                          textAlign: TextAlign.center,
+                          style: context.text.bodyMedium?.copyWith(
+                            color: context.colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: Space.xl),
+                        const _Scrubber(),
+                        const SizedBox(height: Space.lg),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            IconButton(
+                              tooltip:
+                                  'Skip back ${prefs.skipBackSeconds} seconds',
+                              iconSize: 32,
+                              icon: const Icon(Icons.replay_10_rounded),
+                              onPressed: () {
+                                unawaited(AppHaptics.selectionClick());
+                                unawaited(
+                                  controller.seekBy(
+                                    Duration(seconds: -prefs.skipBackSeconds),
+                                  ),
+                                );
+                              },
+                            ),
+                            const SizedBox(width: Space.xl),
+                            const PlayPauseButton(
+                              size: Sizes.playButtonLarge,
+                              large: true,
+                            ),
+                            const SizedBox(width: Space.xl),
+                            IconButton(
+                              tooltip:
+                                  'Skip forward ${prefs.skipForwardSeconds} '
+                                  'seconds',
+                              iconSize: 32,
+                              icon: const Icon(Icons.forward_30_rounded),
+                              onPressed: () {
+                                unawaited(AppHaptics.selectionClick());
+                                unawaited(
+                                  controller.seekBy(
+                                    Duration(seconds: prefs.skipForwardSeconds),
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+    );
+  }
+}
+
+/// Position slider; only this subtree rebuilds on position ticks.
+class _Scrubber extends ConsumerStatefulWidget {
+  const _Scrubber();
+
+  @override
+  ConsumerState<_Scrubber> createState() => _ScrubberState();
+}
+
+class _ScrubberState extends ConsumerState<_Scrubber> {
+  double? _dragValue;
+
+  @override
+  Widget build(BuildContext context) {
+    final position = ref.watch(positionProvider).value ?? Duration.zero;
+    final duration =
+        ref.watch(playerSnapshotProvider).value?.duration ??
+        ref.watch(nowPlayingProvider).value?.episode.duration;
+    final totalMs = (duration?.inMilliseconds ?? 0).toDouble();
+    final value = _dragValue ?? position.inMilliseconds.toDouble();
+    final shown = Duration(milliseconds: value.round());
+    final labelStyle = context.text.labelMedium?.copyWith(
+      fontFeatures: tabular,
+      color: context.colors.onSurfaceVariant,
+    );
+    return RepaintBoundary(
+      child: Column(
+        children: [
+          Slider(
+            value: totalMs <= 0 ? 0 : value.clamp(0, totalMs),
+            max: totalMs <= 0 ? 1 : totalMs,
+            onChangeStart: totalMs <= 0
+                ? null
+                : (v) {
+                    unawaited(AppHaptics.selectionClick());
+                    setState(() => _dragValue = v);
+                  },
+            onChanged: totalMs <= 0
+                ? null
+                : (v) => setState(() => _dragValue = v),
+            onChangeEnd: totalMs <= 0
+                ? null
+                : (v) {
+                    setState(() => _dragValue = null);
+                    unawaited(
+                      ref
+                          .read(playerControllerProvider.notifier)
+                          .seekTo(Duration(milliseconds: v.round())),
+                    );
+                  },
+            semanticFormatterCallback: (v) =>
+                '${formatMinutes(Duration(milliseconds: v.round()))} of '
+                '${duration == null ? 'unknown' : formatMinutes(duration)}',
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(formatClock(shown), style: labelStyle),
+                Text(
+                  duration == null ? '--:--' : formatClock(shown - duration),
+                  style: labelStyle,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -4,15 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pod_cast_app/core/network/http_providers.dart';
 import 'package:pod_cast_app/features/discover/presentation/discover_providers.dart';
+import 'package:pod_cast_app/features/podcast/presentation/podcast_screen.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 import '../../helpers/fakes.dart';
 import '../../helpers/pump_app.dart';
-
-Future<void> settle(WidgetTester tester) async {
-  await tester.pump();
-  await tester.pump(const Duration(seconds: 1));
-}
 
 void main() {
   group('Home', () {
@@ -43,7 +39,7 @@ void main() {
     testWidgets('tapping a chart entry resolves the feed and opens it', (
       tester,
     ) async {
-      final container = await pumpApp(
+      await pumpApp(
         tester,
         itunes: FakeItunesApi(
           charts: Ok([chartEntry(1)]),
@@ -53,9 +49,9 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Chart 1').first);
       await settle(tester);
-      final uri = routerOf(container).routerDelegate.currentConfiguration.uri;
-      expect(uri.path, '/podcast');
-      expect(uri.queryParameters['feedUrl'], 'https://feeds.test/1.xml');
+      final screen = tester.widget<PodcastScreen>(find.byType(PodcastScreen));
+      expect(screen.feedUrl, 'https://feeds.test/1.xml');
+      expect(screen.hint?.itunesId, 1);
     });
   });
 
@@ -126,9 +122,6 @@ void main() {
     expect(find.text('Daily News'), findsOneWidget);
     await tester.tap(find.text('Daily News'));
     await settle(tester);
-    expect(
-      routerOf(container).routerDelegate.currentConfiguration.uri.path,
-      '/podcast',
-    );
+    expect(find.byType(PodcastScreen), findsOneWidget);
   });
 }

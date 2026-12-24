@@ -1,12 +1,20 @@
+import 'package:audio_service/audio_service.dart';
+import 'package:audio_session/audio_session.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/app.dart';
 import 'package:pod_cast_app/core/database/app_database.dart';
 import 'package:pod_cast_app/core/database/database_providers.dart';
+import 'package:pod_cast_app/core/database/table_change_bus.dart';
 import 'package:pod_cast_app/core/logging/log.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
+import 'package:pod_cast_app/features/player/data/podcast_audio_handler.dart';
+import 'package:pod_cast_app/features/player/data/sqflite_progress_store.dart';
+import 'package:pod_cast_app/features/player/domain/progress_store.dart';
+import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Initializes services, then runs the app.
@@ -18,16 +26,59 @@ Future<void> bootstrap() async {
     cacheOptions: const SharedPreferencesWithCacheOptions(),
   );
   final db = await AppDatabase.open();
+  final bus = TableChangeBus();
+  final appPrefs = AppPreferences(SharedPrefsKeyValueStore(prefs));
+  final engine = await _initAudio(SqfliteProgressStore(db, bus), appPrefs);
   runApp(
     ProviderScope(
       retry: (_, _) => null,
       overrides: [
-        appPreferencesProvider.overrideWithValue(
-          AppPreferences(SharedPrefsKeyValueStore(prefs)),
-        ),
+        appPreferencesProvider.overrideWithValue(appPrefs),
         databaseProvider.overrideWithValue(db),
+        tableChangeBusProvider.overrideWithValue(bus),
+        playbackEngineProvider.overrideWithValue(engine),
       ],
       child: const PodcastApp(),
     ),
   );
 }
+
+/// Audio session (ducking, interruptions, becoming-noisy pause) and the
+/// audio_service handler. Called exactly once.
+Future<PodcastAudioHandler> _initAudio(
+  ProgressStore store,
+  AppPreferences prefs,
+) async {
+  PodcastAudioHandler create() => PodcastAudioHandler(
+    progressStore: store,
+    skipForward: () => Duration(seconds: prefs.skipForwardSeconds),
+    skipBack: () => Duration(seconds: prefs.skipBackSeconds),
+  );
+  try {
+    final session = await AudioSession.instance;
+    await session.configure(const AudioSessionConfiguration.speech());
+  } on Object catch (e) {
+    _log.warning('Audio session setup failed', e);
+  }
+  try {
+    return await AudioService.init(
+      builder: create,
+      config: const AudioServiceConfig(
+        androidNotificationChannelId:
+            'com.mazivanhanga.tanaka.pod_cast_app.playback',
+        androidNotificationChannelName: 'Playback',
+        androidNotificationIcon: 'mipmap/ic_launcher',
+        androidNotificationOngoing: true,
+        androidStopForegroundOnPause: true,
+        fastForwardInterval: Duration(seconds: 30),
+        rewindInterval: Duration(seconds: 10),
+      ),
+    );
+  } on Object catch (e) {
+    // Playback still works in the foreground without the service.
+    _log.severe('AudioService.init failed', e);
+    return create();
+  }
+}
+
+final _log = Logger('bootstrap');

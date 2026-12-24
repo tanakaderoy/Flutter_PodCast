@@ -4,11 +4,6 @@ import 'package:pod_cast_app/core/preferences/key_value_store.dart';
 
 import '../helpers/pump_app.dart';
 
-Future<void> settle(WidgetTester tester) async {
-  await tester.pump();
-  await tester.pump(const Duration(seconds: 1));
-}
-
 void main() {
   testWidgets('shell shows 4 destinations', (tester) async {
     await pumpApp(tester);

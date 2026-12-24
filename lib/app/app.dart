@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,13 +7,44 @@ import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/theme/app_theme.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 
 /// App root: theme (brand or wallpaper colors), router.
-class PodcastApp extends ConsumerWidget {
+class PodcastApp extends ConsumerStatefulWidget {
   const PodcastApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PodcastApp> createState() => _PodcastAppState();
+}
+
+class _PodcastAppState extends ConsumerState<PodcastApp> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // Persist the listening position whenever the app leaves the foreground,
+    // independent of whether playback continues.
+    _lifecycle = AppLifecycleListener(
+      onPause: _saveProgress,
+      onDetach: _saveProgress,
+    );
+  }
+
+  void _saveProgress() {
+    unawaited(ref.read(playerControllerProvider.notifier).saveProgressNow());
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Restores the last episode (paused) on launch.
+    ref.watch(playerControllerProvider);
     final appearance = ref.watch(appearanceProvider);
     final router = ref.watch(routerProvider);
     final reduceMotion = WidgetsBinding
@@ -24,7 +57,7 @@ class PodcastApp extends ConsumerWidget {
         ? t.copyWith(pageTransitionsTheme: reducedMotionPageTransitions)
         : t;
 
-    Widget build(Color? lightSeed, Color? darkSeed) => MaterialApp.router(
+    Widget app(Color? lightSeed, Color? darkSeed) => MaterialApp.router(
       title: 'Podcasts',
       debugShowCheckedModeBanner: false,
       themeMode: appearance.themeMode,
@@ -41,10 +74,10 @@ class PodcastApp extends ConsumerWidget {
     );
 
     // Only touch the dynamic color plugin when the user opted in.
-    if (!appearance.useWallpaperColors) return build(null, null);
+    if (!appearance.useWallpaperColors) return app(null, null);
     return DynamicColorBuilder(
       builder: (lightDynamic, darkDynamic) =>
-          build(lightDynamic?.primary, darkDynamic?.primary),
+          app(lightDynamic?.primary, darkDynamic?.primary),
     );
   }
 }

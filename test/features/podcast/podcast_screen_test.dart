@@ -9,11 +9,6 @@ import '../../helpers/pump_app.dart';
 
 const feed = 'https://feeds.test/show.xml';
 
-Future<void> settle(WidgetTester tester) async {
-  await tester.pump();
-  await tester.pump(const Duration(seconds: 1));
-}
-
 void main() {
   testWidgets('shows header and episodes; refreshes when stale', (
     tester,

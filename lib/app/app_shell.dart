@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:pod_cast_app/features/player/presentation/mini_player.dart';
 
 /// Hosts the destinations, the mini-player slot and the navigation bar/rail.
 class AppShell extends ConsumerWidget {
@@ -68,12 +69,12 @@ class AppShell extends ConsumerWidget {
   }
 }
 
-/// Where the mini-player lives; replaced by the player feature.
+/// Where the mini-player lives.
 class MiniPlayerSlot extends StatelessWidget {
   const MiniPlayerSlot({super.key});
 
   @override
-  Widget build(BuildContext context) => const SizedBox.shrink();
+  Widget build(BuildContext context) => const MiniPlayer();
 }
 
 /// Keeps every branch alive (Offstage + TickerMode) and fades/scales the

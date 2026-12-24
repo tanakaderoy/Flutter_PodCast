@@ -8,6 +8,7 @@ import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/network/http_providers.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
+import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 
 import 'fakes.dart';
@@ -20,12 +21,15 @@ Future<ProviderContainer> pumpApp(
   KeyValueStore? store,
   FakeItunesApi? itunes,
   FakePodcastRepository? podcasts,
+  FakePlaybackEngine? engine,
+  FakeProgressStore? progress,
   Size size = const Size(412, 892),
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final container = ProviderContainer.test(
+    retry: (_, _) => null,
     overrides: [
       appPreferencesProvider.overrideWithValue(
         AppPreferences(store ?? InMemoryKeyValueStore(onboardingDone: true)),
@@ -34,6 +38,8 @@ Future<ProviderContainer> pumpApp(
       podcastRepositoryProvider.overrideWithValue(
         podcasts ?? FakePodcastRepository(),
       ),
+      playbackEngineProvider.overrideWithValue(engine ?? FakePlaybackEngine()),
+      progressStoreProvider.overrideWithValue(progress ?? FakeProgressStore()),
       ...overrides,
     ],
   );
@@ -49,3 +55,11 @@ Future<ProviderContainer> pumpApp(
 
 /// The app's router, for navigation in tests.
 GoRouter routerOf(ProviderContainer c) => c.read(routerProvider);
+
+/// Lets async work, route transitions and AnimatedSwitcher cross-fades finish
+/// (an outgoing child is removed one frame after its animation ends).
+Future<void> settle(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  await tester.pump();
+}

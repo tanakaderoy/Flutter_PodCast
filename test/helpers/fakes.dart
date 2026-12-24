@@ -1,6 +1,9 @@
 // Fakes shared by widget and provider tests; grows with each feature.
 import 'dart:async';
 
+import 'package:pod_cast_app/features/player/domain/now_playing.dart';
+import 'package:pod_cast_app/features/player/domain/playback_engine.dart';
+import 'package:pod_cast_app/features/player/domain/progress_store.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 import 'package:podcast_core/podcast_core.dart';
 
@@ -121,3 +124,105 @@ Episode testEpisode(String feedUrl, int n) => Episode(
   duration: const Duration(minutes: 30),
   publishedAt: DateTime.utc(2026, 1, n),
 );
+
+/// [PlaybackEngine] backed by StreamControllers; records calls.
+class FakePlaybackEngine implements PlaybackEngine {
+  final _snapshots = StreamController<PlayerSnapshot>.broadcast();
+  final _now = StreamController<NowPlaying?>.broadcast();
+  final _position = StreamController<Duration>.broadcast();
+  final calls = <String>[];
+  NowPlaying? _current;
+  PlayerSnapshot _snapshot = PlayerSnapshot.idle;
+  Duration? lastStartAt;
+  bool? lastAutoplay;
+
+  void emit(PlayerSnapshot s) {
+    _snapshot = s;
+    _snapshots.add(s);
+  }
+
+  @override
+  Stream<PlayerSnapshot> get snapshots async* {
+    yield _snapshot;
+    yield* _snapshots.stream;
+  }
+
+  @override
+  Stream<NowPlaying?> get nowPlaying async* {
+    yield _current;
+    yield* _now.stream;
+  }
+
+  @override
+  Stream<Duration> get position => _position.stream;
+
+  @override
+  NowPlaying? get currentNowPlaying => _current;
+
+  @override
+  PlayerSnapshot get currentSnapshot => _snapshot;
+
+  @override
+  Future<void> playEpisode(
+    Episode episode, {
+    Podcast? podcast,
+    Duration? startAt,
+    bool autoplay = true,
+  }) async {
+    calls.add('playEpisode:${episode.id}');
+    lastStartAt = startAt;
+    lastAutoplay = autoplay;
+    _current = NowPlaying(episode: episode, podcast: podcast);
+    _now.add(_current);
+    emit(_snapshot.copyWith(playing: autoplay, position: startAt));
+  }
+
+  @override
+  Future<void> play() async {
+    calls.add('play');
+    emit(_snapshot.copyWith(playing: true));
+  }
+
+  @override
+  Future<void> pause() async {
+    calls.add('pause');
+    emit(_snapshot.copyWith(playing: false));
+  }
+
+  @override
+  Future<void> stop() async => calls.add('stop');
+
+  @override
+  Future<void> seek(Duration position) async => calls.add('seek:$position');
+
+  @override
+  Future<void> seekBy(Duration delta) async => calls.add('seekBy:$delta');
+
+  @override
+  Future<void> saveProgress() async => calls.add('save');
+
+  @override
+  Future<void> setSpeed(double speed) async {}
+
+  @override
+  Future<void> setSkipSilence(bool enabled) async {}
+
+  @override
+  Future<void> setVolumeBoost(bool enabled) async {}
+}
+
+/// In-memory [ProgressStore].
+class FakeProgressStore implements ProgressStore {
+  final states = <String, EpisodeState>{};
+  (Episode, Podcast?, EpisodeState)? last;
+
+  @override
+  Future<EpisodeState?> load(String episodeId) async => states[episodeId];
+
+  @override
+  Future<void> save(EpisodeState state) async =>
+      states[state.episodeId] = state;
+
+  @override
+  Future<(Episode, Podcast?, EpisodeState)?> lastPlayed() async => last;
+}

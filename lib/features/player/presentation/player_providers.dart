@@ -1,0 +1,116 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:logging/logging.dart';
+import 'package:pod_cast_app/core/database/database_providers.dart';
+import 'package:pod_cast_app/features/player/data/sqflite_progress_store.dart';
+import 'package:pod_cast_app/features/player/domain/now_playing.dart';
+import 'package:pod_cast_app/features/player/domain/playback_engine.dart';
+import 'package:pod_cast_app/features/player/domain/progress_policy.dart';
+import 'package:pod_cast_app/features/player/domain/progress_store.dart';
+import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
+import 'package:pod_cast_app/ui/components/episode_row.dart';
+
+/// The audio handler, created once by `AudioService.init` in bootstrap.
+final playbackEngineProvider = Provider<PlaybackEngine>(
+  (ref) => throw UnimplementedError('playbackEngineProvider not overridden'),
+);
+
+final progressStoreProvider = Provider<ProgressStore>(
+  (ref) => SqfliteProgressStore(
+    ref.watch(databaseProvider),
+    ref.watch(tableChangeBusProvider),
+  ),
+);
+
+final playerSnapshotProvider = StreamProvider<PlayerSnapshot>(
+  (ref) => ref.watch(playbackEngineProvider).snapshots,
+);
+
+final nowPlayingProvider = StreamProvider<NowPlaying?>(
+  (ref) => ref.watch(playbackEngineProvider).nowPlaying,
+);
+
+final positionProvider = StreamProvider<Duration>(
+  (ref) => ref.watch(playbackEngineProvider).position,
+);
+
+/// Play status of one episode as shown by rows and buttons.
+final episodePlayStatusProvider = Provider.family<EpisodePlayStatus, String>((
+  ref,
+  episodeId,
+) {
+  final now = ref.watch(nowPlayingProvider).value;
+  if (now?.episode.id != episodeId) return EpisodePlayStatus.idle;
+  final playing = ref.watch(playerSnapshotProvider).value?.playing ?? false;
+  return playing ? EpisodePlayStatus.playing : EpisodePlayStatus.paused;
+});
+
+final playerControllerProvider = NotifierProvider<PlayerController, void>(
+  PlayerController.new,
+);
+
+/// Commands for playback. Restores the last episode (paused) on first use.
+class PlayerController extends Notifier<void> {
+  static final _log = Logger('PlayerController');
+
+  /// Completes once the restore attempt has finished (tests).
+  late Future<void> restored;
+
+  PlaybackEngine get _engine => ref.read(playbackEngineProvider);
+
+  @override
+  void build() {
+    restored = _restoreLast();
+  }
+
+  Future<void> _restoreLast() async {
+    try {
+      if (_engine.currentNowPlaying != null) return;
+      final last = await ref.read(progressStoreProvider).lastPlayed();
+      if (last == null) return;
+      final (episode, podcast, state) = last;
+      await _engine.playEpisode(
+        episode,
+        podcast: podcast,
+        startAt: ProgressPolicy.resumeAt(
+          saved: state.position,
+          played: state.played,
+        ),
+        autoplay: false,
+      );
+    } on Object catch (e) {
+      _log.warning('Restoring last episode failed', e);
+    }
+  }
+
+  /// Loads and plays [episodeId], resuming from its saved position.
+  Future<void> playEpisode(String episodeId) async {
+    final repo = ref.read(podcastRepositoryProvider);
+    final episode = await repo.episode(episodeId);
+    if (episode == null) return;
+    final podcast = await repo.podcast(episode.feedUrl);
+    final state = await ref.read(progressStoreProvider).load(episodeId);
+    await _engine.playEpisode(
+      episode,
+      podcast: podcast,
+      startAt: ProgressPolicy.resumeAt(
+        saved: state?.position,
+        played: state?.played ?? false,
+      ),
+    );
+  }
+
+  /// Play/pause [episodeId] if it is loaded, otherwise start it.
+  Future<void> toggleEpisode(String episodeId) {
+    if (_engine.currentNowPlaying?.episode.id == episodeId) return toggle();
+    return playEpisode(episodeId);
+  }
+
+  Future<void> toggle() =>
+      _engine.currentSnapshot.playing ? _engine.pause() : _engine.play();
+
+  Future<void> seekBy(Duration delta) => _engine.seekBy(delta);
+
+  Future<void> seekTo(Duration position) => _engine.seek(position);
+
+  Future<void> saveProgressNow() => _engine.saveProgress();
+}

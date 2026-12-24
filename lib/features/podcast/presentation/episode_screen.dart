@@ -5,6 +5,7 @@ import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/utils/format_duration.dart';
 import 'package:pod_cast_app/core/widgets/async_value_view.dart';
+import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/podcast/presentation/episode_actions.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
@@ -87,7 +88,8 @@ class _EpisodeBody extends ConsumerWidget {
         Align(
           alignment: Alignment.centerLeft,
           child: FilledButton.icon(
-            onPressed: () => ref.read(episodeActionsProvider).togglePlay(e.id),
+            onPressed: () =>
+                ref.read(playerControllerProvider.notifier).toggleEpisode(e.id),
             icon: Icon(
               status == EpisodePlayStatus.playing
                   ? Icons.pause_rounded

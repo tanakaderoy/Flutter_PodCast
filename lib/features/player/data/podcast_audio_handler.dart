@@ -1,0 +1,314 @@
+import 'dart:async';
+
+import 'package:audio_service/audio_service.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:logging/logging.dart';
+import 'package:pod_cast_app/features/player/domain/now_playing.dart';
+import 'package:pod_cast_app/features/player/domain/playback_engine.dart';
+import 'package:pod_cast_app/features/player/domain/progress_policy.dart';
+import 'package:pod_cast_app/features/player/domain/progress_store.dart';
+import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
+import 'package:podcast_core/podcast_core.dart';
+
+/// Returns a local file for a downloaded episode (#8); foundation: none.
+typedef LocalFileResolver = Future<String?> Function(String episodeId);
+
+/// Next episode to auto-play on completion (#7); foundation: none.
+typedef NextInQueue = Future<Episode?> Function();
+
+/// One just_audio player exposed to the OS through audio_service
+/// (notification, lock screen, headset buttons) and to the app as a
+/// [PlaybackEngine].
+class PodcastAudioHandler extends BaseAudioHandler
+    with SeekHandler
+    implements PlaybackEngine {
+  PodcastAudioHandler({
+    required ProgressStore progressStore,
+    required Duration Function() skipForward,
+    required Duration Function() skipBack,
+    LocalFileResolver? localFiles,
+    NextInQueue? nextInQueue,
+    DateTime Function()? clock,
+    AudioPlayer? player,
+  }) : _store = progressStore,
+       _skipForward = skipForward,
+       _skipBack = skipBack,
+       _localFiles = localFiles,
+       _nextInQueue = nextInQueue,
+       _clock = clock ?? DateTime.now,
+       _player = player ?? AudioPlayer() {
+    _subs.add(_player.playbackEventStream.listen(_onEvent, onError: _onError));
+    _subs.add(_player.playingStream.listen((_) => _onEvent(null)));
+    _subs.add(_player.speedStream.listen((_) => _onEvent(null)));
+    _subs.add(_player.durationStream.listen(_onDuration));
+    _subs.add(
+      _player.processingStateStream.listen((s) {
+        if (s == ProcessingState.completed) unawaited(_onCompleted());
+      }),
+    );
+    _subs.add(
+      _player.positionStream.listen((_) {
+        if (_player.playing) unawaited(_maybeSave());
+      }),
+    );
+  }
+
+  static final _log = Logger('PodcastAudioHandler');
+
+  final ProgressStore _store;
+  final Duration Function() _skipForward;
+  final Duration Function() _skipBack;
+  final LocalFileResolver? _localFiles;
+  final NextInQueue? _nextInQueue;
+  final DateTime Function() _clock;
+  final AudioPlayer _player;
+  final _subs = <StreamSubscription<Object?>>[];
+
+  final _snapshots = StreamController<PlayerSnapshot>.broadcast();
+  final _nowPlaying = StreamController<NowPlaying?>.broadcast();
+  NowPlaying? _current;
+  PlayerSnapshot _snapshot = PlayerSnapshot.idle;
+  DateTime? _lastSave;
+
+  // ---- PlaybackEngine -----------------------------------------------------
+
+  @override
+  Stream<PlayerSnapshot> get snapshots async* {
+    yield _snapshot;
+    yield* _snapshots.stream;
+  }
+
+  @override
+  Stream<Duration> get position => _player.positionStream;
+
+  @override
+  Stream<NowPlaying?> get nowPlaying async* {
+    yield _current;
+    yield* _nowPlaying.stream;
+  }
+
+  @override
+  NowPlaying? get currentNowPlaying => _current;
+
+  @override
+  PlayerSnapshot get currentSnapshot => _snapshot;
+
+  @override
+  Future<void> playEpisode(
+    Episode episode, {
+    Podcast? podcast,
+    Duration? startAt,
+    bool autoplay = true,
+  }) async {
+    await saveProgress();
+    _current = NowPlaying(episode: episode, podcast: podcast);
+    _nowPlaying.add(_current);
+    final art = SafeUrl.parseHttps(episode.artworkUrl ?? podcast?.artworkUrl);
+    mediaItem.add(
+      MediaItem(
+        id: episode.id,
+        title: episode.title,
+        album: podcast?.title,
+        artist: podcast?.author,
+        artUri: art,
+        duration: episode.duration,
+        extras: {'feedUrl': episode.feedUrl},
+      ),
+    );
+    final local = await _localFiles?.call(episode.id);
+    final source = local != null
+        ? AudioSource.file(local)
+        : AudioSource.uri(Uri.parse(episode.audioUrl));
+    try {
+      await _player.setAudioSource(source, initialPosition: startAt);
+    } on Exception catch (e) {
+      _log.warning('Could not load episode audio', e);
+      rethrow;
+    }
+    if (autoplay) await play();
+  }
+
+  @override
+  Future<void> play() async {
+    _lastSave = _clock();
+    unawaited(_player.play());
+  }
+
+  @override
+  Future<void> pause() async {
+    await _player.pause();
+    await saveProgress();
+  }
+
+  @override
+  Future<void> stop() async {
+    await saveProgress();
+    await _player.stop();
+    await super.stop();
+  }
+
+  @override
+  Future<void> seek(Duration position) async {
+    await _player.seek(position);
+    await saveProgress();
+  }
+
+  @override
+  Future<void> seekBy(Duration delta) async {
+    var target = _player.position + delta;
+    if (target < Duration.zero) target = Duration.zero;
+    final d = _player.duration;
+    if (d != null && target > d) target = d;
+    await seek(target);
+  }
+
+  @override
+  Future<void> fastForward() => seekBy(_skipForward());
+
+  @override
+  Future<void> rewind() => seekBy(-_skipBack());
+
+  @override
+  Future<void> setSpeed(double speed) => _player.setSpeed(speed);
+
+  @override
+  Future<void> setSkipSilence(bool enabled) =>
+      _player.setSkipSilenceEnabled(enabled);
+
+  @override
+  Future<void> setVolumeBoost(bool enabled) async {
+    // Needs an AndroidLoudnessEnhancer pipeline; arrives with #10.
+  }
+
+  @override
+  Future<void> onTaskRemoved() async {
+    await pause();
+  }
+
+  @override
+  Future<void> saveProgress() async {
+    final now = _current;
+    if (now == null) return;
+    final position = _player.position;
+    final duration = _player.duration ?? now.episode.duration;
+    final played = ProgressPolicy.isPlayed(
+      position: position,
+      duration: duration,
+    );
+    await _write(now, played ? Duration.zero : position, duration, played);
+  }
+
+  // ---- internals ------------------------------------------------------------
+
+  Future<void> _write(
+    NowPlaying now,
+    Duration position,
+    Duration? duration,
+    bool played,
+  ) async {
+    final t = _clock().toUtc();
+    _lastSave = t;
+    try {
+      await _store.save(
+        EpisodeState(
+          episodeId: now.episode.id,
+          feedUrl: now.episode.feedUrl,
+          position: position,
+          duration: duration,
+          played: played,
+          lastPlayedAt: t,
+          updatedAt: t,
+        ),
+      );
+    } on Exception catch (e) {
+      _log.warning('Saving progress failed', e);
+    }
+  }
+
+  Future<void> _maybeSave() async {
+    if (ProgressPolicy.shouldSave(_lastSave, _clock().toUtc())) {
+      await saveProgress();
+    }
+  }
+
+  Future<void> _onCompleted() async {
+    final now = _current;
+    if (now == null) return;
+    await _write(now, Duration.zero, _player.duration, true);
+    final next = await _nextInQueue?.call();
+    if (next != null) {
+      await playEpisode(next);
+    } else {
+      await _player.pause();
+      await _player.seek(Duration.zero);
+    }
+  }
+
+  void _onDuration(Duration? d) {
+    final item = mediaItem.value;
+    if (d != null && item != null && item.duration != d) {
+      mediaItem.add(item.copyWith(duration: d));
+    }
+    _onEvent(null);
+  }
+
+  void _onError(Object e, StackTrace s) {
+    _log.warning('Playback error', e);
+  }
+
+  void _onEvent(PlaybackEvent? _) {
+    final playing = _player.playing;
+    final processing = switch (_player.processingState) {
+      ProcessingState.idle => PlayerProcessing.idle,
+      ProcessingState.loading => PlayerProcessing.loading,
+      ProcessingState.buffering => PlayerProcessing.buffering,
+      ProcessingState.ready => PlayerProcessing.ready,
+      ProcessingState.completed => PlayerProcessing.completed,
+    };
+    _snapshot = PlayerSnapshot(
+      playing: playing,
+      processing: processing,
+      position: _player.position,
+      buffered: _player.bufferedPosition,
+      duration: _player.duration,
+      speed: _player.speed,
+    );
+    _snapshots.add(_snapshot);
+    playbackState.add(
+      playbackState.value.copyWith(
+        controls: [
+          MediaControl.rewind,
+          if (playing) MediaControl.pause else MediaControl.play,
+          MediaControl.fastForward,
+        ],
+        systemActions: const {
+          MediaAction.seek,
+          MediaAction.seekForward,
+          MediaAction.seekBackward,
+        },
+        androidCompactActionIndices: const [0, 1, 2],
+        processingState: switch (processing) {
+          PlayerProcessing.idle => AudioProcessingState.idle,
+          PlayerProcessing.loading => AudioProcessingState.loading,
+          PlayerProcessing.buffering => AudioProcessingState.buffering,
+          PlayerProcessing.ready => AudioProcessingState.ready,
+          PlayerProcessing.completed => AudioProcessingState.completed,
+        },
+        playing: playing,
+        updatePosition: _player.position,
+        bufferedPosition: _player.bufferedPosition,
+        speed: _player.speed,
+      ),
+    );
+  }
+
+  /// Releases the player (tests / hot restart).
+  Future<void> dispose() async {
+    for (final s in _subs) {
+      await s.cancel();
+    }
+    await _snapshots.close();
+    await _nowPlaying.close();
+    await _player.dispose();
+  }
+}
