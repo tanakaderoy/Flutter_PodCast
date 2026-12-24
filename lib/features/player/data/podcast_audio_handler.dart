@@ -24,17 +24,13 @@ class PodcastAudioHandler extends BaseAudioHandler
     implements PlaybackEngine {
   PodcastAudioHandler({
     required ProgressStore progressStore,
-    required Duration Function() skipForward,
-    required Duration Function() skipBack,
-    LocalFileResolver? localFiles,
-    NextInQueue? nextInQueue,
+    required this._skipForward,
+    required this._skipBack,
+    this._localFiles,
+    this._nextInQueue,
     DateTime Function()? clock,
     AudioPlayer? player,
   }) : _store = progressStore,
-       _skipForward = skipForward,
-       _skipBack = skipBack,
-       _localFiles = localFiles,
-       _nextInQueue = nextInQueue,
        _clock = clock ?? DateTime.now,
        _player = player ?? AudioPlayer() {
     _subs.add(_player.playbackEventStream.listen(_onEvent, onError: _onError));

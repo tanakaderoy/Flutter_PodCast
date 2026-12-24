@@ -24,7 +24,7 @@ class MiniPlayer extends ConsumerWidget {
       switchOutCurve: Easing.emphasizedAccelerate,
       transitionBuilder: (child, animation) => SizeTransition(
         sizeFactor: animation,
-        axisAlignment: -1,
+        alignment: Alignment.topCenter,
         child: SlideTransition(
           position: Tween(
             begin: const Offset(0, 1),

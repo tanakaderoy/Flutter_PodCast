@@ -129,7 +129,6 @@ Episode testEpisode(String feedUrl, int n) => Episode(
 class FakePlaybackEngine implements PlaybackEngine {
   final _snapshots = StreamController<PlayerSnapshot>.broadcast();
   final _now = StreamController<NowPlaying?>.broadcast();
-  final _position = StreamController<Duration>.broadcast();
   final calls = <String>[];
   NowPlaying? _current;
   PlayerSnapshot _snapshot = PlayerSnapshot.idle;
@@ -154,7 +153,7 @@ class FakePlaybackEngine implements PlaybackEngine {
   }
 
   @override
-  Stream<Duration> get position => _position.stream;
+  Stream<Duration> get position => const Stream.empty();
 
   @override
   NowPlaying? get currentNowPlaying => _current;
