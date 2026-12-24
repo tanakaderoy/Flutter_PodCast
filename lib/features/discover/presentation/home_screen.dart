@@ -26,7 +26,7 @@ class HomeScreen extends ConsumerWidget {
         onRetry: () => ref.invalidate(topChartsProvider),
         data: (entries) => RefreshIndicator(
           onRefresh: () async {
-            await AppHaptics.lightImpact();
+            unawaited(AppHaptics.lightImpact());
             return ref.refresh(topChartsProvider.future);
           },
           child: _ChartsView(entries: entries, controller: controller),

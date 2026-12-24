@@ -55,7 +55,7 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
   }
 
   Future<void> _pullToRefresh() async {
-    await AppHaptics.lightImpact();
+    unawaited(AppHaptics.lightImpact());
     final result = await ref
         .read(podcastRepositoryProvider)
         .refresh(widget.feedUrl);
@@ -172,10 +172,10 @@ class _Header extends ConsumerWidget {
     final library = ref.read(libraryControllerProvider);
     final messenger = ScaffoldMessenger.of(context);
     if (subscribed) {
-      await AppHaptics.lightImpact();
+      unawaited(AppHaptics.lightImpact());
       await library.unsubscribe(feedUrl);
     } else {
-      await AppHaptics.mediumImpact();
+      unawaited(AppHaptics.mediumImpact());
       await library.subscribe(podcast);
       messenger.showSnackBar(
         SnackBar(content: Text('Following ${podcast.title}')),
