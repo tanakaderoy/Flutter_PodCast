@@ -423,6 +423,27 @@ void main() {
       );
     });
 
+    test('previousChapter steps back past duplicate start times', () {
+      final list = ChapterList(
+        chapters: const [
+          Chapter(start: Duration.zero, title: 'A'),
+          Chapter(start: Duration(seconds: 30), title: 'B'),
+          Chapter(start: Duration(seconds: 30), title: 'C'),
+        ],
+      );
+      expect(list.previousChapter(const Duration(seconds: 30))?.title, 'A');
+      expect(list.previousChapter(const Duration(seconds: 32))?.title, 'A');
+      expect(list.previousChapter(const Duration(seconds: 40))?.title, 'C');
+
+      final atZero = ChapterList(
+        chapters: const [
+          Chapter(start: Duration.zero, title: 'A'),
+          Chapter(start: Duration.zero, title: 'B'),
+        ],
+      );
+      expect(atZero.previousChapter(Duration.zero), isNull);
+    });
+
     test('ChapterList equality, hashCode and toString', () {
       final a = ChapterList(
         chapters: const [Chapter(start: Duration.zero, title: 'A')],

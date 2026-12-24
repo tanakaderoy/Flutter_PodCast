@@ -98,7 +98,12 @@ final class ChapterList {
     final inside = end == null || position < end;
     if (inside) {
       if (position - current.start > restartThreshold) return current;
-      return idx > 0 ? list[idx - 1] : null;
+      // Step past chapters sharing this start: seeking to one goes nowhere.
+      var i = idx - 1;
+      while (i >= 0 && list[i].start == current.start) {
+        i--;
+      }
+      return i >= 0 ? list[i] : null;
     }
     return current;
   }
