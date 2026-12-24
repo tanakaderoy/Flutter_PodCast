@@ -4,11 +4,12 @@ Tracking issue: [#18 Roadmap: modernized podcast app](https://github.com/tanakad
 
 ## Vision
 
-A fast, private, **offline-first** podcast player that needs no account and no backend. You open it,
+A fast, private, **offline-first** podcast player that needs no account and no custom backend. You open it,
 find a show, hit play, and it keeps your place, your queue and your downloads on your device.
 It should feel as reliable as the platform defaults (Apple Podcasts, Google Podcasts' successors)
 and offer the power-listener features of Pocket Casts/Overcast/AntennaPod (speed, sleep timer,
 auto-download, OPML), plus open-standard Podcasting 2.0 features (chapters, transcripts).
+Signing in with Google is **optional**: it backs up and syncs your library across devices via Firebase.
 
 ## Target user
 
@@ -25,13 +26,15 @@ auto-download, OPML), plus open-standard Podcasting 2.0 features (chapters, tran
 | Podcast detail | RSS parsed with `webfeed` on every open | No caching, no search, no offline |
 | Library | "Favorites" stored in Firestore under the user's email | Requires Google login + network; vendor lock-in |
 | Playback | `audioplayers` + `audio_service` 0.6, full-screen player route, 10 s skip | No mini player, fragile background, no resume, no queue, no speed |
-| Account | Firebase Auth / Google Sign-In | Unnecessary friction for a local-first app |
+| Account | Firebase Auth / Google Sign-In, **required** to use the library | Kept, but made optional (sync/backup only, #19) |
 | Downloads, settings, sleep timer, OPML | None | - |
 
 ## Product principles
 
 1. **Offline-first.** The local DB is the source of truth; every screen renders without network.
-2. **No backend, no account.** Only public, keyless endpoints (iTunes Search/Lookup, Apple charts, podcast RSS feeds).
+2. **No custom backend; account optional.** Only public, keyless endpoints (iTunes Search/Lookup, Apple charts,
+   podcast RSS feeds) plus managed Firebase (Auth + Cloud Firestore) for optional Google sign-in sync. The app is
+   fully usable signed out.
 3. **Never lose the listener's place.** Position, played state, queue and downloads persist across kills/reboots.
 4. **Respect the device.** Bounded background work, Wi-Fi-only downloads by default, clear storage controls.
 5. **Open standards.** RSS, OPML, Podcasting 2.0 namespace; easy to leave.
@@ -60,16 +63,17 @@ and a new-episodes feed. Shippable as a 1.0 on its own.
 ### M2 - Power listener
 
 Goal: the controls and automation that make people stay: speed, sleep timer, settings, auto-download,
-migration in/out, and richer show notes.
+optional Google sign-in with cloud sync, migration in/out, and richer show notes.
 
 | Order | Issue | Title | Priority | Area |
 |---|---|---|---|---|
 | 9 | [#10](https://github.com/tanakaderoy/Flutter_PodCast/issues/10) | Playback speed, skip silence and volume boost | P1 | playback |
 | 10 | [#11](https://github.com/tanakaderoy/Flutter_PodCast/issues/11) | Sleep timer | P1 | playback |
 | 11 | [#12](https://github.com/tanakaderoy/Flutter_PodCast/issues/12) | Settings screen: theme, playback and storage preferences | P1 | settings |
-| 12 | [#13](https://github.com/tanakaderoy/Flutter_PodCast/issues/13) | Auto-download new episodes and automatic storage cleanup | P1 | downloads, settings |
-| 13 | [#14](https://github.com/tanakaderoy/Flutter_PodCast/issues/14) | OPML import and export | P1 | library |
-| 14 | [#15](https://github.com/tanakaderoy/Flutter_PodCast/issues/15) | Clickable timestamps in show notes and share episode at timestamp | P2 | playback |
+| 12 | [#19](https://github.com/tanakaderoy/Flutter_PodCast/issues/19) | Optional Google sign-in with cloud backup & sync of subscriptions and progress | P1 | library, settings |
+| 13 | [#13](https://github.com/tanakaderoy/Flutter_PodCast/issues/13) | Auto-download new episodes and automatic storage cleanup | P1 | downloads, settings |
+| 14 | [#14](https://github.com/tanakaderoy/Flutter_PodCast/issues/14) | OPML import and export | P1 | library |
+| 15 | [#15](https://github.com/tanakaderoy/Flutter_PodCast/issues/15) | Clickable timestamps in show notes and share episode at timestamp | P2 | playback |
 
 ### M3 - Delight
 
@@ -77,8 +81,8 @@ Goal: Podcasting 2.0 features that differentiate the app.
 
 | Order | Issue | Title | Priority | Area |
 |---|---|---|---|---|
-| 15 | [#16](https://github.com/tanakaderoy/Flutter_PodCast/issues/16) | Podcasting 2.0 chapters | P2 | playback |
-| 16 | [#17](https://github.com/tanakaderoy/Flutter_PodCast/issues/17) | Podcasting 2.0 transcripts | P2 | playback |
+| 16 | [#16](https://github.com/tanakaderoy/Flutter_PodCast/issues/16) | Podcasting 2.0 chapters | P2 | playback |
+| 17 | [#17](https://github.com/tanakaderoy/Flutter_PodCast/issues/17) | Podcasting 2.0 transcripts | P2 | playback |
 
 ### Dependency graph
 
@@ -90,7 +94,8 @@ foundation PR
              ├─ #6 Resume/played ── #7 Up Next ─┐
              ├─ #8 Downloads ───────────────────┼─ #9 New episodes feed (needs #4, #6, #7, #8)
              ├─ #10 Speed                       │     └─ #12 Settings (needs #7, #8, #9)
-             ├─ #11 Sleep timer                 │           └─ #13 Auto-download (needs #9, #12)
+             ├─ #11 Sleep timer                 │           ├─ #13 Auto-download (needs #9, #12)
+             │                                  │           └─ #19 Google sign-in sync (needs #4, #6, #12)
              └─ #16 Chapters ── #17 Transcripts │
  #15 Timestamps & share (needs #3, #6)
 ```
@@ -100,18 +105,22 @@ foundation PR
 - **P0** = without it the app is not a credible podcast player (discover, subscribe, background play,
   resume, downloads, new episodes).
 - **P1** = expected by most regular listeners; strong retention drivers (queue, speed, sleep timer,
-  settings, auto-download, OPML).
+  settings, auto-download, Google sign-in sync, OPML).
 - **P2** = differentiators with smaller reach or dependence on feed adoption (timestamps/share,
   chapters, transcripts).
 - Up Next is P1 but sits in M1 because the new-episodes feed and auto-advance build on it.
 - In-podcast episode search was folded into #3 (it is a small client-side filter).
+- Owner decision: Google login stays, but as an **optional** sync/backup layer (#19) over the local DB rather
+  than a gate. Conflict policy is last-write-wins by `updatedAt`; the release keystore SHA-1/SHA-256 must be
+  registered in the Firebase console.
 
 ## Explicitly out of scope
 
-- **Anything requiring a custom backend**: cloud sync across devices, accounts, server-side
-  push notifications for new episodes, server-side feed crawling, recommendations, comments/social.
-- **Firebase / Google Sign-In / Firestore.** Removed; the library lives on-device. (OPML #14 is the
-  portability story.)
+- **Anything requiring a custom backend** (our own servers/Cloud Functions): server-side push notifications
+  for new episodes, server-side feed crawling, recommendations, comments/social. (Cloud sync via managed
+  Firebase Auth + Firestore is **in scope**, see #19.)
+- Mandatory sign-in, non-Google sign-in providers (email/password, Apple) for now, and syncing downloads,
+  queue order or settings (possible follow-ups to #19).
 - Podcast hosting/creation, monetization, ads, paid/private feeds with auth (may revisit: basic-auth feeds).
 - Video podcasts (play audio track only if enclosure is video).
 - Android Auto / CarPlay, home screen widgets, Wear OS / watchOS, Chromecast/AirPlay UI beyond OS defaults:
@@ -119,7 +128,7 @@ foundation PR
 - Podcasting 2.0 value-for-value (Lightning/boosts), live items, soundbites.
 - Localization beyond English strings being extractable (i18n-ready, not translated).
 
-## Success measures (local, no analytics backend)
+## Success measures (no analytics backend)
 
 Since we ship no analytics, success is judged by QA checklists and store reviews:
 - Cold start to playable Discover < 2 s on a mid-range device with warm cache.
