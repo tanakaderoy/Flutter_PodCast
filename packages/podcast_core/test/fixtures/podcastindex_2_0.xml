@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<?xml-stylesheet href="https://rss.buzzsprout.com/styles.xsl" type="text/xsl"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:podcast="https://podcastindex.org/namespace/1.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:psc="http://podlove.org/simple-chapters" xmlns:atom="http://www.w3.org/2005/Atom">
+<script xmlns="http://www.w3.org/1999/xhtml" src="https://www.buzzsprout.com/vendor/xslt-polyfill/xslt-polyfill-1.0.33.min.js" charset="utf-8"></script>
+<channel>
+  <atom:link href="https://rss.buzzsprout.com/1.rss" rel="self" type="application/rss+xml" />
+  <atom:link href="https://pubsubhubbub.appspot.com/" rel="hub" xmlns="http://www.w3.org/2005/Atom" />
+  <title>How to Start a Podcast</title>
+
+  <lastBuildDate>Tue, 22 Dec 2026 11:32:49 -0500</lastBuildDate>
+  <link>https://www.buzzsprout.com/1</link>
+  <language>en-us</language>
+  <copyright>© 2026 How to Start a Podcast</copyright>
+  <podcast:locked>yes</podcast:locked>
+  <podcast:location geo="geo:30.3321838,-81.65565099999999">Jacksonville, FL, USA</podcast:location>
+    <podcast:guid>7d1a25c1-c5d2-540b-95eb-ba83ec2521de</podcast:guid>
+  <itunes:author>Buzzsprout</itunes:author>
+  <itunes:type>serial</itunes:type>
+  <itunes:explicit>false</itunes:explicit>
+  <description><![CDATA[<p>“How to Start a Podcast” is a serial podcast that teaches you how to create a podcast from scratch. Presented by Buzzsprout, this podcast is perfect for the newbie podcaster, the established podcaster who wants to make sure they have all their bases covered, or someone who wants to learn more about what it’s like to make a podcast. Start your podcast for FREE at Buzzsprout.com</p>]]></description>
+  <generator>Buzzsprout (https://www.buzzsprout.com)</generator>
+  <itunes:keywords>podcasting, how to podcast, podcast strategies, podcast tutorial</itunes:keywords>
+  <itunes:owner>
+    <itunes:name>Buzzsprout</itunes:name>
+  </itunes:owner>
+  <image>
+     <url>https://storage.buzzsprout.com/9gfn2ciarkgbm3nozgqo4nevsn8k?.jpg</url>
+     <title>How to Start a Podcast</title>
+     <link>https://www.buzzsprout.com/1</link>
+  </image>
+  <itunes:image href="https://storage.buzzsprout.com/9gfn2ciarkgbm3nozgqo4nevsn8k?.jpg" />
+  <itunes:category text="Education">
+    <itunes:category text="How To" />
+  </itunes:category>
+  <itunes:category text="Education">
+    <itunes:category text="Courses" />
+  </itunes:category>
+  <itunes:category text="Education" />
+  <item>
+    <itunes:title>The Key to Making Your Podcast Stand Out // Eric Nuzum</itunes:title>
+    <title>The Key to Making Your Podcast Stand Out // Eric Nuzum</title>
+    <itunes:summary><![CDATA[In this special bonus episode, Travis sits down with one of the godfathers of podcasting - Eric Nuzum.  Eric created and developed podcasts such as TED Radio Hour, Invisibilia, Fresh Air with Terry Gross, and many others and he shares that wisdom and expertise in his new book Make Noise: A Creator's Guide To Podcasting And Great Audio Storytelling. Ready to start a podcast in 2027? Join us this</p>]]></itunes:summary>
+    <description><![CDATA[<p>In this special bonus episode, Travis sits down with one of the godfathers of podcasting - Eric Nuzum.<br/><br/>Eric created and developed podcasts such as <em>TED Radio Hour</em>, <em>Invisibilia</em>, <em>Fresh Air with Terry Gross</em>, and many others and he shares that wisdom and expertise in his new book <a</p>]]></description>
+    <content:encoded><![CDATA[<p>In this special bonus episode, Travis sits down with one of the godfathers of podcasting - Eric Nuzum.<br/><br/>Eric created and developed podcasts such as <em>TED Radio Hour</em>, <em>Invisibilia</em>, <em>Fresh Air with Terry Gross</em>, and many others and he shares that wisdom and expertise in his new book <a</p>]]></content:encoded>
+    <enclosure url="https://dts.podtrac.com/redirect.mp3/www.buzzsprout.com/1/episodes/2562823-the-key-to-making-your-podcast-stand-out-eric-nuzum.mp3" length="26339511" type="audio/mpeg" />
+    <link>https://www.buzzsprout.com/1/2562823</link>
+    <itunes:author>Eric Nuzum</itunes:author>
+    <guid isPermaLink="false">Buzzsprout-2562823</guid>
+    <pubDate>Fri, 02 Oct 2026 16:00:00 -0400</pubDate>
+    <podcast:transcript url="https://www.buzzsprout.com/1/2562823/transcript" type="text/html" />
+    <podcast:transcript url="https://www.buzzsprout.com/1/2562823/transcript.json" type="application/json" />
+    <podcast:transcript url="https://www.buzzsprout.com/1/2562823/transcript.srt" type="application/x-subrip" />
+    <podcast:transcript url="https://www.buzzsprout.com/1/2562823/transcript.vtt" type="text/vtt" />
+    <itunes:duration>2192</itunes:duration>
+    <itunes:keywords></itunes:keywords>
+    <itunes:season>1</itunes:season>
+    <itunes:episodeType>bonus</itunes:episodeType>
+    <itunes:explicit>false</itunes:explicit>
+  </item>
+    <item>
+    <itunes:title>Podcast promotion: launching and growing your show</itunes:title>
+    <title>Podcast promotion: launching and growing your show</title>
+    <itunes:summary><![CDATA[In Episode 10 of How to Start a Podcast, you'll learn how to launch a new podcast and our top 5 marketing strategies to gain momentum early.  Next Steps: How to set up an Instagram account for your podcast (Video) Top 6 Ways to Promote a New Podcast (Video)Grow Your Podcast By Advertising in Podcast Apps (Blog)Ready to start a podcast in 2027? Join us this January for four live Buzzsprout classes</p>]]></itunes:summary>
+    <description><![CDATA[<p>In Episode 10 of How to Start a Podcast, you&apos;ll learn how to launch a new podcast and our top 5 marketing strategies to gain momentum early.<br/><br/><b>Next Steps:</b></p><ul><li><a href='https://youtu.be/600qFHQzvC0'>How to set up an Instagram account for your podcast</a> (Video) </li><li><a href='https://youtu.be/qWqAnWQFfyA'>Top 6 Ways to Promote a New Podcast</a> (Video)</li><li><a</p>]]></description>
+    <content:encoded><![CDATA[<p>In Episode 10 of How to Start a Podcast, you&apos;ll learn how to launch a new podcast and our top 5 marketing strategies to gain momentum early.<br/><br/><b>Next Steps:</b></p><ul><li><a href='https://youtu.be/600qFHQzvC0'>How to set up an Instagram account for your podcast</a> (Video) </li><li><a href='https://youtu.be/qWqAnWQFfyA'>Top 6 Ways to Promote a New Podcast</a> (Video)</li><li><a</p>]]></content:encoded>
+    <enclosure url="https://dts.podtrac.com/redirect.mp3/www.buzzsprout.com/1/episodes/10167133-podcast-promotion-launching-and-growing-your-show.mp3" length="19087626" type="audio/mpeg" />
+    <itunes:author>Buzzsprout</itunes:author>
+    <guid isPermaLink="false">Buzzsprout-10167133</guid>
+    <pubDate>Wed, 10 Jan 2024 00:00:00 -0500</pubDate>
+    <podcast:transcript url="https://www.buzzsprout.com/1/10167133/transcript" type="text/html" />
+    <podcast:transcript url="https://www.buzzsprout.com/1/10167133/transcript.json" type="application/json" />
+    <podcast:transcript url="https://www.buzzsprout.com/1/10167133/transcript.srt" type="application/x-subrip" />
+    <podcast:transcript url="https://www.buzzsprout.com/1/10167133/transcript.vtt" type="text/vtt" />
+    <podcast:chapters url="https://www.buzzsprout.com/1/10167133/chapters.json" type="application/json" />
+    <psc:chapters>
+  <psc:chapter start="0:00" title="Don&#39;t trip at the finish line" />
+  <psc:chapter start="2:24" title="The Grand Opening" />
+  <psc:chapter start="3:55" title="The Soft Open" />
+  <psc:chapter start="11:55" title="5x Marketing Strategies" />
+  <psc:chapter start="24:14" title="Next steps" />
+</psc:chapters>
+    <itunes:duration>1588</itunes:duration>
+    <itunes:keywords></itunes:keywords>
+    <itunes:season>1</itunes:season>
+    <itunes:episode>10</itunes:episode>
+    <itunes:episodeType>full</itunes:episodeType>
+    <itunes:explicit>false</itunes:explicit>
+  </item>
+    <item>
+    <itunes:title>Podcast directories: Apple, Spotify, and Google Podcasts</itunes:title>
+    <title>Podcast directories: Apple, Spotify, and Google Podcasts</title>
+    <itunes:summary><![CDATA[In Episode 09 of How to Start a Podcast, you'll learn how to submit your new podcast to all the top listening apps and directories.  Next Steps: Submit your Show to Apple Podcasts (Blog) Submit your Show to Spotify (Blog)Submit your show to Google Podcasts (Blog)Submit your show to the Podcast Index (Submission Form)Ready to start a podcast in 2027? Join us this January for four live Buzzsprout</p>]]></itunes:summary>
+    <description><![CDATA[<p>In Episode 09 of How to Start a Podcast, you&apos;ll learn how to submit your new podcast to all the top listening apps and directories.<br/><br/><b>Next Steps:</b></p><ul><li><a href='https://www.buzzsprout.com/blog/submit-apple-podcasts'>Submit your Show to Apple Podcasts</a> (Blog) </li><li><a href='https://www.buzzsprout.com/blog/submit-podcast-spotify'>Submit your Show to Spotify</a></p>]]></description>
+    <content:encoded><![CDATA[<p>In Episode 09 of How to Start a Podcast, you&apos;ll learn how to submit your new podcast to all the top listening apps and directories.<br/><br/><b>Next Steps:</b></p><ul><li><a href='https://www.buzzsprout.com/blog/submit-apple-podcasts'>Submit your Show to Apple Podcasts</a> (Blog) </li><li><a href='https://www.buzzsprout.com/blog/submit-podcast-spotify'>Submit your Show to Spotify</a></p>]]></content:encoded>
+    <enclosure url="https://dts.podtrac.com/redirect.mp3/www.buzzsprout.com/1/episodes/10166258-podcast-directories-apple-spotify-and-google-podcasts.mp3" length="15345097" type="audio/mpeg" />
+    <itunes:author>Buzzsprout</itunes:author>
+    <guid isPermaLink="false">Buzzsprout-10166258</guid>
+    <pubDate>Tue, 09 Jan 2024 00:00:00 -0500</pubDate>
+    <podcast:transcript url="https://www.buzzsprout.com/1/10166258/transcript" type="text/html" />
+    <podcast:transcript url="https://www.buzzsprout.com/1/10166258/transcript.json" type="application/json" />
+    <podcast:transcript url="https://www.buzzsprout.com/1/10166258/transcript.srt" type="application/x-subrip" />
+    <podcast:transcript url="https://www.buzzsprout.com/1/10166258/transcript.vtt" type="text/vtt" />
+    <podcast:chapters url="https://www.buzzsprout.com/1/10166258/chapters.json" type="application/json" />
+    <psc:chapters>
+  <psc:chapter start="0:00" title="It&#39;s like a phone book..." />
+  <psc:chapter start="1:18" title="What is a podcast directory?" />
+  <psc:chapter start="5:36" title="Apple Podcasts" />
+  <psc:chapter start="11:08" title="Spotify" />
+  <psc:chapter start="13:22" title="Google Podcasts" />
+  <psc:chapter start="14:32" title="Podcast Index" />
+  <psc:chapter start="16:06" title="Other Directories" />
+  <psc:chapter start="19:48" title="Next steps" />
+</psc:chapters>
+    <itunes:duration>1276</itunes:duration>
+    <itunes:keywords></itunes:keywords>
+    <itunes:season>1</itunes:season>
+    <itunes:episode>9</itunes:episode>
+    <itunes:episodeType>full</itunes:episodeType>
+    <itunes:explicit>false</itunes:explicit>
+  </item>
+  </channel>
+</rss>
