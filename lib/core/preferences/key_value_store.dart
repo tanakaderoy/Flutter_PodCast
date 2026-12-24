@@ -44,10 +44,7 @@ final class SharedPrefsKeyValueStore implements KeyValueStore {
 /// In-memory [KeyValueStore] for tests.
 final class InMemoryKeyValueStore implements KeyValueStore {
   InMemoryKeyValueStore({bool? onboardingDone, Map<String, Object>? values})
-    : values = {
-        ...?values,
-        if (onboardingDone != null) 'onboarding_done': onboardingDone,
-      };
+    : values = {...?values, 'onboarding_done': ?onboardingDone};
 
   final Map<String, Object> values;
 
