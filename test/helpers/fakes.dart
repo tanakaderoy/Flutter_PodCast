@@ -1,6 +1,7 @@
 // Fakes shared by widget and provider tests; grows with each feature.
 import 'dart:async';
 
+import 'package:pod_cast_app/core/utils/streams.dart';
 import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/domain/playback_engine.dart';
 import 'package:pod_cast_app/features/player/domain/progress_store.dart';
@@ -141,16 +142,12 @@ class FakePlaybackEngine implements PlaybackEngine {
   }
 
   @override
-  Stream<PlayerSnapshot> get snapshots async* {
-    yield _snapshot;
-    yield* _snapshots.stream;
-  }
+  Stream<PlayerSnapshot> get snapshots =>
+      currentThen(() => _snapshot, _snapshots.stream);
 
   @override
-  Stream<NowPlaying?> get nowPlaying async* {
-    yield _current;
-    yield* _now.stream;
-  }
+  Stream<NowPlaying?> get nowPlaying =>
+      currentThen(() => _current, _now.stream);
 
   @override
   Stream<Duration> get position => const Stream.empty();

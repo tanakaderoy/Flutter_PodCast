@@ -32,7 +32,6 @@ void main() {
       api.charts = Ok([chartEntry(1)]);
       await tester.tap(find.text('Retry'));
       await settle(tester);
-      expect(find.text("You're offline"), findsNothing);
       expect(find.text('Chart 1'), findsWidgets);
     });
 

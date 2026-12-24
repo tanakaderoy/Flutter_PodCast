@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:logging/logging.dart';
+import 'package:pod_cast_app/core/utils/streams.dart';
 import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/domain/playback_engine.dart';
 import 'package:pod_cast_app/features/player/domain/progress_policy.dart';
@@ -69,19 +70,15 @@ class PodcastAudioHandler extends BaseAudioHandler
   // ---- PlaybackEngine -----------------------------------------------------
 
   @override
-  Stream<PlayerSnapshot> get snapshots async* {
-    yield _snapshot;
-    yield* _snapshots.stream;
-  }
+  Stream<PlayerSnapshot> get snapshots =>
+      currentThen(() => _snapshot, _snapshots.stream);
 
   @override
   Stream<Duration> get position => _player.positionStream;
 
   @override
-  Stream<NowPlaying?> get nowPlaying async* {
-    yield _current;
-    yield* _nowPlaying.stream;
-  }
+  Stream<NowPlaying?> get nowPlaying =>
+      currentThen(() => _current, _nowPlaying.stream);
 
   @override
   NowPlaying? get currentNowPlaying => _current;
