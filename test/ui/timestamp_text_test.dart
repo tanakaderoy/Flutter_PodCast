@@ -14,8 +14,7 @@ void main() {
   );
 
   TextSpan spanOf(WidgetTester tester) =>
-      tester.widget<SelectableText>(find.byType(SelectableText)).textSpan!
-          as TextSpan;
+      tester.widget<SelectableText>(find.byType(SelectableText)).textSpan!;
 
   testWidgets('a parent rebuild keeps the same span instance', (tester) async {
     Widget build() =>
@@ -54,7 +53,7 @@ void main() {
     expect(finder, findsOneWidget);
     final data = tester.getSemantics(finder);
     expect(data.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
-    tester.binding.pipelineOwner.semanticsOwner!.performAction(
+    tester.binding.rootPipelineOwner.semanticsOwner!.performAction(
       data.id,
       SemanticsAction.tap,
     );
