@@ -15,6 +15,7 @@ abstract final class FeedNamespaces {
   static const itunes = 'http://www.itunes.com/dtds/podcast-1.0.dtd';
   static const content = 'http://purl.org/rss/1.0/modules/content/';
   static const podcast = 'https://podcastindex.org/namespace/1.0';
+  static const podloveChapters = 'http://podlove.org/simple-chapters';
 }
 
 /// Limits applied to untrusted feed content.
@@ -171,12 +172,7 @@ final class FeedParser {
         _text(item.getElement('episode', namespaceUri: FeedNamespaces.itunes)),
       ),
       link: SafeUrl.parse(_text(item.getElement('link')))?.toString(),
-      chaptersUrl: SafeUrl.httpsString(
-        _attr(
-          item.getElement('chapters', namespaceUri: FeedNamespaces.podcast),
-          'url',
-        ),
-      ),
+      chaptersUrl: _chaptersUrl(item),
       transcripts: transcripts,
     );
   }
@@ -208,6 +204,21 @@ int? _positiveInt(String? raw) {
 bool _explicit(XmlElement? e) {
   final v = _text(e)?.toLowerCase();
   return v == 'yes' || v == 'true' || v == 'explicit';
+}
+
+String? _chaptersUrl(XmlElement item) {
+  String? firstValid;
+  for (final el in item.findElements(
+    'chapters',
+    namespaceUri: FeedNamespaces.podcast,
+  )) {
+    final url = SafeUrl.httpsString(_attr(el, 'url'));
+    if (url == null) continue;
+    firstValid ??= url;
+    final type = _attr(el, 'type')?.toLowerCase();
+    if (type != null && type.contains('json')) return url;
+  }
+  return firstValid;
 }
 
 String? _cap(String? s, int max) =>
