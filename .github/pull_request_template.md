@@ -8,6 +8,7 @@
 
 ## Test checklist
 
+- [ ] Followed [AGENTS.md](../AGENTS.md) (base branch, gitmoji commits, no codegen, strings in ARB)
 - [ ] CI is green (format, analyze, tests, APK build)
 - [ ] Downloaded the APK from the bot comment below and **installed it on device**
 - [ ] App launches; no crash on cold start
