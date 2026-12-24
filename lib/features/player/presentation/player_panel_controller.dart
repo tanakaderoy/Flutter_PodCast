@@ -47,6 +47,7 @@ class PlayerPanelScope extends InheritedWidget {
     super.key,
     required this.handle,
     required this.expanded,
+    required this.coversPages,
     required super.child,
   });
 
@@ -55,10 +56,16 @@ class PlayerPanelScope extends InheritedWidget {
   /// Fully expanded and at rest.
   final bool expanded;
 
+  /// The pages under the panel must not take back: the panel is open or
+  /// opening, or another page is on top of the shell.
+  final bool coversPages;
+
   static PlayerPanelScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<PlayerPanelScope>();
 
   @override
   bool updateShouldNotify(PlayerPanelScope old) =>
-      expanded != old.expanded || handle != old.handle;
+      expanded != old.expanded ||
+      coversPages != old.coversPages ||
+      handle != old.handle;
 }

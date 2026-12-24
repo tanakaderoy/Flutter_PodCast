@@ -121,6 +121,27 @@ void _reduceMotion(WidgetTester tester) {
 String _location(ProviderContainer c) =>
     routerOf(c).routerDelegate.currentConfiguration.uri.toString();
 
+/// A complete back swipe, as Android sends it with gesture navigation.
+Future<void> _swipeBack(WidgetTester tester) async {
+  await _backGesture(tester, 'startBackGesture');
+  await _backGesture(tester, 'updateBackGestureProgress', 0.6);
+  await tester.pump();
+  await _backGesture(tester, 'commitBackGesture');
+  await tester.pumpAndSettle();
+}
+
+/// Opens a podcast on top of a tab's first page, as the tabs do.
+Future<void> _openPodcast(
+  WidgetTester tester,
+  ProviderContainer c,
+  String base,
+) async {
+  routerOf(c).go(base);
+  await settle(tester);
+  unawaited(routerOf(c).push(Routes.podcast('f', base: base)));
+  await settle(tester);
+}
+
 void main() {
   const full = Rect.fromLTWH(0, 0, 412, 915);
 
@@ -422,5 +443,124 @@ void main() {
       routerOf(c).routerDelegate.currentConfiguration.uri.path,
       Routes.library,
     );
+  });
+
+  group('back gesture and pages under the player (#46)', () {
+    final screen = find.byType(PodcastScreen);
+
+    for (final base in [
+      Routes.home,
+      Routes.search,
+      Routes.inbox,
+      Routes.library,
+    ]) {
+      testWidgets('closes only the player over a podcast in $base', (
+        tester,
+      ) async {
+        final engine = FakePlaybackEngine();
+        final c = await pumpApp(tester, engine: engine);
+        await _openPodcast(tester, c, base);
+        await engine.playEpisode(testEpisode('f', 1), autoplay: false);
+        await settle(tester);
+        final location = _location(c);
+        c.read(playerPanelProvider.notifier).expand();
+        await settle(tester);
+
+        await _swipeBack(tester);
+        expect(find.byType(NowPlayingScreen), findsNothing);
+        expect(screen, findsOneWidget);
+        expect(_location(c), location);
+
+        // The next one leaves the podcast screen.
+        await _swipeBack(tester);
+        expect(screen, findsNothing);
+      });
+    }
+
+    testWidgets('the back key still closes the player, then the page', (
+      tester,
+    ) async {
+      final engine = FakePlaybackEngine();
+      final c = await pumpApp(tester, engine: engine);
+      await _openPodcast(tester, c, Routes.library);
+      await engine.playEpisode(testEpisode('f', 1), autoplay: false);
+      await settle(tester);
+      c.read(playerPanelProvider.notifier).expand();
+      await settle(tester);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(NowPlayingScreen), findsNothing);
+      expect(screen, findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(screen, findsNothing);
+    });
+
+    testWidgets('a cancelled gesture changes nothing', (tester) async {
+      final engine = FakePlaybackEngine();
+      final c = await pumpApp(tester, engine: engine);
+      await _openPodcast(tester, c, Routes.library);
+      await engine.playEpisode(testEpisode('f', 1), autoplay: false);
+      await settle(tester);
+      final location = _location(c);
+      c.read(playerPanelProvider.notifier).expand();
+      await settle(tester);
+      final rect = panelRect(tester);
+
+      await _backGesture(tester, 'startBackGesture');
+      await _backGesture(tester, 'updateBackGestureProgress', 0.6);
+      await tester.pump();
+      await _backGesture(tester, 'cancelBackGesture');
+      await settle(tester);
+
+      expect(panelRect(tester), rect);
+      expect(find.byType(NowPlayingScreen), findsOneWidget);
+      expect(_location(c), location);
+    });
+
+    testWidgets('while the panel is still opening, closes only the panel', (
+      tester,
+    ) async {
+      final engine = FakePlaybackEngine();
+      final c = await pumpApp(tester, engine: engine);
+      await _openPodcast(tester, c, Routes.library);
+      await engine.playEpisode(testEpisode('f', 1), autoplay: false);
+      await settle(tester);
+      c.read(playerPanelProvider.notifier).expand();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      await _swipeBack(tester);
+      expect(find.byType(NowPlayingScreen), findsNothing);
+      expect(screen, findsOneWidget);
+    });
+
+    testWidgets('leaves the pages of other tabs alone', (tester) async {
+      final c = await pumpApp(tester);
+      await _openPodcast(tester, c, Routes.library);
+      await _openPodcast(tester, c, Routes.search);
+
+      await _swipeBack(tester);
+      expect(screen, findsNothing);
+
+      await tester.tap(find.text('Library'));
+      await tester.pumpAndSettle();
+      expect(screen, findsOneWidget);
+    });
+
+    testWidgets('over a page above the shell, pops only that page', (
+      tester,
+    ) async {
+      final c = await pumpApp(tester);
+      await _openPodcast(tester, c, Routes.library);
+      unawaited(routerOf(c).push(Routes.settings));
+      await settle(tester);
+
+      await _swipeBack(tester);
+      expect(find.byType(SettingsScreen), findsNothing);
+      expect(screen, findsOneWidget);
+    });
   });
 }

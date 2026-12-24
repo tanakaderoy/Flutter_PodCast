@@ -136,19 +136,22 @@ List<RouteBase> _rootRoutes(
 List<RouteBase> _detailRoutes(String base) => [
   GoRoute(
     path: '$base${Routes.podcastPath}',
-    builder: (context, state) => PodcastScreen(
-      feedUrl: SafeUrl.canonicalFeedUrl(
-        state.uri.queryParameters['feedUrl'] ?? '',
+    builder: (context, state) => BranchPage(
+      child: PodcastScreen(
+        feedUrl: SafeUrl.canonicalFeedUrl(
+          state.uri.queryParameters['feedUrl'] ?? '',
+        ),
+        hint: state.extra is PodcastSearchResult
+            ? state.extra! as PodcastSearchResult
+            : null,
       ),
-      hint: state.extra is PodcastSearchResult
-          ? state.extra! as PodcastSearchResult
-          : null,
     ),
   ),
   GoRoute(
     path: '$base${Routes.episodePath}',
-    builder: (context, state) =>
-        EpisodeScreen(episodeId: state.uri.queryParameters['id'] ?? ''),
+    builder: (context, state) => BranchPage(
+      child: EpisodeScreen(episodeId: state.uri.queryParameters['id'] ?? ''),
+    ),
   ),
 ];
 
