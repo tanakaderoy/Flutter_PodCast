@@ -88,6 +88,65 @@ void main() {
       expect(find.text('Show'), findsOneWidget);
     });
 
+    Future<void> start(WidgetTester tester) async {
+      await pumpApp(tester, engine: engine);
+      await engine.playEpisode(episode);
+      await settle(tester);
+    }
+
+    Future<void> recover(WidgetTester tester) async {
+      engine.emit(
+        engine.currentSnapshot.copyWith(playing: true, failed: false),
+      );
+      await settle(tester);
+      // The exit animation starts a frame later.
+      await settle(tester);
+    }
+
+    testWidgets('the snackbar goes away when playback recovers', (
+      tester,
+    ) async {
+      await start(tester);
+      await fail(tester);
+      expect(find.byType(SnackBar), findsOneWidget);
+      await recover(tester);
+      expect(find.byType(SnackBar), findsNothing);
+      // And comes back for the next error.
+      await fail(tester);
+      expect(find.byType(SnackBar), findsOneWidget);
+    });
+
+    testWidgets('dismissing the snackbar, then recovering is fine', (
+      tester,
+    ) async {
+      await start(tester);
+      await fail(tester);
+      await tester.drag(find.byType(SnackBar), const Offset(0, 200));
+      await settle(tester);
+      expect(find.byType(SnackBar), findsNothing);
+      await recover(tester);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('recovering keeps another snackbar and drops the queued one', (
+      tester,
+    ) async {
+      await start(tester);
+      tester
+          .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger).first)
+          .showSnackBar(const SnackBar(content: Text('Something else')));
+      await settle(tester);
+      await fail(tester);
+      await recover(tester);
+      expect(find.text('Something else'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+      await settle(tester);
+      await settle(tester);
+      await settle(tester);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     for (final size in [const Size(412, 892), const Size(892, 412)]) {
       testWidgets('Now Playing swaps the scrubber for a card at $size', (
         tester,

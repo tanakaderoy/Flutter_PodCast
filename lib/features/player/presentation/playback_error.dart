@@ -60,30 +60,68 @@ class PlaybackErrorCard extends ConsumerWidget {
 }
 
 /// Shows a snackbar with Retry when playback fails while Now Playing, which
-/// has its own error card, is closed.
-class PlaybackErrorListener extends ConsumerWidget {
+/// has its own error card, is closed. It goes away once the error is over:
+/// playing again, or another episode.
+class PlaybackErrorListener extends ConsumerStatefulWidget {
   const PlaybackErrorListener({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PlaybackErrorListener> createState() =>
+      _PlaybackErrorListenerState();
+}
+
+class _PlaybackErrorListenerState extends ConsumerState<PlaybackErrorListener> {
+  /// Hides the snackbar. Null unless it is on screen: one that still waits
+  /// behind another snackbar can't be closed yet.
+  VoidCallback? _hide;
+
+  void _show() {
+    late final ScaffoldFeatureController<SnackBar, SnackBarClosedReason> bar;
+    var closed = false;
+    void hide() {
+      if (!closed) bar.close();
+    }
+
+    bar = showAppSnackBar(
+      ScaffoldMessenger.of(context),
+      context.l10n.playbackErrorMessage,
+      accessible: MediaQuery.accessibleNavigationOf(context),
+      bottomOffset: AppSnackBarScope.readBottomOffset(context),
+      action: SnackBarAction(
+        label: context.l10n.commonRetry,
+        onPressed: () =>
+            unawaited(ref.read(playerControllerProvider.notifier).retry()),
+      ),
+      onVisible: () {
+        if (!mounted) return;
+        if (ref.read(playbackFailedProvider)) {
+          _hide = hide;
+        } else {
+          // Recovered before it appeared.
+          scheduleMicrotask(hide);
+        }
+      },
+    );
+    unawaited(
+      bar.closed.then((_) {
+        closed = true;
+        if (_hide == hide) _hide = null;
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     ref.listen(playbackFailedProvider, (_, failed) {
-      if (!failed || (PlayerPanelScope.maybeOf(context)?.expanded ?? false)) {
-        return;
+      if (!failed) {
+        _hide?.call();
+        _hide = null;
+      } else if (!(PlayerPanelScope.maybeOf(context)?.expanded ?? false)) {
+        _show();
       }
-      showAppSnackBar(
-        ScaffoldMessenger.of(context),
-        context.l10n.playbackErrorMessage,
-        accessible: MediaQuery.accessibleNavigationOf(context),
-        bottomOffset: AppSnackBarScope.readBottomOffset(context),
-        action: SnackBarAction(
-          label: context.l10n.commonRetry,
-          onPressed: () =>
-              unawaited(ref.read(playerControllerProvider.notifier).retry()),
-        ),
-      );
     });
-    return child;
+    return widget.child;
   }
 }
