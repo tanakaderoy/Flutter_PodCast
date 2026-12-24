@@ -15,6 +15,19 @@ dependencies:
   podcast_core:
     path: packages/podcast_core
 
+  # State, routing
+  flutter_riverpod: ^3.5.0
+  go_router: ^18.2.1
+
+  # Data
+  shared_preferences: ^2.5.6
+
+  # UI
+  google_fonts: ^9.0.0
+  dynamic_color: ^2.1.0
+
+  logging: ^1.3.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -22,3 +35,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/google_fonts/

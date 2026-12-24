@@ -1,0 +1,160 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:pod_cast_app/app/router.dart';
+import 'package:pod_cast_app/core/theme/tokens.dart';
+
+/// Hosts the destinations, the mini-player slot and the navigation bar/rail.
+class AppShell extends ConsumerWidget {
+  const AppShell({super.key, required this.navigationShell});
+
+  final StatefulNavigationShell navigationShell;
+
+  void _onSelect(WidgetRef ref, int index) {
+    if (index == navigationShell.currentIndex) {
+      ref.read(tabReselectProvider.notifier).reselect(index);
+    }
+    navigationShell.goBranch(
+      index,
+      initialLocation: index == navigationShell.currentIndex,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final wide = MediaQuery.sizeOf(context).width >= Breakpoints.medium;
+    final content = Column(
+      children: [
+        Expanded(child: navigationShell),
+        const MiniPlayerSlot(),
+      ],
+    );
+    if (wide) {
+      return Scaffold(
+        body: Row(
+          children: [
+            NavigationRail(
+              selectedIndex: navigationShell.currentIndex,
+              onDestinationSelected: (i) => _onSelect(ref, i),
+              destinations: [
+                for (final d in shellDestinations)
+                  NavigationRailDestination(
+                    icon: Icon(d.icon),
+                    selectedIcon: Icon(d.selectedIcon),
+                    label: Text(d.label),
+                  ),
+              ],
+            ),
+            Expanded(child: content),
+          ],
+        ),
+      );
+    }
+    return Scaffold(
+      body: content,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: navigationShell.currentIndex,
+        onDestinationSelected: (i) => _onSelect(ref, i),
+        destinations: [
+          for (final d in shellDestinations)
+            NavigationDestination(
+              icon: Icon(d.icon),
+              selectedIcon: Icon(d.selectedIcon),
+              label: d.label,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Where the mini-player lives; replaced by the player feature.
+class MiniPlayerSlot extends StatelessWidget {
+  const MiniPlayerSlot({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
+/// Keeps every branch alive (Offstage + TickerMode) and fades/scales the
+/// incoming one in (DESIGN_SYSTEM 9.2 fade-through). Instant with reduced
+/// motion.
+class FadeThroughBranches extends StatefulWidget {
+  const FadeThroughBranches({
+    super.key,
+    required this.currentIndex,
+    required this.children,
+  });
+
+  final int currentIndex;
+  final List<Widget> children;
+
+  @override
+  State<FadeThroughBranches> createState() => _FadeThroughBranchesState();
+}
+
+class _FadeThroughBranchesState extends State<FadeThroughBranches>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 210),
+    value: 1,
+  );
+  late final CurvedAnimation curved = CurvedAnimation(
+    parent: _c,
+    curve: Easing.emphasizedDecelerate,
+  );
+  late final Animation<double> scale = Tween<double>(
+    begin: 0.92,
+    end: 1,
+  ).animate(curved);
+
+  @override
+  void didUpdateWidget(FadeThroughBranches old) {
+    super.didUpdateWidget(old);
+    if (old.currentIndex != widget.currentIndex) {
+      if (context.reduceMotion) {
+        _c.value = 1;
+      } else {
+        _c.forward(from: 0);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    curved.dispose();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // Same structure for every branch so their state survives switches.
+        for (var i = 0; i < widget.children.length; i++)
+          Offstage(
+            key: ValueKey(i),
+            offstage: i != widget.currentIndex,
+            child: TickerMode(
+              enabled: i == widget.currentIndex,
+              child: FadeTransition(
+                opacity: i == widget.currentIndex
+                    ? curved
+                    : kAlwaysCompleteAnimation,
+                child: ScaleTransition(
+                  scale: i == widget.currentIndex
+                      ? scale
+                      : kAlwaysCompleteAnimation,
+                  child: widget.children[i],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}

@@ -1,0 +1,37 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+
+import 'package:pod_cast_app/app/app.dart';
+import 'package:pod_cast_app/app/router.dart';
+import 'package:pod_cast_app/core/preferences/app_preferences.dart';
+import 'package:pod_cast_app/core/preferences/key_value_store.dart';
+
+/// Pumps the full app with test overrides. Onboarding is done by default.
+Future<ProviderContainer> pumpApp(
+  WidgetTester tester, {
+  List<Override> overrides = const [],
+  String? initialLocation,
+  KeyValueStore? store,
+}) async {
+  final container = ProviderContainer.test(
+    overrides: [
+      appPreferencesProvider.overrideWithValue(
+        AppPreferences(store ?? InMemoryKeyValueStore(onboardingDone: true)),
+      ),
+      ...overrides,
+    ],
+  );
+  await tester.pumpWidget(
+    UncontrolledProviderScope(container: container, child: const PodcastApp()),
+  );
+  if (initialLocation != null) {
+    container.read(routerProvider).go(initialLocation);
+  }
+  await tester.pump();
+  return container;
+}
+
+/// The app's router, for navigation in tests.
+GoRouter routerOf(ProviderContainer c) => c.read(routerProvider);

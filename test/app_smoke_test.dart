@@ -1,9 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pod_cast_app/main.dart';
+
+import 'helpers/pump_app.dart';
 
 void main() {
-  testWidgets('app boots', (tester) async {
-    await tester.pumpWidget(const PodcastApp());
-    expect(find.text('Podcasts'), findsOneWidget);
+  testWidgets('app boots into the Home destination', (tester) async {
+    await pumpApp(tester);
+    expect(find.text('Home'), findsWidgets);
   });
 }
