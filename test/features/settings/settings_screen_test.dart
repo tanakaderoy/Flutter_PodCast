@@ -9,6 +9,7 @@ import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/account/data/auth_providers.dart';
 import 'package:pod_cast_app/features/account/domain/auth_repository.dart';
 import 'package:pod_cast_app/features/account/presentation/account_screen.dart';
+import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
 import 'package:pod_cast_app/features/player/data/podcast_audio_handler.dart';
 import 'package:pod_cast_app/features/settings/data/settings_providers.dart';
@@ -314,10 +315,12 @@ void main() {
       addTearDown(() => AppHaptics.enabled = true);
 
       final store = InMemoryKeyValueStore(onboardingDone: true);
+      final engine = FakeDownloadEngine();
       final c = await pumpApp(
         tester,
         initialLocation: '/settings',
         store: store,
+        downloadEngine: engine,
         overrides: [
           wallpaperColorsSupportedProvider.overrideWith((_) async => false),
         ],
@@ -328,6 +331,9 @@ void main() {
       await tester.tap(find.text('Download on Wi-Fi only'));
       await settle(tester);
       expect(store.getBool('download_wifi_only'), isFalse);
+      // The platform and the Downloads screen see the change too.
+      expect(engine.wifiSettings, [false]);
+      expect(c.read(downloadWifiOnlyProvider), isFalse);
 
       await _scrollTo(tester, find.text('New episodes'));
       await tester.tap(find.text('New episodes'));

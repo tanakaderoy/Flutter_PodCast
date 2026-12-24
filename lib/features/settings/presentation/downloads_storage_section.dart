@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
-import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/theme/typography.dart';
@@ -99,7 +98,7 @@ class _DownloadsStorageSectionState
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final behavior = ref.watch(appBehaviorSettingsProvider);
+    final wifiOnly = ref.watch(downloadWifiOnlyProvider);
     final usageAsync = ref.watch(downloadUsageProvider);
     final usage = usageAsync.value ?? const DownloadUsage();
     final canDeletePlayed = !_busy && usage.playedCount > 0;
@@ -114,13 +113,13 @@ class _DownloadsStorageSectionState
           secondary: const Icon(Icons.wifi_rounded),
           title: Text(l10n.settingsDownloadWifiOnlyTitle),
           subtitle: Text(l10n.settingsDownloadWifiOnlySubtitle),
-          value: behavior.downloadWifiOnly,
+          value: wifiOnly,
           onChanged: (value) {
             unawaited(AppHaptics.selectionClick());
             unawaited(
               ref
-                  .read(appBehaviorSettingsProvider.notifier)
-                  .setDownloadWifiOnly(value),
+                  .read(downloadWifiOnlyProvider.notifier)
+                  .set(value),
             );
           },
         ),

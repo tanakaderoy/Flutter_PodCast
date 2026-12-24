@@ -250,15 +250,13 @@ class PlaybackSettingsController extends Notifier<PlaybackSettings> {
   }
 }
 
-/// Download, notification, and feedback preferences.
+/// Notification and feedback preferences.
 final class AppBehaviorSettings {
   const AppBehaviorSettings({
-    required this.downloadWifiOnly,
     required this.notifyNewEpisodes,
     required this.hapticFeedback,
   });
 
-  final bool downloadWifiOnly;
   final bool notifyNewEpisodes;
   final bool hapticFeedback;
 }
@@ -275,25 +273,14 @@ class AppBehaviorSettingsController extends Notifier<AppBehaviorSettings> {
     final haptics = prefs.hapticFeedback;
     AppHaptics.enabled = haptics;
     return AppBehaviorSettings(
-      downloadWifiOnly: prefs.downloadWifiOnly,
       notifyNewEpisodes: prefs.notifyNewEpisodes,
       hapticFeedback: haptics,
-    );
-  }
-
-  Future<void> setDownloadWifiOnly(bool value) async {
-    await ref.read(appPreferencesProvider).setDownloadWifiOnly(value);
-    state = AppBehaviorSettings(
-      downloadWifiOnly: value,
-      notifyNewEpisodes: state.notifyNewEpisodes,
-      hapticFeedback: state.hapticFeedback,
     );
   }
 
   Future<void> setNotifyNewEpisodes(bool value) async {
     await ref.read(appPreferencesProvider).setNotifyNewEpisodes(value);
     state = AppBehaviorSettings(
-      downloadWifiOnly: state.downloadWifiOnly,
       notifyNewEpisodes: value,
       hapticFeedback: state.hapticFeedback,
     );
@@ -303,7 +290,6 @@ class AppBehaviorSettingsController extends Notifier<AppBehaviorSettings> {
     await ref.read(appPreferencesProvider).setHapticFeedback(value);
     AppHaptics.enabled = value;
     state = AppBehaviorSettings(
-      downloadWifiOnly: state.downloadWifiOnly,
       notifyNewEpisodes: state.notifyNewEpisodes,
       hapticFeedback: value,
     );
