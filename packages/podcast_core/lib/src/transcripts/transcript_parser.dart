@@ -18,8 +18,10 @@ final class TranscriptParser {
   static final _timestampPattern = RegExp(
     r'^(?:(\d+):)?(\d{1,2}):(\d{2})(?:[.,](\d+))?$',
   );
+  // Classes exclude '.', and the name starts with a non-space, so there is only
+  // one way to match any input (no catastrophic backtracking).
   static final _voiceTagPattern = RegExp(
-    r'^<v(?:\.[^>\s]+)*\s+([^>]+)>',
+    r'^<v(?:\.[^>\s.]+)*[ \t]+([^>\s][^>]*)>',
     caseSensitive: false,
   );
   static final _inlineTimestampTagPattern = RegExp(
