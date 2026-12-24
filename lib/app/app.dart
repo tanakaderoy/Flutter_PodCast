@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
@@ -9,6 +8,7 @@ import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/theme/app_theme.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
+import 'package:pod_cast_app/features/settings/data/settings_providers.dart';
 
 /// App root: theme (brand or wallpaper colors), router.
 class PodcastApp extends ConsumerStatefulWidget {
@@ -30,6 +30,8 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
     // independent of whether playback continues.
     _lifecycle = AppLifecycleListener(
       onPause: _saveProgress,
+      // The wallpaper may have changed while the app was away.
+      onResume: () => ref.invalidate(wallpaperSeedsProvider),
       onDetach: _saveProgress,
     );
     // Applies the default speed at launch and whenever the setting changes.
@@ -81,7 +83,16 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
         ? t.copyWith(pageTransitionsTheme: reducedMotionPageTransitions)
         : t;
 
-    Widget app(Color? lightSeed, Color? darkSeed) => MaterialApp.router(
+    // Only touch the dynamic color plugin when the user opted in. Brand colors
+    // apply until it answers, and when it has no palette. The tree is the same
+    // either way, so the toggle only swaps the theme.
+    final seeds = appearance.useWallpaperColors
+        ? ref.watch(wallpaperSeedsProvider).value
+        : null;
+    final lightSeed = seeds?.light;
+    final darkSeed = seeds?.dark;
+
+    return MaterialApp.router(
       onGenerateTitle: (context) => context.l10n.appTitle,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
@@ -109,13 +120,6 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
         );
       },
       routerConfig: router,
-    );
-
-    // Only touch the dynamic color plugin when the user opted in.
-    if (!appearance.useWallpaperColors) return app(null, null);
-    return DynamicColorBuilder(
-      builder: (lightDynamic, darkDynamic) =>
-          app(lightDynamic?.primary, darkDynamic?.primary),
     );
   }
 }
