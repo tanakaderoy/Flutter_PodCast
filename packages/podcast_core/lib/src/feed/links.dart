@@ -27,9 +27,31 @@ final class LinkMatch {
   String toString() => 'LinkMatch($start, $end, $uri)';
 }
 
-// Bare URLs start at a word boundary: "https://", "http://" or "www.".
-final _bareUrl = RegExp(
-  r'(?<![\w./@:-])(?:https?://|www\.)[^\s<>"]+',
+/// Top-level domains recognised in links written without a scheme or `www.`
+/// ("patreon.com/show"). Deliberately a short list of common ones: anything
+/// else ("file.txt", "node.js", "e.g.") stays plain text.
+const _bareTlds = <String>{
+  'com', 'org', 'net', 'edu', 'gov', 'io', 'co', 'fm', 'tv', 'me', 'app',
+  'dev', 'ly', 'gg', 'to', 'be', 'ai', 'us', 'uk', 'co.uk', 'ca', 'au', 'de',
+  'fr', 'es', 'it', 'nl', 'jp', 'in', 'br', 'info', 'biz', 'xyz', 'link',
+  'show', 'live', 'store', 'shop', 'news', 'media', 'studio', 'page', 'site',
+  'online', 'pod', 'audio', 'art', //
+};
+
+final _tldPattern =
+    (_bareTlds.toList()..sort((a, b) => b.length.compareTo(a.length)))
+        .map((t) => t.replaceAll('.', r'\.'))
+        .join('|');
+
+// Either a scheme/www URL (group 1) or a bare domain (group 2). Both start at
+// a word boundary that is not part of a longer token, path or e-mail address.
+final _linkCandidate = RegExp(
+  r'(?<![\w./@:%-])(?:'
+  r'((?:https?://|www\.)[^\s<>"]+)'
+  r'|'
+  '((?:[a-z0-9][a-z0-9-]*\\.)+(?:$_tldPattern)'
+  r'(?![\w@\x27\u2019-]|\.\w)(?::\d{1,5}(?!\d))?(?:[/?#][^\s<>"]*)?)'
+  r')',
   caseSensitive: false,
 );
 
@@ -111,17 +133,23 @@ List<LinkMatch> mergeLinks(List<LinkMatch> primary, List<LinkMatch> secondary) {
   return out;
 }
 
-/// Finds bare `https://…`, `http://…` and `www.…` links in [text].
+/// Finds bare `https://…`, `http://…`, `www.…` and scheme-less `domain.tld/…`
+/// (common TLDs only) links in [text].
 ///
 /// Trailing punctuation and unbalanced closing brackets are left out of the
 /// match. Only http(s) targets are returned. Matches are in text order.
 List<LinkMatch> findLinks(String text) {
   final out = <LinkMatch>[];
-  for (final m in _bareUrl.allMatches(text)) {
+  for (final m in _linkCandidate.allMatches(text)) {
+    final bare = m.group(2) != null;
     final raw = _trimTrailing(m.group(0)!);
-    final uri = normalizeLink(raw);
+    final uri = normalizeLink(bare ? 'https://$raw' : raw);
     if (uri == null || !_dottedHost(uri)) continue;
+    // "1.5.com", "3.14.in": every label needs a letter.
+    if (bare && uri.host.split('.').any((l) => !l.contains(_letter))) continue;
     out.add(LinkMatch(start: m.start, end: m.start + raw.length, uri: uri));
   }
   return out;
 }
+
+final _letter = RegExp('[a-z]', caseSensitive: false);

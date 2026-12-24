@@ -122,6 +122,63 @@ void main() {
     });
   });
 
+  group('bare domains', () {
+    test('are linked and normalized to https', () {
+      expect(found('patreon.com/mrsundaymovies'), [
+        'patreon.com/mrsundaymovies',
+      ]);
+      expect(found('Support us at patreon.com/mrsundaymovies.'), [
+        'patreon.com/mrsundaymovies',
+      ]);
+      expect(found('instagram.com/x and bit.ly/abc'), [
+        'instagram.com/x',
+        'bit.ly/abc',
+      ]);
+      expect(found('example.co.uk/path twitch.tv/name'), [
+        'example.co.uk/path',
+        'twitch.tv/name',
+      ]);
+      expect(found('Visit patreon.com.'), ['patreon.com']);
+      expect(found('(patreon.com/x) PATREON.COM:8080/a?b=1#c'), [
+        'patreon.com/x',
+        'PATREON.COM:8080/a?b=1#c',
+      ]);
+      expect(
+        findLinks('patreon.com/x').single.uri,
+        Uri.parse('https://patreon.com/x'),
+      );
+    });
+
+    test('lookalikes stay plain text', () {
+      for (final t in [
+        'me@patreon.com',
+        'file.txt',
+        'v1.2',
+        'e.g. this',
+        'node.js',
+        '3.14',
+        'Mr.Sunday',
+        'a.b.c',
+        '1.5.com',
+        'see https://a.example/x.com/y',
+      ]) {
+        final all = found(t);
+        expect(
+          all.where((l) => l.contains('.com') && !l.startsWith('http')),
+          isEmpty,
+          reason: t,
+        );
+        if (!t.startsWith('see')) expect(all, isEmpty, reason: t);
+      }
+    });
+
+    test('a url followed by a bare domain-looking path is one link', () {
+      expect(found('see https://a.example/x.com/y'), [
+        'https://a.example/x.com/y',
+      ]);
+    });
+  });
+
   group('block structure inside anchors', () {
     test('plain text matches the output without anchor handling', () {
       expect(
@@ -183,6 +240,13 @@ void main() {
     }
 
     const limit = Duration(milliseconds: 500);
+
+    test('long runs of bare-domain lookalikes', () {
+      for (final unit in ['a.', 'com.', 'a-', 'a', '1.', 'x.com/']) {
+        final text = unit * (200000 ~/ unit.length);
+        expect(time(() => findLinks(text)), lessThan(limit), reason: unit);
+      }
+    });
 
     test('long dotted and bracketed urls', () {
       final dots = 'https://a${'.' * 200000}';
