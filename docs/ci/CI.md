@@ -4,7 +4,7 @@ All APKs are built on GitHub Actions. Pull requests get an installable APK from 
 
 | File | What it does |
 |---|---|
-| `.github/workflows/ci.yml` | Every PR (any base branch), every push to `main`, manual runs: format check, analyze, test, **release-mode APK**, sticky PR comment with a download link |
+| `.github/workflows/ci.yml` | Every PR (any base branch), every push to `main` or `dev`, manual runs: format check, analyze, test, **release-mode APK**, sticky PR comment with a download link |
 | `.github/workflows/release.yml` | Every push to `main` and manual runs: signed universal APK published as a GitHub Release |
 | `.github/actions/flutter-setup/action.yml` | Shared setup: Java 17 (Temurin) with Gradle cache, pinned Flutter with SDK and pub cache, `pub get`, optional `build_runner`, keystore decode, versionCode |
 | `.github/workflows/labeler.yml` + `.github/labeler.yml` | Labels PRs by changed paths (actions/labeler v7). Replaces the old `label.yml`, which used labeler@v2 with no config |
@@ -56,6 +56,7 @@ Fork PRs get no secrets and a read-only token. Their APK is signed with a debug 
 
 ## release.yml in detail
 
+- Cutting a release: open a PR from `dev` into `main`, bump `version` in `pubspec.yaml` on `dev` if needed, test the PR's preview APK, then merge it with a **merge commit**. A squash would leave `dev` and `main` diverged and drop the `Closes #` lines, which close issues once they reach `main`.
 - Triggers: push to `main` and `workflow_dispatch`. Releases queue and are never cancelled (`concurrency: release`).
 - `contents: write` is granted only to this job, so it can create the tag and release.
 - Tag: `v<pubspec version name>-b<run number>`, for example `v2.0.0-b17`. A re-run adds `.<attempt>`. Tags never collide, and the human-readable version stays in `pubspec.yaml`.

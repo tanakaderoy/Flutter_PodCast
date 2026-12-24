@@ -74,7 +74,8 @@ still run locally.
 
 - Every pull request runs formatting, analysis, tests, a dependency vulnerability scan and builds a signed
   preview APK; a sticky PR comment links to it.
-- Every push to `main` runs the release workflow: an obfuscated, signed production build attached to a GitHub Release.
+- Work is collected on `dev`. Merging `dev` into `main` runs the release workflow: an obfuscated, signed
+  production build attached to a GitHub Release.
 
 Details: [docs/ci/CI.md](docs/ci/CI.md).
 

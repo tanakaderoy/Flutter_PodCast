@@ -14,12 +14,13 @@ Rules for anyone, human or AI agent, working on a ticket in this repo. Read this
 
 ## Branches and PRs
 
-- **Base branch:** while the foundation PR (#20) is open, branch from `tanakaderoy/modernizeFlutter` and target it. Once #20 is merged, use `main`.
+- **Base branch:** branch from `dev` and target it. `main` only takes releases.
 - **Branch name:** `feature/<issue>-<short-name>` (for example `feature/14-opml`). Fixes: `fix/<short-name>`.
 - **PR title:** gitmoji + summary + ticket, for example `✨ OPML import and export (#14)`.
 - **PR body:** fill in the template. Include `Closes #<issue>`, how to test it on the preview APK, and any deviation from the ticket.
 - **Keep PRs small and reviewable.** Rebase or merge the base branch in when it moves; resolve conflicts by keeping both sides' intent.
-- **Never force-push** a shared branch, and never push to `main` directly.
+- **Never force-push** a shared branch, and never push to `main` or `dev` directly.
+- **Releases:** the maintainer merges `dev` into `main` with a merge commit (not a squash), which publishes a release.
 
 ## Commits
 
