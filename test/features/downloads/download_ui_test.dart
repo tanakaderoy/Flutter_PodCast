@@ -140,9 +140,7 @@ void main() {
     expect(size.height, greaterThanOrEqualTo(48));
   });
 
-  testWidgets('unfollowing offers to delete the show downloads', (
-    tester,
-  ) async {
+  Future<FakeLibraryRepository> openUnfollowDialog(WidgetTester tester) async {
     final lib = FakeLibraryRepository()..subscribed[feed] = show;
     final t = DateTime.utc(2026, 1, 1);
     files.sizes['/files/episodes/a.mp3'] = 10;
@@ -157,6 +155,13 @@ void main() {
     await tester.tap(find.text('Following'));
     await settle(tester);
     expect(find.text('Delete downloads too?'), findsOneWidget);
+    return lib;
+  }
+
+  testWidgets('unfollowing offers to delete the show downloads', (
+    tester,
+  ) async {
+    final lib = await openUnfollowDialog(tester);
     expect(
       find.text('You have 1 downloaded episode of this show.'),
       findsOneWidget,
@@ -166,6 +171,53 @@ void main() {
     expect(lib.subscribed, isEmpty);
     expect(downloads.rows, isEmpty);
   });
+
+  testWidgets('the unfollow dialog fits a small screen at 3x text', (
+    tester,
+  ) async {
+    final lib = await openUnfollowDialog(tester);
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 3;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Delete downloads'));
+    await settle(tester);
+    expect(lib.subscribed, isEmpty);
+    expect(downloads.rows, isEmpty);
+  });
+
+  testWidgets('keeping downloads still unfollows', (tester) async {
+    final lib = await openUnfollowDialog(tester);
+    await tester.tap(find.text('Keep downloads'));
+    await settle(tester);
+    expect(lib.subscribed, isEmpty);
+    expect(downloads.rows, hasLength(1));
+  });
+
+  final dismissals = <String, Future<void> Function(WidgetTester)>{
+    'Cancel': (t) => t.tap(find.text('Cancel')),
+    'tapping outside': (t) => t.tapAt(const Offset(5, 5)),
+    'system back': (t) async => t.binding.handlePopRoute(),
+  };
+  for (final MapEntry(key: name, value: dismiss) in dismissals.entries) {
+    testWidgets('$name cancels the unfollow', (tester) async {
+      final lib = await openUnfollowDialog(tester);
+      await dismiss(tester);
+      await settle(tester);
+      expect(find.text('Delete downloads too?'), findsNothing);
+      expect(lib.subscribed, contains(feed));
+      expect(downloads.rows, hasLength(1));
+
+      // The button still works afterwards.
+      await tester.tap(find.text('Following'));
+      await settle(tester);
+      expect(find.text('Delete downloads too?'), findsOneWidget);
+    });
+  }
 
   testWidgets('unfollowing without downloads does not ask', (tester) async {
     final lib = FakeLibraryRepository()..subscribed[feed] = show;

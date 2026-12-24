@@ -24,6 +24,7 @@ abstract final class Sizes {
       artDetail = 160,
       miniPlayer = 64,
       playButtonLarge = 88,
+      resumeCard = 280,
       navBar = 72,
       maxContentWidth = 840,
       playerPane = 360;

@@ -629,6 +629,53 @@
   "@podcastNoEpisodesMessage": {
     "description": "Podcast empty state body."
   },
+  "podcastEpisodeCount": "{count, plural, =1{1 episode} other{{count} episodes}}",
+  "@podcastEpisodeCount": {
+    "description": "Number of episodes above a show's episode list.",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "podcastEpisodeMatchCount": "{matches} of {total, plural, =1{1 episode} other{{total} episodes}}",
+  "@podcastEpisodeMatchCount": {
+    "description": "How many of a show's episodes match the search.",
+    "placeholders": {"matches": {"type": "int"}, "total": {"type": "int"}}
+  },
+  "podcastSearchEpisodes": "Search episodes",
+  "@podcastSearchEpisodes": {
+    "description": "Tooltip and hint of the search within a show."
+  },
+  "podcastSearchClose": "Close search",
+  "@podcastSearchClose": {
+    "description": "Tooltip of the button that closes the episode search."
+  },
+  "podcastSearchPreparing": "Preparing search\u2026",
+  "@podcastSearchPreparing": {
+    "description": "Progress text while a long show's episodes are being made searchable."
+  },
+  "podcastSortNewest": "Newest",
+  "@podcastSortNewest": {
+    "description": "Sort toggle label when the newest episodes are first."
+  },
+  "podcastSortOldest": "Oldest",
+  "@podcastSortOldest": {
+    "description": "Sort toggle label when the oldest episodes are first."
+  },
+  "podcastSortTooltip": "Change sort order",
+  "@podcastSortTooltip": {
+    "description": "Tooltip of the episode sort toggle."
+  },
+  "podcastNoMatchesTitle": "No matches",
+  "@podcastNoMatchesTitle": {
+    "description": "Title shown when no episode matches the search."
+  },
+  "podcastNoMatchesMessage": "No episodes match \"{query}\".",
+  "@podcastNoMatchesMessage": {
+    "description": "Body shown when no episode matches the search.",
+    "placeholders": {"query": {"type": "String"}}
+  },
+  "podcastRefreshFailed": "Couldn't refresh. Showing saved episodes.",
+  "@podcastRefreshFailed": {
+    "description": "Notice above stored episodes when refreshing the feed failed."
+  },
   "podcastWebsite": "Website",
   "@podcastWebsite": {
     "description": "Button that opens the podcast website."
@@ -676,6 +723,20 @@
   "episodeStatusPlay": "Play",
   "@episodeStatusPlay": {
     "description": "Episode row chip: not started, no known duration."
+  },
+  "homeContinueListening": "Continue listening",
+  "@homeContinueListening": {
+    "description": "Home section header above episodes that are part-way through."
+  },
+  "continuePlayTooltip": "Resume {title}",
+  "@continuePlayTooltip": {
+    "description": "Tooltip of the play button on a Continue listening card.",
+    "placeholders": {"title": {"type": "String"}}
+  },
+  "continuePauseTooltip": "Pause {title}",
+  "@continuePauseTooltip": {
+    "description": "Tooltip of the pause button on a Continue listening card.",
+    "placeholders": {"title": {"type": "String"}}
   },
   "episodeTimeLeft": "{duration} left",
   "@episodeTimeLeft": {
@@ -1012,6 +1073,18 @@
       },
       "author": {
         "type": "String"
+      }
+    }
+  },
+  "podcastUnplayedSemantic": "{label}, {count, plural, =1{1 unplayed episode} other{{count} unplayed episodes}}",
+  "@podcastUnplayedSemantic": {
+    "description": "Appends the unplayed episode count to a podcast card screen reader label.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
       }
     }
   },
