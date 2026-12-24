@@ -8,6 +8,7 @@ import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/network/http_providers.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
+import 'package:pod_cast_app/features/discover/data/continue_listening_providers.dart';
 import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
@@ -29,6 +30,7 @@ Future<ProviderContainer> pumpApp(
   FakeDownloadRepository? downloads,
   FakeDownloadEngine? downloadEngine,
   FakeDownloadFiles? downloadFiles,
+  FakeContinueListeningRepository? continueListening,
   Size size = const Size(412, 892),
 }) async {
   tester.view.physicalSize = size;
@@ -48,6 +50,9 @@ Future<ProviderContainer> pumpApp(
       progressStoreProvider.overrideWithValue(progress ?? FakeProgressStore()),
       libraryRepositoryProvider.overrideWithValue(
         library ?? FakeLibraryRepository(),
+      ),
+      continueListeningRepositoryProvider.overrideWithValue(
+        continueListening ?? FakeContinueListeningRepository(),
       ),
       downloadRepositoryProvider.overrideWithValue(
         downloads ?? FakeDownloadRepository(),

@@ -8,6 +8,8 @@ import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/widgets/top_level_scaffold.dart';
+import 'package:pod_cast_app/features/discover/data/continue_listening_providers.dart';
+import 'package:pod_cast_app/features/discover/presentation/continue_listening_sliver.dart';
 import 'package:pod_cast_app/features/discover/presentation/discover_providers.dart';
 import 'package:pod_cast_app/features/discover/presentation/open_podcast.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
@@ -18,8 +20,8 @@ import 'package:pod_cast_app/ui/components/section_header.dart';
 import 'package:pod_cast_app/ui/components/skeleton.dart';
 import 'package:podcast_core/podcast_core.dart';
 
-/// Discover home: optional "Your shows" row above featured carousel (top 8)
-/// and the rest of the top chart.
+/// Discover home: optional "Your shows" row, featured carousel (top 8),
+/// optional "Continue listening" row, then the rest of the top chart.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -28,6 +30,9 @@ class HomeScreen extends ConsumerWidget {
     final recentShows = ref.watch(recentShowsProvider).value ?? const [];
     final charts = ref.watch(topChartsProvider);
     final hasRecent = recentShows.isNotEmpty;
+    final hasContinue = ref.watch(
+      continueListeningProvider.select((v) => v.value?.isNotEmpty ?? false),
+    );
     return TopLevelScaffold(
       branch: 0,
       title: context.l10n.homeTitle,
@@ -41,35 +46,42 @@ class HomeScreen extends ConsumerWidget {
           }
         },
         child: LayoutBuilder(
-          builder: (context, c) => CustomScrollView(
-            controller: controller,
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              if (hasRecent) ...[
-                SliverToBoxAdapter(
-                  key: const ValueKey('home-your-shows-header'),
-                  child: SectionHeader(
-                    title: context.l10n.homeYourShows,
-                    onSeeAll: () => context.go(Routes.library),
+          builder: (context, c) {
+            final chartSlivers = _chartSlivers(
+              context,
+              ref,
+              charts: charts,
+              maxWidth: c.maxWidth,
+              hasLocalRows: hasRecent || hasContinue,
+            );
+            return CustomScrollView(
+              controller: controller,
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                if (hasRecent) ...[
+                  SliverToBoxAdapter(
+                    key: const ValueKey('home-your-shows-header'),
+                    child: SectionHeader(
+                      title: context.l10n.homeYourShows,
+                      onSeeAll: () => context.go(Routes.library),
+                    ),
                   ),
-                ),
-                SliverToBoxAdapter(
-                  key: const ValueKey('home-your-shows-row'),
-                  child: _YourShowsRow(shows: recentShows),
+                  SliverToBoxAdapter(
+                    key: const ValueKey('home-your-shows-row'),
+                    child: _YourShowsRow(shows: recentShows),
+                  ),
+                ],
+                _ChartsFadeSliver(
+                  phase: _chartPhase(charts),
+                  featured: chartSlivers.featured,
+                  between: const ContinueListeningSliver(
+                    key: ValueKey('home-continue-listening-section'),
+                  ),
+                  rest: chartSlivers.rest,
                 ),
               ],
-              _ChartsFadeSliver(
-                phase: _chartPhase(charts),
-                slivers: _chartSlivers(
-                  context,
-                  ref,
-                  charts: charts,
-                  maxWidth: c.maxWidth,
-                  hasRecent: hasRecent,
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
@@ -85,11 +97,20 @@ _ChartPhase _chartPhase(AsyncValue<List<ChartEntry>> charts) =>
       _ => _ChartPhase.loading,
     };
 
+/// The chart sections, faded in on each phase change, around [between],
+/// which doesn't depend on the chart request and so never fades with it.
 class _ChartsFadeSliver extends StatefulWidget {
-  const _ChartsFadeSliver({required this.phase, required this.slivers});
+  const _ChartsFadeSliver({
+    required this.phase,
+    required this.featured,
+    required this.between,
+    required this.rest,
+  });
 
   final _ChartPhase phase;
-  final List<Widget> slivers;
+  final List<Widget> featured;
+  final Widget between;
+  final List<Widget> rest;
 
   @override
   State<_ChartsFadeSliver> createState() => _ChartsFadeSliverState();
@@ -122,21 +143,37 @@ class _ChartsFadeSliverState extends State<_ChartsFadeSliver>
     super.dispose();
   }
 
+  Widget _faded(Key key, List<Widget> slivers) => SliverFadeTransition(
+    key: key,
+    opacity: _opacity,
+    sliver: SliverMainAxisGroup(slivers: slivers),
+  );
+
   @override
   Widget build(BuildContext context) {
-    return SliverFadeTransition(
-      opacity: _opacity,
-      sliver: SliverMainAxisGroup(slivers: widget.slivers),
+    return SliverMainAxisGroup(
+      slivers: [
+        if (widget.featured.isNotEmpty)
+          _faded(const ValueKey('home-charts-featured'), widget.featured),
+        widget.between,
+        if (widget.rest.isNotEmpty)
+          _faded(const ValueKey('home-charts-rest'), widget.rest),
+        if (widget.phase == _ChartPhase.data)
+          const SliverToBoxAdapter(child: SizedBox(height: Space.xxl)),
+      ],
     );
   }
 }
 
-List<Widget> _chartSlivers(
+/// The chart content: [featured] sits above the local rows, [rest] below.
+typedef _ChartSlivers = ({List<Widget> featured, List<Widget> rest});
+
+_ChartSlivers _chartSlivers(
   BuildContext context,
   WidgetRef ref, {
   required AsyncValue<List<ChartEntry>> charts,
   required double maxWidth,
-  required bool hasRecent,
+  required bool hasLocalRows,
 }) {
   return switch (charts) {
     AsyncValue<List<ChartEntry>>(hasValue: true) => _chartDataSlivers(
@@ -145,27 +182,33 @@ List<Widget> _chartSlivers(
       entries: charts.requireValue,
       maxWidth: maxWidth,
     ),
-    AsyncValue<List<ChartEntry>>(:final error?) => [
-      SliverFillRemaining(
-        hasScrollBody: false,
-        child: ErrorState(
-          error: error,
-          onRetry: () => ref.invalidate(topChartsProvider),
+    AsyncValue<List<ChartEntry>>(:final error?) => (
+      featured: const [],
+      rest: [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: ErrorState(
+            error: error,
+            onRetry: () => ref.invalidate(topChartsProvider),
+          ),
         ),
-      ),
-    ],
-    _ => [
-      if (hasRecent)
-        const SliverToBoxAdapter(
-          child: LoadingSkeleton(child: _ChartSkeletonRows()),
-        )
-      else
-        const SliverFillRemaining(child: LoadingSkeleton()),
-    ],
+      ],
+    ),
+    _ => (
+      featured: const [],
+      rest: [
+        if (hasLocalRows)
+          const SliverToBoxAdapter(
+            child: LoadingSkeleton(child: _ChartSkeletonRows()),
+          )
+        else
+          const SliverFillRemaining(child: LoadingSkeleton()),
+      ],
+    ),
   };
 }
 
-List<Widget> _chartDataSlivers(
+_ChartSlivers _chartDataSlivers(
   BuildContext context,
   WidgetRef ref, {
   required List<ChartEntry> entries,
@@ -180,66 +223,69 @@ List<Widget> _chartDataSlivers(
       (wide ? 280.0 : 220.0) +
       (textScale > 1.3 ? (textScale - 1.0) * 48.0 : 0.0);
   final flexWeights = width < 480 ? const [7, 2] : const [7, 2, 1];
-  return [
-    if (featured.isNotEmpty) ...[
-      SliverToBoxAdapter(
-        child: SectionHeader(title: context.l10n.homeFeatured),
-      ),
-      SliverToBoxAdapter(
-        child: SizedBox(
-          height: carouselHeight,
-          child: CarouselView.weighted(
-            flexWeights: flexWeights,
-            itemSnapping: true,
-            enableSplash: false,
-            padding: const EdgeInsets.symmetric(horizontal: Space.xs),
-            children: [
-              for (final e in featured)
-                _FeaturedItem(
-                  entry: e,
-                  onTap: () => openChartEntry(context, ref, e),
-                ),
-            ],
+  return (
+    featured: [
+      if (featured.isNotEmpty) ...[
+        SliverToBoxAdapter(
+          child: SectionHeader(title: context.l10n.homeFeatured),
+        ),
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: carouselHeight,
+            child: CarouselView.weighted(
+              flexWeights: flexWeights,
+              itemSnapping: true,
+              enableSplash: false,
+              padding: const EdgeInsets.symmetric(horizontal: Space.xs),
+              children: [
+                for (final e in featured)
+                  _FeaturedItem(
+                    entry: e,
+                    onTap: () => openChartEntry(context, ref, e),
+                  ),
+              ],
+            ),
           ),
         ),
-      ),
+      ],
     ],
-    if (rest.isNotEmpty) ...[
-      SliverToBoxAdapter(
-        child: SectionHeader(title: context.l10n.homeTopCharts),
-      ),
-      SliverPadding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-        sliver: SliverGrid.builder(
-          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: Sizes.artCardMedium + Space.lg,
-            mainAxisSpacing: Space.lg,
-            crossAxisSpacing: Space.lg,
-            mainAxisExtent: PodcastCard.gridMainAxisExtent(
-              context: context,
-              maxWidth: maxWidth,
-              horizontalPadding: Space.lg,
-              crossAxisSpacing: Space.lg,
+    rest: [
+      if (rest.isNotEmpty) ...[
+        SliverToBoxAdapter(
+          child: SectionHeader(title: context.l10n.homeTopCharts),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+          sliver: SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: Sizes.artCardMedium + Space.lg,
-              hasRank: true,
+              mainAxisSpacing: Space.lg,
+              crossAxisSpacing: Space.lg,
+              mainAxisExtent: PodcastCard.gridMainAxisExtent(
+                context: context,
+                maxWidth: maxWidth,
+                horizontalPadding: Space.lg,
+                crossAxisSpacing: Space.lg,
+                maxCrossAxisExtent: Sizes.artCardMedium + Space.lg,
+                hasRank: true,
+              ),
             ),
-          ),
-          itemCount: rest.length,
-          itemBuilder: (context, i) => LayoutBuilder(
-            builder: (context, tileConstraints) => PodcastCard(
-              width: tileConstraints.maxWidth,
-              title: rest[i].title,
-              author: rest[i].author,
-              artworkUrl: rest[i].artworkUrl,
-              rank: i + 9,
-              onTap: () => openChartEntry(context, ref, rest[i]),
+            itemCount: rest.length,
+            itemBuilder: (context, i) => LayoutBuilder(
+              builder: (context, tileConstraints) => PodcastCard(
+                width: tileConstraints.maxWidth,
+                title: rest[i].title,
+                author: rest[i].author,
+                artworkUrl: rest[i].artworkUrl,
+                rank: i + 9,
+                onTap: () => openChartEntry(context, ref, rest[i]),
+              ),
             ),
           ),
         ),
-      ),
+      ],
     ],
-    const SliverToBoxAdapter(child: SizedBox(height: Space.xxl)),
-  ];
+  );
 }
 
 class _YourShowsRow extends StatelessWidget {
