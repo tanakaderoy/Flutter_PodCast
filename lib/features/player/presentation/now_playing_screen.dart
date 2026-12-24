@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/physics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
@@ -12,104 +11,225 @@ import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/theme/typography.dart';
 import 'package:pod_cast_app/core/utils/format_duration.dart';
 import 'package:pod_cast_app/features/player/domain/now_playing.dart';
-import 'package:pod_cast_app/features/player/presentation/mini_player.dart';
+import 'package:pod_cast_app/features/player/presentation/now_playing_notes.dart';
 import 'package:pod_cast_app/features/player/presentation/play_pause_button.dart';
+import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/skip_icon.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 
-/// Full-screen player (#5 delivers the expanding panel; this is the
-/// foundation version).
+/// Height of the bar holding the collapse button.
+const _topBarHeight = kToolbarHeight;
+
+bool _useLandscape(Size body) =>
+    body.height < 480 || (body.width > body.height && body.height < 520);
+
+double _portraitArtSize(Size body) {
+  final upper = math.max(0.0, body.height * 0.45);
+  final lower = math.min(120.0, upper);
+  return (body.width - Space.xxl * 2).clamp(lower, upper);
+}
+
+bool _veryShort(Size body) => body.height < 260;
+
+double _landscapePadding(Size body) => _veryShort(body) ? Space.md : Space.lg;
+
+double _landscapeArtSize(Size body) {
+  final padding = _landscapePadding(body);
+  final maxArt = math.min(
+    body.width * (_veryShort(body) ? 0.32 : 0.36),
+    body.height - padding * 2,
+  );
+  return math.max(0.0, math.min(280.0, maxArt));
+}
+
+/// Where [NowPlayingScreen] lays out its artwork when it fills [size] with
+/// [padding] as the safe-area insets. The player panel flies the mini-player
+/// artwork to this rect while it expands.
+Rect nowPlayingArtworkRect(
+  Size size,
+  EdgeInsets padding,
+  TextDirection direction, {
+  double scrollOffset = 0,
+}) {
+  final body = Size(
+    math.max(0, size.width - padding.horizontal),
+    math.max(0, size.height - padding.vertical - _topBarHeight),
+  );
+  final top = padding.top + _topBarHeight;
+  if (_useLandscape(body)) {
+    final p = _landscapePadding(body);
+    final art = _landscapeArtSize(body);
+    final y = top + p + math.max(0.0, (body.height - p * 2 - art) / 2);
+    final x = direction == TextDirection.ltr
+        ? padding.left + p
+        : size.width - padding.right - p - art;
+    return Rect.fromLTWH(x, y, art, art);
+  }
+  final art = _portraitArtSize(body);
+  return Rect.fromLTWH(
+    padding.left + (body.width - art) / 2,
+    top + Space.xl - scrollOffset,
+    art,
+    art,
+  );
+}
+
+/// Expanded content of the player panel (DESIGN_SYSTEM 11.6). The panel
+/// (`PlayerPanelHost`) owns expansion; this widget only lays out the player.
 class NowPlayingScreen extends ConsumerWidget {
-  const NowPlayingScreen({super.key});
+  const NowPlayingScreen({super.key, this.scrollController});
+
+  /// Controller for the portrait scroll view, so the panel can find the
+  /// artwork when the content is scrolled.
+  final ScrollController? scrollController;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = ref.watch(nowPlayingProvider).value;
     final prefs = ref.watch(appPreferencesProvider);
     final controller = ref.read(playerControllerProvider.notifier);
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: context.l10n.playerCloseTooltip,
-          icon: const Icon(Icons.keyboard_arrow_down_rounded),
-          onPressed: () => Navigator.of(context).maybePop(),
+    final panel = PlayerPanelScope.maybeOf(context);
+    final showArtwork = panel?.expanded ?? true;
+    return Material(
+      type: MaterialType.transparency,
+      child: _DragDownToCollapse(
+        panel: panel?.handle,
+        child: SafeArea(
+          child: Column(
+            children: [
+              SizedBox(
+                height: _topBarHeight,
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: SizedBox.square(
+                    dimension: _topBarHeight,
+                    child: Center(
+                      child: IconButton(
+                        tooltip: context.l10n.playerCloseTooltip,
+                        icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                        onPressed: () {
+                          if (panel != null) {
+                            panel.handle.collapse();
+                          } else {
+                            unawaited(Navigator.of(context).maybePop());
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: now == null
+                    ? EmptyState(
+                        icon: Icons.headphones_rounded,
+                        title: context.l10n.playerNothingPlayingTitle,
+                        message: context.l10n.playerNothingPlayingMessage,
+                      )
+                    : LayoutBuilder(
+                        builder: (context, c) {
+                          final body = c.biggest;
+                          return _useLandscape(body)
+                              ? _LandscapeBody(
+                                  body: body,
+                                  now: now,
+                                  prefs: prefs,
+                                  controller: controller,
+                                  showArtwork: showArtwork,
+                                )
+                              : _PortraitBody(
+                                  body: body,
+                                  now: now,
+                                  prefs: prefs,
+                                  controller: controller,
+                                  showArtwork: showArtwork,
+                                  scrollController: scrollController,
+                                );
+                        },
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
-      body: now == null
-          ? EmptyState(
-              icon: Icons.headphones_rounded,
-              title: context.l10n.playerNothingPlayingTitle,
-              message: context.l10n.playerNothingPlayingMessage,
-            )
-          : SafeArea(
-              child: LayoutBuilder(
-                builder: (context, c) {
-                  final compactLandscape =
-                      c.maxHeight < 480 ||
-                      (c.maxWidth > c.maxHeight && c.maxHeight < 520);
-                  return _DragDownToDismiss(
-                    child: compactLandscape
-                        ? _LandscapeBody(
-                            constraints: c,
-                            now: now,
-                            prefs: prefs,
-                            controller: controller,
-                          )
-                        : _PortraitBody(
-                            constraints: c,
-                            now: now,
-                            prefs: prefs,
-                            controller: controller,
-                          ),
-                  );
-                },
-              ),
-            ),
     );
   }
 }
 
-class _PortraitBody extends StatelessWidget {
-  const _PortraitBody({
-    required this.constraints,
-    required this.now,
-    required this.prefs,
-    required this.controller,
-  });
+/// The in-layout artwork. Hidden (but keeping its space) while the panel
+/// animates, when the panel draws the flying artwork instead.
+class _Artwork extends StatelessWidget {
+  const _Artwork({required this.now, required this.size, required this.show});
 
-  final BoxConstraints constraints;
   final NowPlaying now;
-  final AppPreferences prefs;
-  final PlayerController controller;
+  final double size;
+  final bool show;
 
   @override
   Widget build(BuildContext context) {
-    final upper = math.max(0.0, constraints.maxHeight * 0.45);
-    final lower = math.min(120.0, upper);
-    final art = (constraints.maxWidth - Space.xxl * 2).clamp(lower, upper);
     final artworkLabel = now.subtitle.trim().isEmpty
         ? null
         : context.l10n.artworkSemanticLabel(now.subtitle);
+    return Visibility(
+      visible: show,
+      maintainSize: true,
+      maintainAnimation: true,
+      maintainState: true,
+      child: RepaintBoundary(
+        child: ArtworkImage(
+          url: now.artworkUrl,
+          size: size,
+          radius: Radii.xl,
+          semanticLabel: artworkLabel,
+        ),
+      ),
+    );
+  }
+}
+
+/// Keeps drags that start on [child] from collapsing the panel.
+class _BlockPanelDrag extends StatelessWidget {
+  const _BlockPanelDrag({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (_) => const _BlockDragNotification(true).dispatch(context),
+    onPointerUp: (_) => const _BlockDragNotification(false).dispatch(context),
+    onPointerCancel: (_) =>
+        const _BlockDragNotification(false).dispatch(context),
+    child: child,
+  );
+}
+
+class _PortraitBody extends StatelessWidget {
+  const _PortraitBody({
+    required this.body,
+    required this.now,
+    required this.prefs,
+    required this.controller,
+    required this.showArtwork,
+    this.scrollController,
+  });
+
+  final Size body;
+  final NowPlaying now;
+  final AppPreferences prefs;
+  final PlayerController controller;
+  final bool showArtwork;
+  final ScrollController? scrollController;
+
+  @override
+  Widget build(BuildContext context) {
     return SingleChildScrollView(
+      controller: scrollController,
       padding: const EdgeInsets.all(Space.xl),
       child: Column(
         children: [
-          HeroMode(
-            enabled: !context.reduceMotion,
-            child: Hero(
-              tag: playerArtworkHeroTag,
-              child: RepaintBoundary(
-                child: ArtworkImage(
-                  url: now.artworkUrl,
-                  size: art,
-                  radius: Radii.xl,
-                  semanticLabel: artworkLabel,
-                ),
-              ),
-            ),
-          ),
+          _Artwork(now: now, size: _portraitArtSize(body), show: showArtwork),
           const SizedBox(height: Space.xl),
           Semantics(
             header: true,
@@ -140,6 +260,15 @@ class _PortraitBody extends StatelessWidget {
             playSize: Sizes.playButtonLarge,
             gap: Space.xl,
           ),
+          SizedBox(
+            width: double.infinity,
+            child: _BlockPanelDrag(
+              child: NowPlayingNotes(
+                episode: now.episode,
+                padding: const EdgeInsets.only(top: Space.xxl),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -148,48 +277,28 @@ class _PortraitBody extends StatelessWidget {
 
 class _LandscapeBody extends StatelessWidget {
   const _LandscapeBody({
-    required this.constraints,
+    required this.body,
     required this.now,
     required this.prefs,
     required this.controller,
+    required this.showArtwork,
   });
 
-  final BoxConstraints constraints;
+  final Size body;
   final NowPlaying now;
   final AppPreferences prefs;
   final PlayerController controller;
+  final bool showArtwork;
 
   @override
   Widget build(BuildContext context) {
-    final veryShort = constraints.maxHeight < 260;
-    final padding = veryShort ? Space.md : Space.lg;
-    final maxArt = math.min(
-      constraints.maxWidth * (veryShort ? 0.32 : 0.36),
-      constraints.maxHeight - padding * 2,
-    );
-    final art = math.max(0.0, math.min(280.0, maxArt));
-    final artworkLabel = now.subtitle.trim().isEmpty
-        ? null
-        : context.l10n.artworkSemanticLabel(now.subtitle);
+    final veryShort = _veryShort(body);
     final playSize = veryShort ? 64.0 : Sizes.playButtonLarge;
     return Padding(
-      padding: EdgeInsets.all(padding),
+      padding: EdgeInsets.all(_landscapePadding(body)),
       child: Row(
         children: [
-          HeroMode(
-            enabled: !context.reduceMotion,
-            child: Hero(
-              tag: playerArtworkHeroTag,
-              child: RepaintBoundary(
-                child: ArtworkImage(
-                  url: now.artworkUrl,
-                  size: art,
-                  radius: Radii.xl,
-                  semanticLabel: artworkLabel,
-                ),
-              ),
-            ),
-          ),
+          _Artwork(now: now, size: _landscapeArtSize(body), show: showArtwork),
           SizedBox(width: veryShort ? Space.md : Space.xl),
           Expanded(
             child: SingleChildScrollView(
@@ -228,6 +337,15 @@ class _LandscapeBody extends StatelessWidget {
                       controller: controller,
                       playSize: playSize,
                       gap: veryShort ? Space.md : Space.xl,
+                    ),
+                  ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: _BlockPanelDrag(
+                      child: NowPlayingNotes(
+                        episode: now.episode,
+                        padding: const EdgeInsets.only(top: Space.xl),
+                      ),
                     ),
                   ),
                 ],
@@ -299,10 +417,11 @@ class _TransportRow extends StatelessWidget {
   }
 }
 
-/// Signals pointer activity on the scrubber so [_DragDownToDismiss] never
-/// captures drags that begin on the seek slider.
-class _ScrubbingNotification extends Notification {
-  const _ScrubbingNotification(this.active);
+/// Signals pointer activity on the scrubber or the notes so
+/// [_DragDownToCollapse] never captures drags (seeking, text selection) that
+/// begin there.
+class _BlockDragNotification extends Notification {
+  const _BlockDragNotification(this.active);
 
   final bool active;
 }
@@ -365,11 +484,11 @@ class _ScrubberState extends ConsumerState<_Scrubber> {
         children: [
           Listener(
             onPointerDown: (_) =>
-                const _ScrubbingNotification(true).dispatch(context),
+                const _BlockDragNotification(true).dispatch(context),
             onPointerUp: (_) =>
-                const _ScrubbingNotification(false).dispatch(context),
+                const _BlockDragNotification(false).dispatch(context),
             onPointerCancel: (_) =>
-                const _ScrubbingNotification(false).dispatch(context),
+                const _BlockDragNotification(false).dispatch(context),
             child: Semantics(
               slider: true,
               enabled: enabled,
@@ -483,67 +602,60 @@ class _ScrubberState extends ConsumerState<_Scrubber> {
 
 enum _DragLock { undecided, pullDown, ignored }
 
-/// Pulling down while the content is at the top dismisses Now Playing back to
-/// the mini-player (DESIGN_SYSTEM 9.3 collapse by drag). Uses raw pointer
-/// tracking so it works on Android even when `maxScrollExtent == 0` and
-/// `ClampingScrollPhysics` emits no overscroll notifications.
-class _DragDownToDismiss extends StatefulWidget {
-  const _DragDownToDismiss({required this.child});
+/// Pulling down while the content is at the top collapses the panel back into
+/// the mini-player (DESIGN_SYSTEM 9.3 collapse by drag); the panel follows the
+/// finger. Uses raw pointer tracking so it works on Android even when
+/// `maxScrollExtent == 0` and `ClampingScrollPhysics` emits no overscroll
+/// notifications.
+class _DragDownToCollapse extends StatefulWidget {
+  const _DragDownToCollapse({required this.panel, required this.child});
 
+  final PlayerPanelHandle? panel;
   final Widget child;
 
   @override
-  State<_DragDownToDismiss> createState() => _DragDownToDismissState();
+  State<_DragDownToCollapse> createState() => _DragDownToCollapseState();
 }
 
-class _DragDownToDismissState extends State<_DragDownToDismiss>
-    with SingleTickerProviderStateMixin {
-  static const _threshold = 96.0;
-  static const _dismissVelocity = 300.0;
-
-  late final AnimationController _offset = AnimationController.unbounded(
-    vsync: this,
-    value: 0,
-  );
+class _DragDownToCollapseState extends State<_DragDownToCollapse> {
   bool _atTop = true;
-  bool _scrubbing = false;
-  bool _dismissing = false;
+  bool _blocked = false;
   int? _pointerId;
   Offset? _startPos;
   _DragLock _lock = _DragLock.undecided;
   VelocityTracker? _tracker;
 
-  @override
-  void dispose() {
-    _offset.dispose();
-    super.dispose();
-  }
-
   bool _onScroll(ScrollNotification n) {
-    _atTop = n.metrics.pixels <= 0.5;
+    if (n.metrics.axis == Axis.vertical) _atTop = n.metrics.pixels <= 0.5;
     return false;
   }
 
-  bool _onScrubbing(_ScrubbingNotification n) {
-    _scrubbing = n.active;
+  bool _onBlock(_BlockDragNotification n) {
+    _blocked = n.active;
     if (n.active) _lock = _DragLock.ignored;
     return true;
   }
 
+  void _reset() {
+    _pointerId = null;
+    _startPos = null;
+    _tracker = null;
+    _lock = _DragLock.undecided;
+  }
+
   void _onPointerDown(PointerDownEvent e) {
-    if (_pointerId != null || _dismissing) return;
+    if (_pointerId != null) return;
     _pointerId = e.pointer;
     _startPos = e.position;
-    _lock = (_atTop && !_scrubbing) ? _DragLock.undecided : _DragLock.ignored;
+    _lock = (_atTop && !_blocked) ? _DragLock.undecided : _DragLock.ignored;
     _tracker = VelocityTracker.withKind(e.kind)
       ..addPosition(e.timeStamp, e.position);
-    _offset.stop();
   }
 
   void _onPointerMove(PointerMoveEvent e) {
-    if (e.pointer != _pointerId || _dismissing) return;
+    if (e.pointer != _pointerId) return;
     _tracker?.addPosition(e.timeStamp, e.position);
-    if (_lock == _DragLock.ignored || _scrubbing) return;
+    if (_lock == _DragLock.ignored || _blocked) return;
     if (_lock == _DragLock.undecided) {
       final start = _startPos;
       if (start == null) return;
@@ -555,23 +667,7 @@ class _DragDownToDismissState extends State<_DragDownToDismiss>
       }
       _lock = _DragLock.pullDown;
     }
-    _offset.value = math.max(0.0, _offset.value + e.delta.dy);
-  }
-
-  void _resetOrSpring(double velocity) {
-    if (_offset.value == 0) return;
-    if (context.reduceMotion) {
-      _offset.value = 0;
-      return;
-    }
-    _offset.animateWith(
-      SpringSimulation(
-        Motion.springSpatial,
-        _offset.value,
-        0,
-        velocity.clamp(-2000.0, 2000.0),
-      ),
-    );
+    widget.panel?.dragBy(e.delta.dy);
   }
 
   void _onPointerUp(PointerUpEvent e) {
@@ -579,35 +675,21 @@ class _DragDownToDismissState extends State<_DragDownToDismiss>
     _tracker?.addPosition(e.timeStamp, e.position);
     final velocity = _tracker?.getVelocityEstimate()?.pixelsPerSecond.dy ?? 0.0;
     final wasPull = _lock == _DragLock.pullDown;
-    _pointerId = null;
-    _startPos = null;
-    _tracker = null;
-    _lock = _DragLock.undecided;
-
-    if (wasPull &&
-        !_dismissing &&
-        (_offset.value > _threshold || velocity > _dismissVelocity)) {
-      _dismissing = true;
-      unawaited(Navigator.of(context).maybePop());
-      return;
-    }
-    _resetOrSpring(velocity);
+    _reset();
+    if (wasPull) widget.panel?.dragEnd(velocity);
   }
 
   void _onPointerCancel(PointerCancelEvent e) {
     if (e.pointer != _pointerId) return;
-    _pointerId = null;
-    _startPos = null;
-    _tracker = null;
-    _lock = _DragLock.undecided;
-    _resetOrSpring(0);
+    final wasPull = _lock == _DragLock.pullDown;
+    _reset();
+    if (wasPull) widget.panel?.dragCancel();
   }
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = context.reduceMotion;
-    return NotificationListener<_ScrubbingNotification>(
-      onNotification: _onScrubbing,
+    return NotificationListener<_BlockDragNotification>(
+      onNotification: _onBlock,
       child: NotificationListener<ScrollNotification>(
         onNotification: _onScroll,
         child: Listener(
@@ -616,17 +698,7 @@ class _DragDownToDismissState extends State<_DragDownToDismiss>
           onPointerMove: _onPointerMove,
           onPointerUp: _onPointerUp,
           onPointerCancel: _onPointerCancel,
-          child: AnimatedBuilder(
-            animation: _offset,
-            child: widget.child,
-            builder: (context, child) {
-              if (reduceMotion) return child!;
-              return Transform.translate(
-                offset: Offset(0, _offset.value),
-                child: child,
-              );
-            },
-          ),
+          child: widget.child,
         ),
       ),
     );

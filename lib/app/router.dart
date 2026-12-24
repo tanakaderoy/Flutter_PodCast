@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,7 +14,7 @@ import 'package:pod_cast_app/features/downloads/presentation/downloads_screen.da
 import 'package:pod_cast_app/features/inbox/presentation/inbox_screen.dart';
 import 'package:pod_cast_app/features/library/presentation/library_screen.dart';
 import 'package:pod_cast_app/features/onboarding/presentation/welcome_screen.dart';
-import 'package:pod_cast_app/features/player/presentation/now_playing_screen.dart';
+import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/podcast/presentation/episode_screen.dart';
 import 'package:pod_cast_app/features/podcast/presentation/podcast_screen.dart';
 import 'package:pod_cast_app/features/settings/presentation/settings_screen.dart';
@@ -100,34 +102,23 @@ final shellDestinations = [
   ),
 ];
 
-/// Extra root-level (full-screen) routes: player, queue, downloads.
+/// Extra root-level routes: the player deep link, queue, downloads.
 /// Kept in one list so the route tree stays readable.
-List<RouteBase> _rootRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
+List<RouteBase> _rootRoutes(
+  GlobalKey<NavigatorState> rootNavigatorKey, {
+  required VoidCallback openPanel,
+  required String? Function() currentLocation,
+}) => [
+  // Now Playing is the shell's expanding panel, not a page. The deep link
+  // stays where it is and asks the panel to expand.
   GoRoute(
     path: Routes.player,
-    parentNavigatorKey: rootNavigatorKey,
-    pageBuilder: (context, state) {
-      final reduce = context.reduceMotion;
-      return CustomTransitionPage<void>(
-        key: state.pageKey,
-        child: const NowPlayingScreen(),
-        transitionDuration: reduce ? Durations.short3 : Durations.medium4,
-        reverseTransitionDuration: reduce ? Durations.short3 : Durations.short4,
-        transitionsBuilder: (context, animation, secondary, child) =>
-            context.reduceMotion
-            ? FadeTransition(opacity: animation, child: child)
-            : SlideTransition(
-                position: Tween(begin: const Offset(0, 1), end: Offset.zero)
-                    .animate(
-                      CurvedAnimation(
-                        parent: animation,
-                        curve: Easing.emphasizedDecelerate,
-                        reverseCurve: Easing.emphasizedAccelerate,
-                      ),
-                    ),
-                child: child,
-              ),
-      );
+    redirect: (context, state) {
+      scheduleMicrotask(openPanel);
+      final current = currentLocation();
+      return current == null || current.startsWith(Routes.player)
+          ? Routes.home
+          : current;
     },
   ),
   GoRoute(
@@ -166,7 +157,8 @@ List<RouteBase> _detailRoutes(String base) => [
 final routerProvider = Provider<GoRouter>((ref) {
   final prefs = ref.read(appPreferencesProvider);
   final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
-  final router = GoRouter(
+  late final GoRouter router;
+  router = GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: Routes.home,
     redirect: (context, state) {
@@ -239,7 +231,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
-      ..._rootRoutes(rootNavigatorKey),
+      ..._rootRoutes(
+        rootNavigatorKey,
+        openPanel: () => ref.read(playerPanelProvider.notifier).expand(),
+        currentLocation: () {
+          final config = router.routerDelegate.currentConfiguration;
+          return config.isEmpty ? null : config.uri.toString();
+        },
+      ),
     ],
   );
   ref.onDispose(router.dispose);

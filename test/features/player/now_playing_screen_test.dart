@@ -9,6 +9,7 @@ import 'package:pod_cast_app/core/utils/streams.dart';
 import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/presentation/now_playing_screen.dart';
 import 'package:pod_cast_app/features/player/presentation/play_pause_button.dart';
+import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 
 import '../../helpers/fakes.dart';
@@ -113,7 +114,7 @@ void main() {
       );
       await engine.playEpisode(testEpisode('f', 1), autoplay: false);
       await settle(tester);
-      unawaited(routerOf(c).push(Routes.player));
+      c.read(playerPanelProvider.notifier).expand();
       await settle(tester);
       expect(find.byType(NowPlayingScreen), findsOneWidget);
 
@@ -130,8 +131,8 @@ void main() {
       await settle(tester);
       expect(find.byType(NowPlayingScreen), findsOneWidget);
 
-      // Completed downward drag dismisses NowPlayingScreen.
-      await tester.dragFrom(const Offset(200, 200), const Offset(0, 250));
+      // A downward drag past halfway collapses the panel.
+      await tester.dragFrom(const Offset(200, 200), const Offset(0, 450));
       await settle(tester);
       expect(find.byType(NowPlayingScreen), findsNothing);
     },
@@ -242,7 +243,7 @@ void main() {
   );
 
   testWidgets(
-    'A11Y-008 & A11Y-010: empty subtitle skips artwork label, title is header, reduced motion disables HeroMode',
+    'A11Y-008 & A11Y-010: empty subtitle skips artwork label, title is header, reduced motion opens without Hero',
     (tester) async {
       tester.platformDispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(disableAnimations: true);
@@ -261,13 +262,8 @@ void main() {
         await engine.playEpisode(testEpisode('f', 1), autoplay: false);
         await settle(tester);
 
-        final heroMode = tester.widget<HeroMode>(
-          find.descendant(
-            of: find.byType(NowPlayingScreen),
-            matching: find.byType(HeroMode),
-          ),
-        );
-        expect(heroMode.enabled, isFalse);
+        expect(find.byType(NowPlayingScreen), findsOneWidget);
+        expect(find.byType(Hero), findsNothing);
 
         final art = tester.widget<ArtworkImage>(find.byType(ArtworkImage));
         expect(art.semanticLabel, isNull);
@@ -279,4 +275,52 @@ void main() {
       }
     },
   );
+
+  testWidgets('shows the episode notes under the controls', (tester) async {
+    final engine = FakePlaybackEngine();
+    await pumpApp(
+      tester,
+      engine: engine,
+      initialLocation: Routes.player,
+      size: const Size(412, 915),
+    );
+    await engine.playEpisode(
+      testEpisode('f', 1).copyWith(
+        contentHtml: '<p>Show <b>notes</b> here.</p><p>Second line.</p>',
+      ),
+      autoplay: false,
+    );
+    await settle(tester);
+
+    expect(find.text('Episode notes'), findsOneWidget);
+    final notes = find.byType(SelectableText);
+    expect(notes, findsOneWidget);
+    expect(
+      tester.widget<SelectableText>(notes).data,
+      allOf(contains('Show notes here.'), contains('Second line.')),
+    );
+    // Below the transport controls.
+    expect(
+      tester.getRect(notes).top,
+      greaterThan(tester.getRect(find.byType(PlayPauseButton)).bottom),
+    );
+    final heading = tester.getSemantics(find.text('Episode notes'));
+    expect(heading.flagsCollection.isHeader, isTrue);
+  });
+
+  testWidgets('hides the notes section when the episode has none', (
+    tester,
+  ) async {
+    final engine = FakePlaybackEngine();
+    await pumpApp(tester, engine: engine, initialLocation: Routes.player);
+    await engine.playEpisode(
+      testEpisode('f', 1).copyWith(description: '  '),
+      autoplay: false,
+    );
+    await settle(tester);
+
+    expect(find.byType(NowPlayingScreen), findsOneWidget);
+    expect(find.text('Episode notes'), findsNothing);
+    expect(find.byType(SelectableText), findsNothing);
+  });
 }
