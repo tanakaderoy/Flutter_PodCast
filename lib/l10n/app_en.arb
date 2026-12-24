@@ -696,6 +696,19 @@
   "@opmlImportHideFailed": {
     "description": "Button that collapses the list of failed OPML entries in the import summary dialog."
   },
+  "opmlImportTruncated": "Some shows were left out: this file has too many shows, or folders nested too deeply.",
+  "@opmlImportTruncated": {
+    "description": "Summary line shown when an OPML file exceeded the import limits and part of it was skipped."
+  },
+  "opmlImportRefreshFailed": "{count, plural, =1{Couldn't load 1 imported show. Open it to try again.} other{Couldn't load {count} imported shows. Open them to try again.}}",
+  "@opmlImportRefreshFailed": {
+    "description": "Snackbar shown after OPML import when the feeds of some added shows could not be fetched.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "opmlInvalidFile": "This file isn't a valid OPML subscription list.",
   "@opmlInvalidFile": {
     "description": "Snackbar shown when the chosen OPML file cannot be parsed."

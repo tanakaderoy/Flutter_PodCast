@@ -58,6 +58,25 @@ class _CountingSyncRepository implements SyncRepository {
   }
 }
 
+class _RefreshPodcastRepository extends FakePodcastRepository {
+  _RefreshPodcastRepository({this.failing = const {}});
+
+  final Set<String> failing;
+  final refreshed = <String>[];
+
+  /// When set, refreshes wait for this before answering.
+  Completer<void>? gate;
+
+  @override
+  Future<Result<void>> refresh(String feedUrl) async {
+    refreshed.add(feedUrl);
+    await gate?.future;
+    return failing.contains(feedUrl)
+        ? const Err(NetworkFailure('offline'))
+        : const Ok(null);
+  }
+}
+
 class _GatedLibraryRepository extends FakeLibraryRepository {
   Completer<void>? gate;
 
@@ -180,6 +199,115 @@ void main() {
     expect(find.text('Importing subscriptions'), findsNothing);
     expect(find.text('Import complete'), findsOneWidget);
     expect(find.text('Added 2 shows'), findsOneWidget);
+  });
+
+  testWidgets('fetches only added feeds and reports the ones that fail', (
+    tester,
+  ) async {
+    const one = 'https://feeds.example.com/1.xml';
+    const two = 'https://feeds.example.com/2.xml';
+    const three = 'https://feeds.example.com/3.xml';
+    final gateway = _FakeOpmlFileGateway()
+      ..nextPick = const Ok(
+        '<opml><body><outline xmlUrl="$one"/><outline xmlUrl="$two"/>'
+        '<outline xmlUrl="$three"/></body></opml>',
+      );
+    final library = FakeLibraryRepository()
+      ..subscribed[two] = const Podcast(feedUrl: two, title: 'Followed');
+    final podcasts = _RefreshPodcastRepository(failing: {three})
+      ..gate = Completer<void>();
+
+    await pumpApp(
+      tester,
+      initialLocation: Routes.settings,
+      library: library,
+      podcasts: podcasts,
+      overrides: [
+        opmlFileGatewayProvider.overrideWithValue(gateway),
+        opmlServiceProvider.overrideWithValue(
+          OpmlService(
+            library,
+            _CountingSyncRepository(),
+            parse: (xml) async => const OpmlParser().parse(xml),
+          ),
+        ),
+      ],
+    );
+    await settle(tester);
+
+    await tester.tap(find.text('Import subscriptions (OPML)'));
+    await _settleAsync(tester);
+
+    // The summary does not wait for the fetches.
+    expect(find.text('Import complete'), findsOneWidget);
+    expect(podcasts.refreshed, [one, three]);
+
+    await tester.tap(find.text('Done'));
+    await settle(tester);
+    expect(find.byType(SnackBar), findsNothing);
+
+    podcasts.gate!.complete();
+    await _settleAsync(tester);
+
+    expect(
+      find.text("Couldn't load 1 imported show. Open it to try again."),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('summary says when the file was truncated', (tester) async {
+    final gateway = _FakeOpmlFileGateway()
+      ..nextPick = Ok(
+        '<opml><body>${'<outline text="f">' * (OpmlLimits.maxDepth + 1)}'
+        '<outline xmlUrl="https://example.com/deep.xml"/>'
+        '${'</outline>' * (OpmlLimits.maxDepth + 1)}</body></opml>',
+      );
+    final library = FakeLibraryRepository();
+    await pumpApp(
+      tester,
+      initialLocation: Routes.settings,
+      library: library,
+      overrides: [
+        opmlFileGatewayProvider.overrideWithValue(gateway),
+        opmlServiceProvider.overrideWithValue(
+          OpmlService(
+            library,
+            _CountingSyncRepository(),
+            parse: (xml) async => const OpmlParser().parse(xml),
+          ),
+        ),
+      ],
+    );
+    await settle(tester);
+
+    await tester.tap(find.text('Import subscriptions (OPML)'));
+    await _settleAsync(tester);
+
+    expect(find.textContaining('Some shows were left out'), findsOneWidget);
+    expect(find.text('No podcast feeds found in this file.'), findsNothing);
+  });
+
+  testWidgets('share failure shows a snackbar', (tester) async {
+    final gateway = _FakeOpmlFileGateway()
+      ..nextShare = const Err(UnexpectedFailure('no share target'));
+    final library = FakeLibraryRepository()
+      ..subscribed['https://feeds.example.com/a.xml'] = const Podcast(
+        feedUrl: 'https://feeds.example.com/a.xml',
+        title: 'Exported Show',
+      );
+    await pumpApp(
+      tester,
+      initialLocation: Routes.settings,
+      library: library,
+      overrides: [opmlFileGatewayProvider.overrideWithValue(gateway)],
+    );
+    await settle(tester);
+
+    await tester.tap(find.text('Export subscriptions (OPML)'));
+    await _settleAsync(tester);
+
+    expect(gateway.shareCalls, 1);
+    expect(find.byType(SnackBar), findsOneWidget);
   });
 
   testWidgets('canceled pick is silent', (tester) async {

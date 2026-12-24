@@ -17,6 +17,9 @@ const String kOpmlExportFileName = 'podcasts.opml';
 
 /// Picks an OPML file, imports subscriptions with a progress dialog, and shows
 /// a summary dialog. Canceling the file picker is silent.
+///
+/// The added feeds are fetched in the background; if any cannot be loaded, a
+/// snackbar says so once the summary is closed.
 Future<void> importOpmlWithUi(BuildContext context, WidgetRef ref) async {
   final messenger = ScaffoldMessenger.of(context);
   final accessible = MediaQuery.accessibleNavigationOf(context);
@@ -25,6 +28,7 @@ Future<void> importOpmlWithUi(BuildContext context, WidgetRef ref) async {
   final navigator = Navigator.of(context, rootNavigator: true);
   final gateway = ref.read(opmlFileGatewayProvider);
   final service = ref.read(opmlServiceProvider);
+  final refresher = ref.read(importedFeedRefresherProvider);
 
   final pickResult = await gateway.pickOpmlContent();
   if (pickResult == null) return;
@@ -51,17 +55,20 @@ Future<void> importOpmlWithUi(BuildContext context, WidgetRef ref) async {
     barrierDismissible: false,
     builder: (dialogContext) => _OpmlProgressDialog(progress: progress),
   );
-  // Dispose only after the route finishes popping so the outgoing animation
-  // cannot read a disposed ValueNotifier.
-  unawaited(navigator.push(dialogRoute).whenComplete(progress.dispose));
+  unawaited(navigator.push(dialogRoute));
+  // push() completes as soon as the route is popped, while the dialog is still
+  // animating out; `completed` waits for the animation, so dispose then.
+  unawaited(dialogRoute.completed.whenComplete(progress.dispose));
 
   Result<OpmlImportSummary>? importResult;
+  Future<int>? refreshFailures;
   try {
     importResult = await service.importOpml(
       xml,
       onProgress: (p) {
         if (dialogRoute.isActive) progress.value = p;
       },
+      onAdded: (feedUrls) => refreshFailures = refresher.refresh(feedUrls),
     );
   } finally {
     if (navigator.mounted && dialogRoute.isActive) {
@@ -82,11 +89,22 @@ Future<void> importOpmlWithUi(BuildContext context, WidgetRef ref) async {
         bottomOffset: bottomOffset,
       );
     case Ok(:final value):
-      if (!context.mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => _OpmlImportSummaryDialog(summary: value),
-      );
+      if (context.mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (dialogContext) => _OpmlImportSummaryDialog(summary: value),
+        );
+      }
+  }
+
+  final failures = await refreshFailures ?? 0;
+  if (failures > 0 && messenger.mounted) {
+    showAppSnackBar(
+      messenger,
+      l10n.opmlImportRefreshFailed(failures),
+      accessible: accessible,
+      bottomOffset: bottomOffset,
+    );
   }
 }
 
@@ -224,7 +242,8 @@ class _OpmlImportSummaryDialogState extends State<_OpmlImportSummaryDialog> {
     final emptyFile =
         summary.added == 0 &&
         summary.alreadySubscribed == 0 &&
-        summary.failed.isEmpty;
+        summary.failed.isEmpty &&
+        !summary.truncated;
 
     return AlertDialog(
       title: Semantics(header: true, child: Text(l10n.opmlImportCompleteTitle)),
@@ -248,6 +267,15 @@ class _OpmlImportSummaryDialogState extends State<_OpmlImportSummaryDialog> {
                   ),
                   style: context.text.bodyMedium?.copyWith(
                     color: context.colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              if (summary.truncated) ...[
+                const SizedBox(height: Space.xs),
+                Text(
+                  l10n.opmlImportTruncated,
+                  style: context.text.bodyMedium?.copyWith(
+                    color: context.colors.error,
                   ),
                 ),
               ],
