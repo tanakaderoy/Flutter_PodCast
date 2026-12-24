@@ -4,6 +4,10 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// PR/preview builds: `flutter build apk --android-project-arg=preview=true`
+// installs side by side with the real app as "Podcast Preview".
+val isPreview = (project.findProperty("preview") as String?)?.toBoolean() == true
+
 android {
     namespace = "com.mazivanhanga.tanaka.pod_cast_app"
     compileSdk = flutter.compileSdkVersion
@@ -20,6 +24,10 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        if (isPreview) {
+            applicationIdSuffix = ".preview"
+        }
+        manifestPlaceholders["appLabel"] = if (isPreview) "Podcast Preview" else "Podcasts"
     }
 
     signingConfigs {

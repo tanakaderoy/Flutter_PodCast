@@ -25,6 +25,8 @@ jobs:
     name: Build & publish release APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # Signing secrets are meant to live in this environment (main only).
+    environment: release
     permissions:
       contents: write # create the tag + GitHub Release
     steps:

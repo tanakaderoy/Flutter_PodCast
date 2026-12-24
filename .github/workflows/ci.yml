@@ -43,8 +43,10 @@ jobs:
         uses: ./.github/actions/flutter-setup
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
-          # Secrets are empty for PRs from forks -> debug-signing fallback.
-          keystore-base64: ${{ secrets.KEYSTORE_BASE64 }}
+          # PR builds use the separate PREVIEW keystore only (never the release
+          # key). Secrets are empty for PRs from forks -> debug-signing fallback.
+          keystore-base64: ${{ secrets.PREVIEW_KEYSTORE_BASE64 }}
+          keystore-name: preview-keystore
 
       - name: Check formatting
         run: |
@@ -101,10 +103,15 @@ jobs:
 
       - name: Build release APK
         env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: flutter build apk --release --build-number="$BUILD_NUMBER"
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.PREVIEW_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.PREVIEW_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.PREVIEW_KEY_PASSWORD }}
+        # Preview app: separate application id (".preview") and label, so it
+        # installs next to the real app and never replaces it.
+        run: |
+          flutter build apk --release --build-number="$BUILD_NUMBER" \
+            --android-project-arg=preview=true \
+            --dart-define=FLAVOR=preview
 
       - name: Name APK
         id: apk
@@ -171,8 +178,8 @@ jobs:
           marker='<!-- ci-apk-comment -->'
           short="${SHA::7}"
           if [ "$RESULT" = "success" ] && [ -n "$URL" ]; then
-            if [ "$SIGNED" = "release-keystore" ]; then
-              sign_note="Signed with the release keystore: installs over the current app, no uninstall needed."
+            if [ "$SIGNED" = "preview-keystore" ]; then
+              sign_note="**Podcast Preview** app (separate package, installs next to the real app). Signed with the preview keystore: installs over earlier preview builds."
             else
               sign_note="**Warning:** signed with a throwaway debug key. Uninstall the existing app first, or add the signing secrets (run scripts/setup_signing.sh, see docs/ci/CI.md)."
             fi

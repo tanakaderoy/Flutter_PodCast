@@ -12,10 +12,14 @@ inputs:
     description: Base64 of the release keystore (.jks). Leave empty to use debug signing.
     required: false
     default: ""
+  keystore-name:
+    description: Label reported in signed-with when a keystore is provided.
+    required: false
+    default: release-keystore
 
 outputs:
   signed-with:
-    description: "'release-keystore' or 'debug-keys'"
+    description: "The keystore-name input, or 'debug-keys'"
     value: ${{ steps.keystore.outputs.signed-with }}
 
 runs:
@@ -62,13 +66,14 @@ runs:
       shell: bash
       env:
         KEYSTORE_BASE64: ${{ inputs.keystore-base64 }}
+        KEYSTORE_NAME: ${{ inputs.keystore-name }}
       run: |
         if [ -n "$KEYSTORE_BASE64" ]; then
           path="$RUNNER_TEMP/release.jks"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$path"
           echo "ANDROID_KEYSTORE_PATH=$path" >> "$GITHUB_ENV"
-          echo "signed-with=release-keystore" >> "$GITHUB_OUTPUT"
-          echo "Release keystore prepared."
+          echo "signed-with=$KEYSTORE_NAME" >> "$GITHUB_OUTPUT"
+          echo "Keystore prepared: $KEYSTORE_NAME"
         else
           echo "signed-with=debug-keys" >> "$GITHUB_OUTPUT"
           echo "::warning title=Debug signing::No KEYSTORE_BASE64 secret available; APK is signed with this runner's throwaway debug key. Installing it over a previous build will fail (signature mismatch). See docs/ci/CI.md."
