@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/app_shell.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
-import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/account/presentation/account_screen.dart';
 import 'package:pod_cast_app/features/discover/presentation/home_screen.dart';
 import 'package:pod_cast_app/features/discover/presentation/search_screen.dart';
