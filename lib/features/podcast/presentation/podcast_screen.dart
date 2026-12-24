@@ -210,6 +210,7 @@ class _HeaderState extends ConsumerState<_Header> {
     return showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(l10n.unfollowDownloadsTitle),
         content: Text(l10n.unfollowDownloadsMessage(count)),
         actions: [

@@ -172,6 +172,24 @@ void main() {
     expect(downloads.rows, isEmpty);
   });
 
+  testWidgets('the unfollow dialog fits a small screen at 3x text', (
+    tester,
+  ) async {
+    final lib = await openUnfollowDialog(tester);
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 3;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Delete downloads'));
+    await settle(tester);
+    expect(lib.subscribed, isEmpty);
+    expect(downloads.rows, isEmpty);
+  });
+
   testWidgets('keeping downloads still unfollows', (tester) async {
     final lib = await openUnfollowDialog(tester);
     await tester.tap(find.text('Keep downloads'));
