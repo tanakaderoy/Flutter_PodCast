@@ -6,8 +6,8 @@ import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/theme/typography.dart';
 
 abstract final class AppTheme {
-  /// Brand seed: Ember.
-  static const Color seed = Color(0xFFE4572E);
+  /// Brand seed: Tide (blue).
+  static const Color seed = Color(0xFF1E6FE8);
 
   static ColorScheme scheme(
     Brightness brightness, {

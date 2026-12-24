@@ -45,7 +45,7 @@ The app is a warm, confident listening companion. The artwork is the hero. The i
 
 Principles:
 1. **Artwork first.** Cover art is the main visual material. The chrome uses tonal surfaces, not colored blocks, so covers never clash with it.
-2. **The show sets the color.** The brand color (Ember) frames browsing. Now Playing and the mini-player take a color scheme from the current episode's artwork.
+2. **The show sets the color.** The brand color (Tide) frames browsing. Now Playing and the mini-player take a color scheme from the current episode's artwork.
 3. **One thumb.** Primary actions (play, queue, download) sit in the lower half of the screen and are at least 48dp.
 4. **Calm motion with some bounce.** Springs for spatial movement, short fades for content. Content never moves on its own (no auto-playing carousels, no marquees). Ambient motion is limited to playback cues (breathing artwork, equalizer) and stops when paused.
 5. **Honest states.** Each surface has designed loading, empty, error and offline states.
@@ -55,14 +55,14 @@ Voice: short, friendly, plain words. "Up next", not "Queue management". "Couldn'
 ## 3. Color
 
 ### 3.1 Brand seed
-- **Seed: Ember `#E4572E`** (warm red-orange). Scheme: `ColorScheme.fromSeed(seedColor: Ember, dynamicSchemeVariant: DynamicSchemeVariant.tonalSpot)`.
+- **Seed: Tide `#1E6FE8`** (clear blue). Scheme: `ColorScheme.fromSeed(seedColor: Tide, dynamicSchemeVariant: DynamicSchemeVariant.tonalSpot)`.
 - Light and dark are generated from the same seed. Dark is the default only when the system is dark (`ThemeMode.system`). The old app was dark-only.
 - High contrast: also generate `contrastLevel: 1.0` schemes and pass them to `MaterialApp.highContrastTheme` / `highContrastDarkTheme`.
 
 ### 3.2 Dynamic color (Material You)
 - Use `dynamic_color`'s `DynamicColorBuilder`. Setting: **Settings > Appearance > "Use wallpaper colors"**, **off by default** so the brand stays recognizable. The toggle is hidden where the platform returns `null` (iOS, Android < 12, web).
 - When it is on, do not use the returned scheme directly (older plugin versions omit `surfaceContainer*` roles). Regenerate it with `ColorScheme.fromSeed(seedColor: dynamicScheme.primary, brightness: ...)` so all roles exist.
-- Fallback is always the Ember scheme.
+- Fallback is always the Tide scheme.
 
 ### 3.3 Artwork-derived player color
 - Now Playing, the mini-player and the Episode detail header use a scheme built from the current artwork: `ColorScheme.fromImageProvider(provider: <100px artwork>, brightness: <current>, dynamicSchemeVariant: DynamicSchemeVariant.content)`.
@@ -351,7 +351,7 @@ The most important component. It is used in Podcast detail, Inbox, Downloads, Hi
 
 ### 8.7 Navigation
 - `NavigationBar`: height 72, `surfaceContainer`, indicator `secondaryContainer`, labels always shown, selected icon `fill: 1`.
-- `NavigationRail`: `surface` background, `labelType: all`, the same icons; leading slot shows the app mark (24dp Ember waveform logo) on expanded widths.
+- `NavigationRail`: `surface` background, `labelType: all`, the same icons; leading slot shows the app mark (24dp Tide waveform logo) on expanded widths.
 
 ### 8.8 `MiniPlayer`
 ```
@@ -697,7 +697,7 @@ Mapped to the PM tickets (GitHub issues #2 to #17). Each screen lists layout, st
 ```
 ┌───────────────────────────────┐
 │                               │
-│        [ Ember waveform ]     │  96dp logo in primaryContainer circle
+│        [ Tide waveform ]      │  96dp logo in primaryContainer circle
 │                               │
 │   Every show,                 │  displaySmall w800
 │   right where you left off.   │
@@ -1098,8 +1098,8 @@ import 'tokens.dart';
 import 'typography.dart';
 
 abstract final class AppTheme {
-  /// Brand seed: Ember.
-  static const Color seed = Color(0xFFE4572E);
+  /// Brand seed: Tide (blue).
+  static const Color seed = Color(0xFF1E6FE8);
 
   static ColorScheme scheme(
     Brightness brightness, {
