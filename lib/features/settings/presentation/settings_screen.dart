@@ -7,7 +7,6 @@ import 'package:pod_cast_app/features/settings/presentation/accessibility_sectio
 import 'package:pod_cast_app/features/settings/presentation/account_section.dart';
 import 'package:pod_cast_app/features/settings/presentation/appearance_section.dart';
 import 'package:pod_cast_app/features/settings/presentation/downloads_storage_section.dart';
-import 'package:pod_cast_app/features/settings/presentation/notifications_section.dart';
 import 'package:pod_cast_app/features/settings/presentation/playback_section.dart';
 
 /// Categories shown in the wide list-detail Settings layout.
@@ -16,7 +15,6 @@ enum SettingsCategory {
   appearance,
   playback,
   downloads,
-  notifications,
   accessibility,
   about,
 }
@@ -25,7 +23,8 @@ enum SettingsCategory {
 /// layouts (DESIGN_SYSTEM 11.10).
 ///
 /// Future tickets extend this screen cleanly:
-/// - #10 / #11 extend [PlaybackSection]
+/// - #7 / #10 / #11 extend [PlaybackSection]
+/// - #9 adds a Notifications section
 /// - #13 extends [DownloadsStorageSection]
 /// - #14 adds a Library (OPML import/export) section
 class SettingsScreen extends StatefulWidget {
@@ -46,7 +45,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     SettingsCategory.appearance => AppearanceSection(compact: compact),
     SettingsCategory.playback => PlaybackSection(compact: compact),
     SettingsCategory.downloads => DownloadsStorageSection(compact: compact),
-    SettingsCategory.notifications => NotificationsSection(compact: compact),
     SettingsCategory.accessibility => AccessibilitySection(compact: compact),
     SettingsCategory.about => AboutSection(compact: compact),
   };
@@ -57,7 +55,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         SettingsCategory.appearance => l10n.settingsSectionAppearance,
         SettingsCategory.playback => l10n.settingsSectionPlayback,
         SettingsCategory.downloads => l10n.settingsSectionDownloads,
-        SettingsCategory.notifications => l10n.settingsSectionNotifications,
         SettingsCategory.accessibility => l10n.settingsSectionAccessibility,
         SettingsCategory.about => l10n.settingsSectionAbout,
       };
@@ -67,7 +64,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     SettingsCategory.appearance => Icons.palette_outlined,
     SettingsCategory.playback => Icons.play_circle_outline_rounded,
     SettingsCategory.downloads => Icons.download_for_offline_outlined,
-    SettingsCategory.notifications => Icons.notifications_outlined,
     SettingsCategory.accessibility => Icons.accessibility_new_rounded,
     SettingsCategory.about => Icons.info_outline_rounded,
   };

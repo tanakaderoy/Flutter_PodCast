@@ -26,9 +26,7 @@ final class AppPreferences {
   static const _skipForward = 'skip_forward_seconds';
   static const _skipBack = 'skip_back_seconds';
   static const _speed = 'playback_speed';
-  static const _autoPlayNext = 'auto_play_next';
   static const _downloadWifiOnly = 'download_wifi_only';
-  static const _notifyNewEpisodes = 'notify_new_episodes';
   static const _reduceAnimations = 'reduce_animations';
   static const _hapticFeedback = 'haptic_feedback';
   static const _lastPushedAt = 'sync_last_pushed_at';
@@ -60,18 +58,10 @@ final class AppPreferences {
   Future<void> setPlaybackSpeed(double value) =>
       _store.setDouble(_speed, value);
 
-  bool get autoPlayNext => _store.getBool(_autoPlayNext) ?? true;
-  Future<void> setAutoPlayNext(bool value) =>
-      _store.setBool(_autoPlayNext, value);
-
   /// Downloads wait for an unmetered connection (default on).
   bool get downloadWifiOnly => _store.getBool(_downloadWifiOnly) ?? true;
   Future<void> setDownloadWifiOnly(bool value) =>
       _store.setBool(_downloadWifiOnly, value);
-
-  bool get notifyNewEpisodes => _store.getBool(_notifyNewEpisodes) ?? true;
-  Future<void> setNotifyNewEpisodes(bool value) =>
-      _store.setBool(_notifyNewEpisodes, value);
 
   bool get reduceAnimations => _store.getBool(_reduceAnimations) ?? false;
   Future<void> setReduceAnimations(bool value) =>
@@ -162,13 +152,11 @@ final class PlaybackSettings {
   const PlaybackSettings({
     required this.skipBackSeconds,
     required this.skipForwardSeconds,
-    required this.autoPlayNext,
     required this.playbackSpeed,
   });
 
   final int skipBackSeconds;
   final int skipForwardSeconds;
-  final bool autoPlayNext;
   final double playbackSpeed;
 }
 
@@ -184,7 +172,6 @@ class PlaybackSettingsController extends Notifier<PlaybackSettings> {
     return PlaybackSettings(
       skipBackSeconds: prefs.skipBackSeconds,
       skipForwardSeconds: prefs.skipForwardSeconds,
-      autoPlayNext: prefs.autoPlayNext,
       playbackSpeed: _normalizeSpeed(prefs.playbackSpeed),
     );
   }
@@ -201,7 +188,6 @@ class PlaybackSettingsController extends Notifier<PlaybackSettings> {
     state = PlaybackSettings(
       skipBackSeconds: seconds,
       skipForwardSeconds: state.skipForwardSeconds,
-      autoPlayNext: state.autoPlayNext,
       playbackSpeed: state.playbackSpeed,
     );
   }
@@ -218,17 +204,6 @@ class PlaybackSettingsController extends Notifier<PlaybackSettings> {
     state = PlaybackSettings(
       skipBackSeconds: state.skipBackSeconds,
       skipForwardSeconds: seconds,
-      autoPlayNext: state.autoPlayNext,
-      playbackSpeed: state.playbackSpeed,
-    );
-  }
-
-  Future<void> setAutoPlayNext(bool value) async {
-    await ref.read(appPreferencesProvider).setAutoPlayNext(value);
-    state = PlaybackSettings(
-      skipBackSeconds: state.skipBackSeconds,
-      skipForwardSeconds: state.skipForwardSeconds,
-      autoPlayNext: value,
       playbackSpeed: state.playbackSpeed,
     );
   }
@@ -239,7 +214,6 @@ class PlaybackSettingsController extends Notifier<PlaybackSettings> {
     state = PlaybackSettings(
       skipBackSeconds: state.skipBackSeconds,
       skipForwardSeconds: state.skipForwardSeconds,
-      autoPlayNext: state.autoPlayNext,
       playbackSpeed: normalized,
     );
   }
@@ -250,14 +224,10 @@ class PlaybackSettingsController extends Notifier<PlaybackSettings> {
   }
 }
 
-/// Notification and feedback preferences.
+/// Touch feedback preference.
 final class AppBehaviorSettings {
-  const AppBehaviorSettings({
-    required this.notifyNewEpisodes,
-    required this.hapticFeedback,
-  });
+  const AppBehaviorSettings({required this.hapticFeedback});
 
-  final bool notifyNewEpisodes;
   final bool hapticFeedback;
 }
 
@@ -269,29 +239,14 @@ final appBehaviorSettingsProvider =
 class AppBehaviorSettingsController extends Notifier<AppBehaviorSettings> {
   @override
   AppBehaviorSettings build() {
-    final prefs = ref.watch(appPreferencesProvider);
-    final haptics = prefs.hapticFeedback;
+    final haptics = ref.watch(appPreferencesProvider).hapticFeedback;
     AppHaptics.enabled = haptics;
-    return AppBehaviorSettings(
-      notifyNewEpisodes: prefs.notifyNewEpisodes,
-      hapticFeedback: haptics,
-    );
-  }
-
-  Future<void> setNotifyNewEpisodes(bool value) async {
-    await ref.read(appPreferencesProvider).setNotifyNewEpisodes(value);
-    state = AppBehaviorSettings(
-      notifyNewEpisodes: value,
-      hapticFeedback: state.hapticFeedback,
-    );
+    return AppBehaviorSettings(hapticFeedback: haptics);
   }
 
   Future<void> setHapticFeedback(bool value) async {
     await ref.read(appPreferencesProvider).setHapticFeedback(value);
     AppHaptics.enabled = value;
-    state = AppBehaviorSettings(
-      notifyNewEpisodes: state.notifyNewEpisodes,
-      hapticFeedback: value,
-    );
+    state = AppBehaviorSettings(hapticFeedback: value);
   }
 }

@@ -10,7 +10,7 @@ import 'package:pod_cast_app/core/theme/typography.dart';
 import 'package:pod_cast_app/features/settings/presentation/format_playback_speed.dart';
 import 'package:pod_cast_app/features/settings/presentation/settings_section_card.dart';
 
-/// Skip intervals, default playback speed, and continuous playback.
+/// Skip intervals and default playback speed.
 ///
 /// Tickets #10 (skip silence, volume boost) and #11 (resume rewind, sleep
 /// timer defaults) extend this section.
@@ -73,16 +73,7 @@ class PlaybackSection extends ConsumerWidget {
         ),
         // #10 extends playback with skip silence and volume boost toggles.
         // #11 extends playback with resume rewind and sleep timer defaults.
-        SwitchListTile(
-          secondary: const Icon(Icons.playlist_play_rounded),
-          title: Text(l10n.settingsAutoPlayNextTitle),
-          subtitle: Text(l10n.settingsAutoPlayNextSubtitle),
-          value: playback.autoPlayNext,
-          onChanged: (value) {
-            unawaited(AppHaptics.selectionClick());
-            unawaited(controller.setAutoPlayNext(value));
-          },
-        ),
+        // #7 adds the "Continue playing" switch once there is an Up next queue.
       ],
     );
   }

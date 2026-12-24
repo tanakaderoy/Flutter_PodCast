@@ -262,7 +262,7 @@ void main() {
     },
   );
 
-  testWidgets('default speed sheet presets, slider clamping, and auto-play', (
+  testWidgets('default speed sheet presets and slider clamping', (
     tester,
   ) async {
     final store = InMemoryKeyValueStore(onboardingDone: true);
@@ -297,15 +297,12 @@ void main() {
     await c.read(playbackSettingsProvider.notifier).setPlaybackSpeed(0.1);
     expect(c.read(playbackSettingsProvider).playbackSpeed, kMinPlaybackSpeed);
 
-    await _scrollTo(tester, find.text('Continue playing'));
-    await tester.tap(find.text('Continue playing'));
-    await settle(tester);
-    expect(c.read(playbackSettingsProvider).autoPlayNext, isFalse);
-    expect(store.getBool('auto_play_next'), isFalse);
+    // Back with the Up next queue (#7).
+    expect(find.text('Continue playing'), findsNothing);
   });
 
   testWidgets(
-    'wi-fi, notifications, reduce animations, and haptics persist and apply',
+    'wi-fi, reduce animations, and haptics persist and apply',
     (tester) async {
       tester.platformDispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(disableAnimations: false);
@@ -334,11 +331,6 @@ void main() {
       // The platform and the Downloads screen see the change too.
       expect(engine.wifiSettings, [false]);
       expect(c.read(downloadWifiOnlyProvider), isFalse);
-
-      await _scrollTo(tester, find.text('New episodes'));
-      await tester.tap(find.text('New episodes'));
-      await settle(tester);
-      expect(store.getBool('notify_new_episodes'), isFalse);
 
       await _scrollTo(tester, find.text('Reduce animations'));
       final beforeCtx = tester.element(find.byType(SettingsScreen));
@@ -501,6 +493,10 @@ void main() {
       await settle(tester);
       expect(find.byType(SegmentedButton<ThemeMode>), findsOneWidget);
       expect(find.text('Use wallpaper colors'), findsOneWidget);
+
+      // Back with new-episode notifications (#9).
+      expect(find.text('Notifications'), findsNothing);
+      expect(find.text('New episodes'), findsNothing);
 
       await tester.tap(find.text('About'));
       await settle(tester);

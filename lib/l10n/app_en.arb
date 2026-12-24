@@ -799,10 +799,6 @@
   "@settingsSectionDownloads": {
     "description": "Settings section header for download and storage preferences."
   },
-  "settingsSectionNotifications": "Notifications",
-  "@settingsSectionNotifications": {
-    "description": "Settings section header for notification preferences."
-  },
   "settingsSectionAccessibility": "Accessibility",
   "@settingsSectionAccessibility": {
     "description": "Settings section header for motion and haptic preferences."
@@ -869,14 +865,6 @@
   "settingsPlaybackSpeedSliderLabel": "Playback speed",
   "@settingsPlaybackSpeedSliderLabel": {
     "description": "Screen reader label for the playback speed slider."
-  },
-  "settingsAutoPlayNextTitle": "Continue playing",
-  "@settingsAutoPlayNextTitle": {
-    "description": "Toggle for auto-playing the next episode in the queue."
-  },
-  "settingsAutoPlayNextSubtitle": "Auto-play the next episode in Up next",
-  "@settingsAutoPlayNextSubtitle": {
-    "description": "Subtitle explaining continuous playback."
   },
   "settingsDownloadWifiOnlyTitle": "Download on Wi-Fi only",
   "@settingsDownloadWifiOnlyTitle": {
@@ -991,14 +979,6 @@
   "settingsDeleteFailedSnack": "Couldn't delete downloads.",
   "@settingsDeleteFailedSnack": {
     "description": "Snackbar shown when deleting downloads fails."
-  },
-  "settingsNotifyNewEpisodesTitle": "New episodes",
-  "@settingsNotifyNewEpisodesTitle": {
-    "description": "Toggle for new episode notifications."
-  },
-  "settingsNotifyNewEpisodesSubtitle": "Notify when followed shows publish new episodes",
-  "@settingsNotifyNewEpisodesSubtitle": {
-    "description": "Subtitle explaining new episode notifications."
   },
   "settingsReduceAnimationsTitle": "Reduce animations",
   "@settingsReduceAnimationsTitle": {
