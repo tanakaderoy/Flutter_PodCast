@@ -265,4 +265,17 @@ void main() {
       expect(n.links, hasLength(6000));
     });
   });
+
+  test('a link survives deeply nested markup', () {
+    final open = '<div>' * 3000;
+    final notes = RichNotes.fromHtml(
+      '$open<a href="https://a.example/x">Go <b>here</b></a> now',
+    );
+    expect(notes.text, 'Go here now');
+    expect(notes.links.single.uri, Uri.parse('https://a.example/x'));
+    expect(
+      notes.text.substring(notes.links.single.start, notes.links.single.end),
+      'Go here',
+    );
+  });
 }
