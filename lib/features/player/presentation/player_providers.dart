@@ -44,6 +44,16 @@ final episodePlayStatusProvider = Provider.family<EpisodePlayStatus, String>((
   return playing ? EpisodePlayStatus.playing : EpisodePlayStatus.paused;
 });
 
+/// The episode to play could not be found.
+class PlaybackUnavailable implements Exception {
+  const PlaybackUnavailable(this.episodeId);
+
+  final String episodeId;
+
+  @override
+  String toString() => 'PlaybackUnavailable($episodeId)';
+}
+
 final playerControllerProvider = NotifierProvider<PlayerController, void>(
   PlayerController.new,
 );
@@ -86,7 +96,7 @@ class PlayerController extends Notifier<void> {
   Future<void> playEpisode(String episodeId) async {
     final repo = ref.read(podcastRepositoryProvider);
     final episode = await repo.episode(episodeId);
-    if (episode == null) return;
+    if (episode == null) throw PlaybackUnavailable(episodeId);
     final podcast = await repo.podcast(episode.feedUrl);
     final state = await ref.read(progressStoreProvider).load(episodeId);
     await _engine.playEpisode(
@@ -118,6 +128,29 @@ class PlayerController extends Notifier<void> {
     if (episode == null) return;
     final podcast = await repo.podcast(episode.feedUrl);
     await _engine.playEpisode(episode, podcast: podcast, startAt: position);
+  }
+
+  /// Like [toggleEpisode] but never throws: failures are logged and reported
+  /// as `false` so the UI can show feedback.
+  Future<bool> tryToggleEpisode(String episodeId) async {
+    try {
+      await toggleEpisode(episodeId);
+      return true;
+    } on Object catch (e, st) {
+      _log.warning('Could not play episode $episodeId', e, st);
+      return false;
+    }
+  }
+
+  /// Like [playEpisodeAt] but never throws; `false` on failure.
+  Future<bool> tryPlayEpisodeAt(String episodeId, Duration position) async {
+    try {
+      await playEpisodeAt(episodeId, position);
+      return true;
+    } on Object catch (e, st) {
+      _log.warning('Could not play episode $episodeId at $position', e, st);
+      return false;
+    }
   }
 
   Future<void> toggle() =>

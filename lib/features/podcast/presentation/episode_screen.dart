@@ -7,6 +7,7 @@ import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/utils/format_duration.dart';
 import 'package:pod_cast_app/core/widgets/async_value_view.dart';
+import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/podcast/presentation/episode_actions.dart';
@@ -101,7 +102,7 @@ class _EpisodeBody extends ConsumerWidget {
           alignment: Alignment.centerLeft,
           child: FilledButton.icon(
             onPressed: () =>
-                ref.read(playerControllerProvider.notifier).toggleEpisode(e.id),
+                togglePlayback(context, ref, e.id, openPlayer: true),
             icon: Icon(
               status == EpisodePlayStatus.playing
                   ? Icons.pause_rounded
@@ -121,11 +122,7 @@ class _EpisodeBody extends ConsumerWidget {
           maxPosition: e.duration,
           onTimestamp: (position) {
             unawaited(AppHaptics.selectionClick());
-            unawaited(
-              ref
-                  .read(playerControllerProvider.notifier)
-                  .playEpisodeAt(e.id, position),
-            );
+            unawaited(playAtPosition(context, ref, e.id, position));
           },
         ),
         if (e.link case final link?) ...[

@@ -32,18 +32,28 @@ abstract final class Routes {
   static const queue = '/queue';
   static const downloads = '/downloads';
 
-  /// `/podcast?feedUrl=<encoded>`.
-  static String podcast(String feedUrl, {int? itunesId}) => Uri(
-    path: podcastPath,
-    queryParameters: {
-      'feedUrl': feedUrl,
-      if (itunesId != null) 'itunesId': '$itunesId',
-    },
-  ).toString();
+  /// `<base>/podcast?feedUrl=<encoded>`. [base] is the tab the detail opens
+  /// in (see [branchOf]) so it renders inside the shell with that tab's stack.
+  static String podcast(String feedUrl, {int? itunesId, String base = home}) =>
+      Uri(
+        path: '$base$podcastPath',
+        queryParameters: {
+          'feedUrl': feedUrl,
+          if (itunesId != null) 'itunesId': '$itunesId',
+        },
+      ).toString();
 
-  /// `/episode?id=<encoded>`.
-  static String episode(String id) =>
-      Uri(path: episodePath, queryParameters: {'id': id}).toString();
+  /// `<base>/episode?id=<encoded>`.
+  static String episode(String id, {String base = home}) =>
+      Uri(path: '$base$episodePath', queryParameters: {'id': id}).toString();
+
+  /// The tab path ([home], [search], ...) that [context] is currently in.
+  static String branchOf(BuildContext context) {
+    final segments = GoRouterState.of(context).uri.pathSegments;
+    if (segments.isEmpty) return home;
+    final base = '/${segments.first}';
+    return shellDestinations.any((d) => d.path == base) ? base : home;
+  }
 }
 
 /// One bottom-navigation destination.
@@ -88,25 +98,9 @@ final shellDestinations = [
   ),
 ];
 
-/// Extra root-level routes contributed by features (podcast, player, ...).
+/// Extra root-level (full-screen) routes: player, queue, downloads.
 /// Kept in one list so the route tree stays readable.
 List<RouteBase> _rootRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
-  GoRoute(
-    path: Routes.podcastPath,
-    parentNavigatorKey: rootNavigatorKey,
-    builder: (context, state) => PodcastScreen(
-      feedUrl: state.uri.queryParameters['feedUrl'] ?? '',
-      hint: state.extra is PodcastSearchResult
-          ? state.extra! as PodcastSearchResult
-          : null,
-    ),
-  ),
-  GoRoute(
-    path: Routes.episodePath,
-    parentNavigatorKey: rootNavigatorKey,
-    builder: (context, state) =>
-        EpisodeScreen(episodeId: state.uri.queryParameters['id'] ?? ''),
-  ),
   GoRoute(
     path: Routes.player,
     parentNavigatorKey: rootNavigatorKey,
@@ -143,6 +137,26 @@ List<RouteBase> _rootRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
   ),
 ];
 
+/// Podcast and episode detail for one tab. They are siblings of the tab's
+/// root route inside its shell branch, so they render inside the shell
+/// (navigation + mini-player) and each tab keeps its own back stack.
+List<RouteBase> _detailRoutes(String base) => [
+  GoRoute(
+    path: '$base${Routes.podcastPath}',
+    builder: (context, state) => PodcastScreen(
+      feedUrl: state.uri.queryParameters['feedUrl'] ?? '',
+      hint: state.extra is PodcastSearchResult
+          ? state.extra! as PodcastSearchResult
+          : null,
+    ),
+  ),
+  GoRoute(
+    path: '$base${Routes.episodePath}',
+    builder: (context, state) =>
+        EpisodeScreen(episodeId: state.uri.queryParameters['id'] ?? ''),
+  ),
+];
+
 final routerProvider = Provider<GoRouter>((ref) {
   final prefs = ref.read(appPreferencesProvider);
   final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
@@ -174,6 +188,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: Routes.home,
                 builder: (context, state) => const HomeScreen(),
               ),
+              ..._detailRoutes(Routes.home),
             ],
           ),
           StatefulShellBranch(
@@ -183,6 +198,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 builder: (context, state) =>
                     SearchScreen(initialQuery: state.uri.queryParameters['q']),
               ),
+              ..._detailRoutes(Routes.search),
             ],
           ),
           StatefulShellBranch(
@@ -191,6 +207,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: Routes.inbox,
                 builder: (context, state) => const InboxScreen(),
               ),
+              ..._detailRoutes(Routes.inbox),
             ],
           ),
           StatefulShellBranch(
@@ -199,6 +216,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: Routes.library,
                 builder: (context, state) => const LibraryScreen(),
               ),
+              ..._detailRoutes(Routes.library),
             ],
           ),
         ],

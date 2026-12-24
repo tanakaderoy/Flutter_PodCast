@@ -9,6 +9,7 @@ import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
+import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
@@ -302,9 +303,9 @@ class EpisodeListItem extends ConsumerWidget {
           ? EpisodePlayStatus.played
           : status,
       artworkUrl: showArtwork,
-      onTap: () => context.push(Routes.episode(e.id)),
-      onPlay: () =>
-          ref.read(playerControllerProvider.notifier).toggleEpisode(e.id),
+      onTap: () =>
+          context.push(Routes.episode(e.id, base: Routes.branchOf(context))),
+      onPlay: () => togglePlayback(context, ref, e.id),
     );
   }
 }
