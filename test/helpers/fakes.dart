@@ -1,7 +1,9 @@
 // Fakes shared by widget and provider tests; grows with each feature.
 
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:pod_cast_app/core/utils/streams.dart';
 import 'package:pod_cast_app/features/account/domain/auth_repository.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_engine.dart';
@@ -240,6 +242,9 @@ class FakeProgressStore implements ProgressStore {
 /// In-memory [LibraryRepository].
 class FakeLibraryRepository implements LibraryRepository {
   final subscribed = <String, Podcast>{};
+  final subscribedAt = <String, int>{};
+  final lastPlayedAt = <String, int>{};
+  var _seq = 0;
   final _changes = StreamController<void>.broadcast();
 
   Stream<T> _watch<T>(T Function() read) =>
@@ -250,18 +255,39 @@ class FakeLibraryRepository implements LibraryRepository {
       _watch(() => subscribed.values.toList().reversed.toList());
 
   @override
+  Stream<List<Podcast>> watchRecentShows({int limit = 12}) => _watch(() {
+    int recency(Podcast p) =>
+        math.max(subscribedAt[p.feedUrl] ?? 0, lastPlayedAt[p.feedUrl] ?? 0);
+    final items = subscribed.values.toList()
+      ..sort((a, b) {
+        final cmp = recency(b).compareTo(recency(a));
+        if (cmp != 0) return cmp;
+        final titleCmp = a.title.toLowerCase().compareTo(b.title.toLowerCase());
+        return titleCmp != 0 ? titleCmp : a.feedUrl.compareTo(b.feedUrl);
+      });
+    return items.take(limit).toList();
+  }).distinct(listEquals);
+
+  @override
   Stream<bool> watchIsSubscribed(String feedUrl) =>
       _watch(() => subscribed.containsKey(feedUrl));
 
   @override
   Future<void> subscribe(Podcast podcast) async {
     subscribed[podcast.feedUrl] = podcast;
+    subscribedAt[podcast.feedUrl] = ++_seq;
     _changes.add(null);
   }
 
   @override
   Future<void> unsubscribe(String feedUrl) async {
     subscribed.remove(feedUrl);
+    _changes.add(null);
+  }
+
+  /// Records a playback timestamp for [feedUrl] and notifies watchers.
+  void recordPlayed(String feedUrl, [int? timestamp]) {
+    lastPlayedAt[feedUrl] = timestamp ?? ++_seq;
     _changes.add(null);
   }
 }
