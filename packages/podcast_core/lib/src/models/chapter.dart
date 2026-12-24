@@ -30,7 +30,7 @@ final class Chapter {
     final toc = json['toc'];
     return Chapter(
       start: Duration(milliseconds: startMs),
-      end: endMs is int && endMs >= startMs
+      end: endMs is int && endMs > startMs
           ? Duration(milliseconds: endMs)
           : null,
       title: title is String ? title : '',

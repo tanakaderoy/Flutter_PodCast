@@ -208,6 +208,15 @@ void main() {
       ]);
     });
 
+    test('treats an endTime equal to startTime as unset', () {
+      const raw =
+          '{"chapters": [{"startTime": 10, "endTime": 10, "title": "A"}]}';
+      final list = parser.parseJson(raw).valueOrNull!;
+      expect(list.chapters.single.end, isNull);
+      expect(list.chapterAt(const Duration(seconds: 10))?.title, 'A');
+      expect(Chapter.fromJson({'startMs': 5000, 'endMs': 5000}).end, isNull);
+    });
+
     test('rejects invalid JSON, non-object root and missing chapters list', () {
       expect(parser.parseJson('not json').failureOrNull, isA<ParseFailure>());
       expect(parser.parseJson('').failureOrNull, isA<ParseFailure>());

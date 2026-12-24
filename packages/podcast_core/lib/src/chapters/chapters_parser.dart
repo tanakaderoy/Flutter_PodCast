@@ -155,7 +155,7 @@ final class ChaptersParser {
       final start = _secondsToDuration(entry['startTime']);
       if (start == null) continue;
       final parsedEnd = _secondsToDuration(entry['endTime']);
-      final end = parsedEnd != null && parsedEnd >= start ? parsedEnd : null;
+      final end = parsedEnd != null && parsedEnd > start ? parsedEnd : null;
       final rawTitle = entry['title'];
       final title = rawTitle is String
           ? _cap(rawTitle.trim(), maxTitleLength)
