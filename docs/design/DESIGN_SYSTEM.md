@@ -11,7 +11,7 @@ Target: current stable Flutter (3.4x/3.5x, Dart 3, null safety), Material 3. Mat
 4. Typography
 5. Tokens: spacing, radius, elevation, size
 6. Iconography and imagery
-7. Layout and adaptive navigation
+7. Layout and adaptive navigation (incl. 7.1 Foldables and postures)
 8. Components
 9. Motion and micro-interactions
 10. Accessibility
@@ -199,6 +199,94 @@ Shell structure (compact):
 └───────────────────────────────┘
 ```
 Scrollable content gets bottom padding equal to the mini-player height + 8dp while the player is visible, so the last row is never hidden.
+
+### 7.1 Foldables and postures
+
+Foldables are supported on top of the size classes. **The window size class picks the navigation and pane count. The posture decides where the panes go.** Content is never placed across a hinge or a half-opened fold.
+
+**Detection** (`lib/core/layout/fold_info.dart`):
+```dart
+enum Posture { flat, tabletop, book }
+
+class FoldInfo {
+  const FoldInfo(this.posture, this.bounds);
+  final Posture posture;
+  final Rect? bounds; // the fold/hinge in logical px, window coordinates
+  bool get separating => posture != Posture.flat;
+
+  static FoldInfo of(BuildContext context) {
+    for (final f in MediaQuery.displayFeaturesOf(context)) {
+      if (f.type != DisplayFeatureType.fold && f.type != DisplayFeatureType.hinge) continue;
+      final horizontalLine = f.bounds.width > f.bounds.height;
+      // A hinge always occludes; a fold only separates when half-opened.
+      final separating = f.type == DisplayFeatureType.hinge ||
+          f.state == DisplayFeatureState.postureHalfOpened;
+      if (!separating) return FoldInfo(Posture.flat, f.bounds);
+      return FoldInfo(horizontalLine ? Posture.tabletop : Posture.book, f.bounds);
+    }
+    return const FoldInfo(Posture.flat, null);
+  }
+}
+```
+- Features are reported only while the app window overlaps them (not in split-screen on one half), and only for the current window. Always re-read them from `MediaQuery`; never cache them.
+- Pane rects come from the fold bounds: the panes are `Rect.fromLTRB(0, 0, w, bounds.top)` and `Rect.fromLTRB(0, bounds.bottom, w, h)` (tabletop), or the left/right equivalents (book). A hinge's width is a gap; a fold has zero width.
+- **Flat but unfolded** (vertical fold, `postureFlat`, width ≥ 840): use the normal expanded list-detail layout, but **snap the list/detail divider to the fold** when it falls within 35 to 65% of the width, so nothing important sits on the crease.
+
+**Size classes and posture**
+
+| Window class | Flat | Tabletop (horizontal fold, half-open) | Book (vertical fold/hinge) |
+|---|---|---|---|
+| Compact (outer cover screens, folded phones) | Section 7 compact | Top/bottom split (below) if the top pane is ≥ 200dp; otherwise compact | n/a |
+| Medium / Expanded (unfolded) | Section 7 rules + divider snapped to the fold | Top/bottom split | Two panes split exactly at the hinge |
+| Large (≥ 1200) | Section 7 | Top/bottom split | Two panes; the player pane goes in the right pane |
+
+**Tabletop posture.** The top half is for viewing, the bottom half is for touch.
+```
+Now Playing                          Podcast detail
+┌─────────────────────────────┐      ┌─────────────────────────────┐
+│   ┌───────┐  Episode title  │      │ ┌─────┐ Show Title          │
+│   │  art  │  Show name      │      │ │ art │ Author · Comedy     │
+│   └───────┘  Chapter 3      │      │ └─────┘ [Subscribed ✓]      │
+│  (art = min(topH-48, 280))  │      │ Description (3 lines)…      │
+╞═════════════ fold ══════════╡      ╞═════════════ fold ══════════╡
+│ ━━━━━━━━━●─────────  -40:11 │      │ ⌕ 312 episodes  [Newest ▾]  │
+│     ⟲10    ( ▶ )    30⟳     │      │ EpisodeRow                  │
+│  1.5×   ☾   ≡ 4   chapters  │      │ EpisodeRow (scrolls)        │
+└─────────────────────────────┘      └─────────────────────────────┘
+```
+- Now Playing: artwork + titles in the top pane (artwork left of the text when the top pane is shorter than 360dp). Scrubber, transport and secondary controls go in the bottom pane. Transcript (if any) replaces the artwork in the top pane through a toggle in the bottom pane.
+- **Auto-expand:** entering tabletop while audio plays expands the player panel. Leaving tabletop collapses it again, but only if it was auto-expanded.
+- Podcast detail: the header (not collapsing) goes in the top pane and the episode list scrolls in the bottom pane.
+- Other screens: content in the top pane. The bottom pane holds the mini-player as a "control deck" (artwork 56, title, play, ±skip) above the `NavigationBar`.
+- Sheets open from the bottom (in the touch half). Dialogs: pass `anchorPoint` to `showDialog` and `showModalBottomSheet`. Material dialogs wrap themselves in `DisplayFeatureSubScreen`, so they stay on one side of the fold. Default anchor: the bottom pane.
+
+**Book posture.** Two panes split exactly at the hinge, with nothing across it.
+```
+┌───────────────┃───────────────┐
+│ ▤ Library  (●)┃ ←  Show Title │
+│ [Shows|Down…] ┃ ┌───┐ Author  │
+│ [art][art]    ┃ └───┘ [✓]     │
+│ [art][art]    ┃ EpisodeRow    │
+│ ▣ mini-player ┃ EpisodeRow    │
+│ ⌂  ⌕  ✉  ▤    ┃               │
+└───────────────┃───────────────┘
+```
+- Built with a `FoldAwareTwoPane` widget (own widget, no dependency): a `Row` of `SizedBox(width: bounds.left)`, a gap of `bounds.width`, and `Expanded`. Each pane gets its own `MediaQuery` (`removePadding` and `displayFeatures: []`) so its children lay out as an ordinary compact screen.
+- The left pane holds the destination list plus the compact `NavigationBar` and mini-player (they never cross the hinge). The right pane holds the detail (Podcast/Episode detail, Settings group). Nothing is selected → `EmptyState` "Pick a show".
+- Now Playing expands **inside the right pane**, so the list stays usable.
+
+**Continuity on fold and unfold**
+- The route stack is the single source of truth (go_router paths such as `/library/podcast/:id`). Layouts only decide how to *present* it. Unfold: a detail route on top becomes the right/detail pane. Fold: the detail pane becomes a pushed page over the list. Back still works in both.
+- Scroll positions survive because list widgets keep the same `PageStorageKey` in every layout (and controllers live in state above the layout switch). Don't use `GlobalKey` to move subtrees.
+- Playback lives in the audio service and is unaffected. The player panel's `t` (collapsed/expanded) is kept.
+- Android: keep `configChanges` including `screenSize|smallestScreenSize|screenLayout|orientation` on the Flutter activity so fold events don't recreate it. Set `restorationScopeId` so state survives process death.
+- Layout changes animate (section 9.10). They never jump.
+
+**Outer cover screens**
+- These use the compact layout unchanged. On very small windows (**width < 360 or height < 480**): `NavigationBar` labels show only for the selected item (`onlyShowSelected`), `PodcastCard` width 120, Now Playing moves the secondary row into the overflow and sizes the artwork `min(width - 32, height × 0.4)`. If height < 480, Now Playing uses its landscape (2-column) layout.
+- The mini-player stays usable: 64dp, artwork + title + play/pause. The skip button is hidden below 360dp.
+
+**Testing:** cover tabletop, book and flat-unfolded by wrapping widgets in `MediaQuery(data: MediaQueryData(size: ..., displayFeatures: [DisplayFeature(bounds: ..., type: DisplayFeatureType.fold, state: DisplayFeatureState.postureHalfOpened)]))` in widget and golden tests. Also test on the foldable emulator profiles (7.6" Fold-in, 8" Fold-out).
 
 ## 8. Components
 
@@ -518,6 +606,7 @@ Resolved by `Motion.reduced(context)` = `MediaQuery.disableAnimationsOf(context)
 | Swipe actions | Follow the finger; no elastic overshoot; commit and spring-back use 150ms linear |
 | Scrubber thickening, time bubble | Instant |
 | Download / played check draw | Instant icon swap |
+| Fold / unfold / posture change | Instant re-layout + 150ms crossfade |
 
 Helper (add to `tokens.dart`):
 ```dart
@@ -537,6 +626,7 @@ extension MotionX on BuildContext {
 2. Page transitions + predictive back (`PageTransitionsTheme`), destination fade-through with state kept, scroll to top on reselect.
 3. Shared components with motion built in: `Skeleton` (pulse) + skeleton-to-content switcher, `EmptyState` entrance/float, `ErrorState`, snackbar placement above the mini-player, press-scale feedback for custom buttons, and `PathCheck` (the path-drawn check used by download, played and sync).
 4. `ArtworkImage` fade-in and `AnimatedTheme` palette crossfade (`ArtworkTheme`).
+5. `FoldInfo`, `FoldAwareTwoPane` and the posture re-layout animation (9.10). The tabletop Now Playing layout ships with #5.
 
 **By feature ticket:**
 
@@ -560,6 +650,14 @@ extension MotionX on BuildContext {
 | #17 Transcripts | Segment highlight crossfade, smooth auto-scroll, "Back to current" FAB scale-in | P1 |
 | #18 Roadmap | n/a | n/a |
 | #19 Sign-in / sync | Avatar crossfade, sync spin → `cloud_done` check, prompt card dismiss | P1 |
+
+### 9.10 Posture and window-change motion (foldables)
+
+- **Pane re-layout** (fold, unfold, entering or leaving tabletop/book): panes and shared elements animate from their old rects to their new ones, without rebuilding. Each animated element (Now Playing artwork, title block, controls block, list pane, detail pane) is placed via a `RectTween` driven by one controller per layout (`Durations.medium4`, `Easing.emphasized`), restarted when `FoldInfo` or the size class changes. Start the animation after the new metrics arrive (one frame later via `addPostFrameCallback`) to avoid tweening from a stale size.
+- **Now Playing → tabletop:** the artwork shrinks and slides into the top pane while the controls rise into the bottom pane, staggered 50ms. The auto-expand (if collapsed) uses the 9.3 spring first, then the re-layout.
+- **Detail pane appears (unfold/book):** it slides in 48dp from the hinge side + fades (shared axis X, `Durations.medium4`, `Easing.emphasizedDecelerate`). The list pane resizes with the rect tween. **Detail pane becomes a page (fold):** 200ms crossfade from the two-pane layout to the pushed detail page (no slide, the content is already in view).
+- **Divider snap** (flat, divider snapped to the fold): the divider moves with `Motion.springSpatial`.
+- No haptics. Reduced motion: every posture change is an instant re-layout with a 150ms crossfade.
 
 ## 10. Accessibility
 
@@ -1377,3 +1475,4 @@ Engineering checklist:
 - [ ] Every icon-only button has a tooltip; `EpisodeRow` has custom semantics actions
 - [ ] Reduced motion path verified (section 9.8)
 - [ ] Compact / medium / expanded / large layouts verified (section 7)
+- [ ] Foldables: tabletop, book, flat-unfolded and cover-screen layouts verified, with route, scroll and playback preserved across fold/unfold (section 7.1)

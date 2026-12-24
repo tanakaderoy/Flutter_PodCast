@@ -62,18 +62,19 @@ and a new-episodes feed. Shippable as a 1.0 on its own.
 
 ### M2 - Power listener
 
-Goal: the controls and automation that make people stay: speed, sleep timer, settings, auto-download,
+Goal: the controls and automation that make people stay: foldable/large-screen layouts, speed, sleep timer, settings, auto-download,
 optional Google sign-in with cloud sync, migration in/out, and richer show notes.
 
 | Order | Issue | Title | Priority | Area |
 |---|---|---|---|---|
-| 9 | [#10](https://github.com/tanakaderoy/Flutter_PodCast/issues/10) | Playback speed, skip silence and volume boost | P1 | playback |
-| 10 | [#11](https://github.com/tanakaderoy/Flutter_PodCast/issues/11) | Sleep timer | P1 | playback |
-| 11 | [#12](https://github.com/tanakaderoy/Flutter_PodCast/issues/12) | Settings screen: theme, playback and storage preferences | P1 | settings |
-| 12 | [#19](https://github.com/tanakaderoy/Flutter_PodCast/issues/19) | Optional Google sign-in with cloud backup & sync of subscriptions and progress | P1 | library, settings |
-| 13 | [#13](https://github.com/tanakaderoy/Flutter_PodCast/issues/13) | Auto-download new episodes and automatic storage cleanup | P1 | downloads, settings |
-| 14 | [#14](https://github.com/tanakaderoy/Flutter_PodCast/issues/14) | OPML import and export | P1 | library |
-| 15 | [#15](https://github.com/tanakaderoy/Flutter_PodCast/issues/15) | Clickable timestamps in show notes and share episode at timestamp | P2 | playback |
+| 9 | [#21](https://github.com/tanakaderoy/Flutter_PodCast/issues/21) | Foldable support: tabletop & book postures, hinge-aware layouts, seamless fold/unfold | P1 | playback, adaptive |
+| 10 | [#10](https://github.com/tanakaderoy/Flutter_PodCast/issues/10) | Playback speed, skip silence and volume boost | P1 | playback |
+| 11 | [#11](https://github.com/tanakaderoy/Flutter_PodCast/issues/11) | Sleep timer | P1 | playback |
+| 12 | [#12](https://github.com/tanakaderoy/Flutter_PodCast/issues/12) | Settings screen: theme, playback and storage preferences | P1 | settings |
+| 13 | [#19](https://github.com/tanakaderoy/Flutter_PodCast/issues/19) | Optional Google sign-in with cloud backup & sync of subscriptions and progress | P1 | library, settings |
+| 14 | [#13](https://github.com/tanakaderoy/Flutter_PodCast/issues/13) | Auto-download new episodes and automatic storage cleanup | P1 | downloads, settings |
+| 15 | [#14](https://github.com/tanakaderoy/Flutter_PodCast/issues/14) | OPML import and export | P1 | library |
+| 16 | [#15](https://github.com/tanakaderoy/Flutter_PodCast/issues/15) | Clickable timestamps in show notes and share episode at timestamp | P2 | playback |
 
 ### M3 - Delight
 
@@ -81,8 +82,8 @@ Goal: Podcasting 2.0 features that differentiate the app.
 
 | Order | Issue | Title | Priority | Area |
 |---|---|---|---|---|
-| 16 | [#16](https://github.com/tanakaderoy/Flutter_PodCast/issues/16) | Podcasting 2.0 chapters | P2 | playback |
-| 17 | [#17](https://github.com/tanakaderoy/Flutter_PodCast/issues/17) | Podcasting 2.0 transcripts | P2 | playback |
+| 17 | [#16](https://github.com/tanakaderoy/Flutter_PodCast/issues/16) | Podcasting 2.0 chapters | P2 | playback |
+| 18 | [#17](https://github.com/tanakaderoy/Flutter_PodCast/issues/17) | Podcasting 2.0 transcripts | P2 | playback |
 
 ### Dependency graph
 
@@ -98,6 +99,7 @@ foundation PR
              │                                  │           └─ #19 Google sign-in sync (needs #4, #6, #12)
              └─ #16 Chapters ── #17 Transcripts │
  #15 Timestamps & share (needs #3, #6)
+ #21 Foldable support (needs #2, #3, #5)
 ```
 
 ## Prioritization rationale
@@ -109,6 +111,8 @@ foundation PR
 - **P2** = differentiators with smaller reach or dependence on feed adoption (timestamps/share,
   chapters, transcripts).
 - Up Next is P1 but sits in M1 because the new-episodes feed and auto-advance build on it.
+- Foldable support (#21) leads M2: it touches every core screen, so it lands before more UI is added. Layout
+  guidance is in the "Foldables & postures" section of `docs/design/DESIGN_SYSTEM.md`.
 - In-podcast episode search was folded into #3 (it is a small client-side filter).
 - Owner decision: Google login stays, but as an **optional** sync/backup layer (#19) over the local DB rather
   than a gate. Conflict policy is last-write-wins by `updatedAt`; the release keystore SHA-1/SHA-256 must be
@@ -123,7 +127,7 @@ foundation PR
   queue order or settings (possible follow-ups to #19).
 - Podcast hosting/creation, monetization, ads, paid/private feeds with auth (may revisit: basic-auth feeds).
 - Video podcasts (play audio track only if enclosure is video).
-- Android Auto / CarPlay, home screen widgets, Wear OS / watchOS, Chromecast/AirPlay UI beyond OS defaults:
+- Android Auto / CarPlay, home screen widgets, dedicated tablet/desktop layouts beyond the foldable work in #21, Wear OS / watchOS, Chromecast/AirPlay UI beyond OS defaults:
   candidates for a future M4 once M1-M3 are stable.
 - Podcasting 2.0 value-for-value (Lightning/boosts), live items, soundbites.
 - Localization beyond English strings being extractable (i18n-ready, not translated).
@@ -139,5 +143,5 @@ Since we ship no analytics, success is judged by QA checklists and store reviews
 ## Labels and milestones
 
 - Labels: `feature`, `P0`/`P1`/`P2`, `area:playback`, `area:library`, `area:discovery`,
-  `area:downloads`, `area:settings`, `roadmap`.
+  `area:downloads`, `area:settings`, `area:adaptive`, `roadmap`.
 - GitHub milestones: `M1 - Core listening`, `M2 - Power listener`, `M3 - Delight`.
