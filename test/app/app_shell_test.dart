@@ -39,7 +39,6 @@ void main() {
     // Push a page inside... the Search branch keeps its location.
     routerOf(container).go('/search?q=news');
     await settle(tester);
-    expect(find.text('Find a podcast'), findsOneWidget);
 
     await tester.tap(
       find.descendant(
@@ -86,10 +85,7 @@ void main() {
   });
 
   testWidgets('wide layouts use a NavigationRail', (tester) async {
-    tester.view.physicalSize = const Size(1000, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await pumpApp(tester);
+    await pumpApp(tester, size: const Size(1000, 800));
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
   });

@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart' show Size;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -13,7 +14,11 @@ Future<ProviderContainer> pumpApp(
   List<Override> overrides = const [],
   String? initialLocation,
   KeyValueStore? store,
+  Size size = const Size(412, 892),
 }) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   final container = ProviderContainer.test(
     overrides: [
       appPreferencesProvider.overrideWithValue(

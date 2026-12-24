@@ -1,8 +1,11 @@
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Tests turn this off so no font loading happens asynchronously.
+bool useBundledFigtree = true;
+
 TextTheme buildTextTheme(TextTheme base) {
-  final t = GoogleFonts.figtreeTextTheme(base);
+  final t = useBundledFigtree ? GoogleFonts.figtreeTextTheme(base) : base;
   TextStyle? w(TextStyle? s, FontWeight weight, [double? ls]) =>
       s?.copyWith(fontWeight: weight, letterSpacing: ls ?? s.letterSpacing);
   return t.copyWith(
