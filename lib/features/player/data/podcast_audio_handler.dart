@@ -356,6 +356,16 @@ class PodcastAudioHandler extends BaseAudioHandler
       }
       return;
     }
+    // Pressed while the end is still being handled: playing on from there would
+    // stay stuck. After a seek back [_completed] is unset.
+    if (_completed && _player.processingState == ProcessingState.completed) {
+      // Not paused, so what follows the end goes ahead.
+      if (_player.playing) return;
+      // Paused, which called that off: start over.
+      _seeks++;
+      _lastPosition = Duration.zero;
+      unawaited(_quietly(() => _player.seek(Duration.zero)));
+    }
     _completed = false;
     _lastSave = _clock();
     unawaited(_player.play());
