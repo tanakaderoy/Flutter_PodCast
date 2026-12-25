@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" version="1.1">
+  <title>TanakaCast Brand Mark (Tide-T Broadcast Waveform)</title>
+  <defs>
+    <linearGradient id="tide-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#267BF5" />
+      <stop offset="50%" stop-color="#1E6FE8" />
+      <stop offset="100%" stop-color="#0E42A3" />
+    </linearGradient>
+    <radialGradient id="tide-glow" cx="50%" cy="24%" r="62%">
+      <stop offset="0%" stop-color="#5CA6FF" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#5CA6FF" stop-opacity="0" />
+    </radialGradient>
+    <filter id="mark-shadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#082460" flood-opacity="0.24" />
+    </filter>
+    <clipPath id="icon-clip">
+      <rect x="0" y="0" width="512" height="512" rx="112" ry="112" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#icon-clip)">
+    <rect x="0" y="0" width="512" height="512" fill="url(#tide-bg)" />
+    <rect x="0" y="0" width="512" height="512" fill="url(#tide-glow)" />
+    <g fill="none" stroke="#FFFFFF" stroke-width="4.5">
+      <circle cx="256" cy="256" r="141" stroke-opacity="0.095" />
+      <circle cx="256" cy="256" r="197" stroke-opacity="0.08" />
+      <circle cx="256" cy="256" r="253" stroke-opacity="0.065" />
+    </g>
+  </g>
+  <g id="tide-t-waveform" fill="#FFFFFF" filter="url(#mark-shadow)">
+    <rect id="bar-outer_left" x="109.773" y="160.256" width="38.994" height="59.187" rx="19.497" ry="19.497" />
+    <rect id="bar-inner_left" x="165.478" y="141.107" width="47.35" height="97.485" rx="23.675" ry="23.675" />
+    <rect id="bar-center_stem" x="230.236" y="141.107" width="51.528" height="236.749" rx="25.764" ry="25.764" />
+    <rect id="bar-inner_right" x="299.172" y="141.107" width="47.35" height="97.485" rx="23.675" ry="23.675" />
+    <rect id="bar-outer_right" x="363.233" y="160.256" width="38.994" height="59.187" rx="19.497" ry="19.497" />
+  </g>
+</svg>
