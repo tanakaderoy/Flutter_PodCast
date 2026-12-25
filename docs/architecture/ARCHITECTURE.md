@@ -641,8 +641,9 @@ Every user-facing string lives in `lib/l10n/app_en.arb` (template) and is read t
   (`AppRefreshPort`), so only one side writes the database. Otherwise the background isolate opens its own
   connection (`AppDatabase.open(singleInstance: false)`), composes the repositories directly (no Riverpod
   container, no sync), refreshes followed feeds with bounded concurrency (4) and closes. Writes wait on each other
-  through `busy_timeout`. An episode is new when a refresh first stores it (`first_seen_at`); `inbox_state` is
-  unused. Optional new-episode notifications use `flutter_local_notifications` (off by default). The main isolate
+  through `busy_timeout`. An episode is new when a refresh of all shows first stores it (`first_seen_at`); the
+  refresh sets `inbox_state` to 1 (new). Mark all as seen sets it back to 0 and Archive sets 2 (hidden from the
+  Inbox only). Optional new-episode notifications use `flutter_local_notifications` (off by default). The main isolate
   re-queries and reloads preferences on resume, since change notifications don't cross isolates.
 - **Downloads (#8):** `background_downloader` `FileDownloader()`; tasks keyed by `episodeId` in `task.metaData`;
   progress/status persisted to `downloads` table via `FileDownloader().updates` listener in the main isolate and
