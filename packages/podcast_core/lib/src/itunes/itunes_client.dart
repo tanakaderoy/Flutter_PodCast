@@ -7,6 +7,7 @@ import '../models/podcast_search_result.dart';
 import '../net/capped_http.dart';
 import '../net/safe_url.dart';
 import '../result.dart';
+import 'storefront.dart';
 
 /// iTunes directory operations. The app depends on this interface so tests
 /// can fake it.
@@ -39,16 +40,18 @@ final class ItunesClient implements ItunesApi {
       });
 
   /// `https://itunes.apple.com/lookup?id=1,2&entity=podcast`
+  ///
+  /// Lookups resolve chart rows, so they ask the storefront the chart is from.
   Uri lookupUri(List<int> ids) => Uri.https('itunes.apple.com', '/lookup', {
     'id': ids.join(','),
     'entity': 'podcast',
-    'country': country,
+    'country': chartStorefront(country),
   });
 
   /// Apple marketing-tools chart, or the legacy per-genre chart when
   /// [genreId] is set (the new API has no genre filter).
   Uri topChartsUri({int limit = 50, int? genreId}) {
-    final c = country.toLowerCase();
+    final c = chartStorefront(country).toLowerCase();
     if (genreId != null) {
       return Uri.https(
         'itunes.apple.com',

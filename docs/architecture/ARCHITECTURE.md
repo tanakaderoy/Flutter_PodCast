@@ -578,6 +578,10 @@ service cloud.firestore {
     (returns ids/name/artwork/genres, **no feedUrl**; resolve via `lookup` when opened). Category filtering (#2) uses
     the `genres` in the chart rows or the legacy `https://itunes.apple.com/{country}/rss/toppodcasts/limit=50/genre={id}/json`.
     Verified live 2026-12-24.
+  - The country is the storefront of the device's region (`storefrontFor`), falling back to `US`.
+    Storefronts with no charts (`kStorefrontsWithoutCharts`) get the US charts and search locally.
+  - The app keeps the last successful chart per storefront and genre as JSON in the app support directory
+    (`FileChartCache`, not the database) and shows it, marked as possibly out of date, when a request fails.
 - `FeedFetcher` (app side, `features/podcast/data`): conditional GET, returns `Result<FeedResponse(body|notModified, etag, lastModified)>`.
 
 ### RSS parser contract (`FeedParser.parse(String xml) -> Result<ParsedFeed>`)
