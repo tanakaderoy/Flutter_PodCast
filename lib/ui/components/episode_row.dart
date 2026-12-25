@@ -48,6 +48,8 @@ class EpisodeRow extends StatelessWidget {
     this.status = EpisodePlayStatus.idle,
     this.artworkUrl,
     this.trailing,
+    this.source,
+    this.semanticActions = const {},
   });
 
   final String title;
@@ -67,6 +69,12 @@ class EpisodeRow extends StatelessWidget {
   /// Extra control at the end of the row (e.g. download); keeps its own
   /// semantics and touch target.
   final Widget? trailing;
+
+  /// The show's name, read out when the list mixes shows.
+  final String? source;
+
+  /// Further screen reader actions, besides play and pause.
+  final Map<CustomSemanticsAction, VoidCallback> semanticActions;
 
   Duration _remaining(Duration d, Duration p) => p >= d ? Duration.zero : d - p;
 
@@ -120,7 +128,12 @@ class EpisodeRow extends StatelessWidget {
     };
     final meta = _metadata(context);
     final chip = _chipLabel(l10n);
-    final rowLabel = [title, if (meta.isNotEmpty) meta, chip].join(', ');
+    final rowLabel = [
+      title,
+      ?source,
+      if (meta.isNotEmpty) meta,
+      chip,
+    ].join(', ');
     return Semantics(
       container: true,
       button: true,
@@ -128,6 +141,7 @@ class EpisodeRow extends StatelessWidget {
       hint: l10n.episodeRowHint,
       customSemanticsActions: {
         CustomSemanticsAction(label: _actionLabel(l10n)): onPlay,
+        ...semanticActions,
       },
       child: Material(
         color: nowPlaying

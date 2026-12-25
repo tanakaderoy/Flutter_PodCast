@@ -542,9 +542,9 @@ void main() {
       expect(find.byType(SegmentedButton<ThemeMode>), findsOneWidget);
       expect(find.text('Use wallpaper colors'), findsOneWidget);
 
-      // Back with new-episode notifications (#9).
-      expect(find.text('Notifications'), findsNothing);
-      expect(find.text('New episodes'), findsNothing);
+      await tester.tap(find.text('Notifications'));
+      await settle(tester);
+      expect(find.text('New episodes'), findsOneWidget);
 
       await tester.tap(find.text('About'));
       await settle(tester);

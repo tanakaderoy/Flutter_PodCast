@@ -30,6 +30,8 @@ final class AppPreferences {
   static const _downloadWifiOnly = 'download_wifi_only';
   static const _reduceAnimations = 'reduce_animations';
   static const _hapticFeedback = 'haptic_feedback';
+  static const _lastFeedRefreshAt = 'last_feed_refresh_at';
+  static const _newEpisodeNotifications = 'new_episode_notifications';
   static const _lastPushedAt = 'sync_last_pushed_at';
   static const _lastPulledAt = 'sync_last_pulled_at';
 
@@ -76,6 +78,24 @@ final class AppPreferences {
   bool get hapticFeedback => _store.getBool(_hapticFeedback) ?? true;
   Future<void> setHapticFeedback(bool value) =>
       _store.setBool(_hapticFeedback, value);
+
+  /// When followed shows were last refreshed together; null if never.
+  DateTime? get lastFeedRefreshAt {
+    final ms = _store.getInt(_lastFeedRefreshAt);
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  Future<void> setLastFeedRefreshAt(DateTime at) =>
+      _store.setInt(_lastFeedRefreshAt, at.millisecondsSinceEpoch);
+
+  /// Notify about new episodes found in the background (default off).
+  bool get newEpisodeNotifications =>
+      _store.getBool(_newEpisodeNotifications) ?? false;
+  Future<void> setNewEpisodeNotifications(bool value) =>
+      _store.setBool(_newEpisodeNotifications, value);
+
+  /// Picks up what the background task wrote.
+  Future<void> reload() => _store.reload();
 
   /// Sync cursors, keyed by user id (ticket #19).
   int lastPushedAt(String uid) => _store.getInt('$_lastPushedAt.$uid') ?? 0;

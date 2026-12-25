@@ -5,6 +5,9 @@ abstract interface class LibraryRepository {
   /// Followed shows, most recently followed first.
   Stream<List<Podcast>> watchSubscriptions();
 
+  /// The followed shows as they are now.
+  Future<List<Podcast>> subscriptions();
+
   /// Followed shows ordered by the later of follow time and last listen time,
   /// newest first (ties by title), capped at [limit].
   Stream<List<Podcast>> watchRecentShows({int limit = 12});

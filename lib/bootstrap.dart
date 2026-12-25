@@ -21,6 +21,9 @@ import 'package:pod_cast_app/features/downloads/data/background_download_engine.
 import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
 import 'package:pod_cast_app/features/downloads/data/sqflite_download_repository.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_manager.dart';
+import 'package:pod_cast_app/features/inbox/data/app_refresh_port.dart';
+import 'package:pod_cast_app/features/inbox/data/background_refresh.dart';
+import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
 import 'package:pod_cast_app/features/player/data/podcast_audio_handler.dart';
 import 'package:pod_cast_app/features/player/data/sqflite_progress_store.dart';
 import 'package:pod_cast_app/features/player/domain/progress_store.dart';
@@ -36,6 +39,8 @@ Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
   GoogleFonts.config.allowRuntimeFetching = false;
   setUpLogging();
+  // Before the database opens, so a background refresh leaves it to the app.
+  final refreshPort = AppRefreshPort.register();
   final prefs = await SharedPreferencesWithCache.create(
     cacheOptions: const SharedPreferencesWithCacheOptions(),
   );
@@ -60,6 +65,7 @@ Future<void> bootstrap() async {
   );
   downloads.onBeforeFileRemoval = (id) => leaveDownloadedFile(engine, id);
   unawaited(_startDownloads(downloads));
+  unawaited(_scheduleRefresh());
   runApp(
     ProviderScope(
       retry: (_, _) => null,
@@ -71,6 +77,7 @@ Future<void> bootstrap() async {
         playbackEngineProvider.overrideWithValue(engine),
         queueRepositoryProvider.overrideWithValue(queue),
         firebaseAvailableProvider.overrideWithValue(firebaseAvailable),
+        appRefreshPortProvider.overrideWithValue(refreshPort),
       ],
       child: const PodcastApp(),
     ),
@@ -133,6 +140,15 @@ Future<void> _startDownloads(DownloadManager downloads) async {
     await downloads.start();
   } on Object catch (e) {
     _log.warning('Download service unavailable', e);
+  }
+}
+
+/// A failure only means shows refresh when the app is opened.
+Future<void> _scheduleRefresh() async {
+  try {
+    await scheduleBackgroundRefresh();
+  } on Object catch (e) {
+    _log.warning('Background refresh unavailable', e);
   }
 }
 

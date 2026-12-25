@@ -11,6 +11,9 @@ abstract interface class KeyValueStore {
   bool? getBool(String key);
   Future<void> setBool(String key, bool value);
   Future<void> remove(String key);
+
+  /// Re-reads values another isolate may have written.
+  Future<void> reload();
 }
 
 /// [KeyValueStore] backed by `SharedPreferencesWithCache`.
@@ -39,6 +42,8 @@ final class SharedPrefsKeyValueStore implements KeyValueStore {
   Future<void> setBool(String key, bool value) => _prefs.setBool(key, value);
   @override
   Future<void> remove(String key) => _prefs.remove(key);
+  @override
+  Future<void> reload() => _prefs.reloadCache();
 }
 
 /// In-memory [KeyValueStore] for tests.
@@ -66,4 +71,6 @@ final class InMemoryKeyValueStore implements KeyValueStore {
   Future<void> setBool(String key, bool value) async => values[key] = value;
   @override
   Future<void> remove(String key) async => values.remove(key);
+  @override
+  Future<void> reload() async {}
 }
