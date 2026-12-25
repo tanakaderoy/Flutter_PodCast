@@ -76,8 +76,8 @@ There are two apps and two keys:
 
 | | Application id | Label | Built by | Signed with (secrets) |
 |---|---|---|---|---|
-| Real app | `com.mazivanhanga.tanaka.pod_cast_app` | Podcasts | `release.yml` on `main` | Release keystore: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` |
-| Preview app | `com.mazivanhanga.tanaka.pod_cast_app.preview` | Podcast Preview | `ci.yml` (PRs and pushes) | Preview keystore: `PREVIEW_KEYSTORE_BASE64`, `PREVIEW_KEYSTORE_PASSWORD`, `PREVIEW_KEY_ALIAS`, `PREVIEW_KEY_PASSWORD` |
+| Real app | `com.mazivanhanga.tanaka.pod_cast_app` | TanakaCast | `release.yml` on `main` | Release keystore: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` |
+| Preview app | `com.mazivanhanga.tanaka.pod_cast_app.preview` | TanakaCast Preview | `ci.yml` (PRs and pushes) | Preview keystore: `PREVIEW_KEYSTORE_BASE64`, `PREVIEW_KEYSTORE_PASSWORD`, `PREVIEW_KEY_ALIAS`, `PREVIEW_KEY_PASSWORD` |
 
 PR code never sees the release key: `ci.yml` only references the `PREVIEW_*` secrets, and `release.yml` runs in the `release` environment, which is where the release secrets are meant to live (deployable from `main` only). The preview app installs **next to** the real app and updates over earlier preview builds; it never replaces the real app. The preview app has its own Firebase Android app registration (with the preview key's fingerprints); `lib/firebase_options.dart` picks it when the build has `--dart-define=FLAVOR=preview`.
 
