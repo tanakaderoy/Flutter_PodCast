@@ -67,7 +67,7 @@ void main() {
       await settle(tester);
       tester.binding.handleAppLifecycleStateChanged(state);
 
-      await c.read(feedRefreshProvider.notifier).refreshForBackground();
+      await c.read(feedRefreshProvider.notifier).refresh();
 
       expect(notifier.shown, hasLength(shown));
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -86,29 +86,48 @@ void main() {
     expect(routerOf(c).routeInformationProvider.value.uri.path, '/inbox');
   });
 
-  test('the background task hands the refresh to a running app', () async {
-    expect(await AppRefreshPort.requestFromApp(), isFalse);
+  Future<bool> ask({Duration start = const Duration(seconds: 2)}) =>
+      AppRefreshPort.requestFromApp(
+        startTimeout: start,
+        refreshTimeout: const Duration(seconds: 2),
+        retryEvery: const Duration(milliseconds: 20),
+      );
 
+  test('the background task hands the refresh to a running app', () async {
     final port = AppRefreshPort.register();
     var runs = 0;
     port.serve(() async => runs++);
-    expect(AppRefreshPort.appIsRunning, isTrue);
-    expect(await AppRefreshPort.requestFromApp(), isTrue);
+    expect(await ask(), isTrue);
     expect(runs, 1);
     port.close();
-    expect(AppRefreshPort.appIsRunning, isFalse);
   });
 
-  test('a port whose app never answers is dropped', () async {
-    final port = AppRefreshPort.register(); // Never served.
+  test('the background task waits for an app that is still starting', () async {
+    var runs = 0;
+    final result = ask();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    final port = AppRefreshPort.register();
     addTearDown(port.close);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    port.serve(() async => runs++);
 
-    expect(
-      await AppRefreshPort.requestFromApp(
-        answerTimeout: const Duration(milliseconds: 50),
-      ),
-      isFalse,
-    );
-    expect(AppRefreshPort.appIsRunning, isFalse);
+    expect(await result, isTrue);
+    expect(runs, 1);
+  });
+
+  test('an app that restarts meanwhile is asked again', () async {
+    final dead = AppRefreshPort.register(); // Never served.
+    final result = ask();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    dead.close();
+    final port = AppRefreshPort.register();
+    addTearDown(port.close);
+    port.serve(() async {});
+
+    expect(await result, isTrue);
+  });
+
+  test('with no app it gives up and does nothing itself', () async {
+    expect(await ask(start: const Duration(milliseconds: 100)), isFalse);
   });
 }

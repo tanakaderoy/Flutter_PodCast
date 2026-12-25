@@ -2,20 +2,8 @@ import 'dart:ui';
 
 import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
-import 'package:pod_cast_app/core/database/app_database.dart';
-import 'package:pod_cast_app/core/database/table_change_bus.dart';
 import 'package:pod_cast_app/core/logging/log.dart';
-import 'package:pod_cast_app/core/network/http_providers.dart';
-import 'package:pod_cast_app/core/preferences/app_preferences.dart';
-import 'package:pod_cast_app/core/preferences/key_value_store.dart';
 import 'package:pod_cast_app/features/inbox/data/app_refresh_port.dart';
-import 'package:pod_cast_app/features/inbox/data/local_episode_notifier.dart';
-import 'package:pod_cast_app/features/inbox/data/sqflite_inbox_repository.dart';
-import 'package:pod_cast_app/features/inbox/domain/feed_refresh_service.dart';
-import 'package:pod_cast_app/features/library/data/sqflite_library_repository.dart';
-import 'package:pod_cast_app/features/podcast/data/feed_fetcher.dart';
-import 'package:pod_cast_app/features/podcast/data/sqflite_podcast_repository.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
 /// Also the iOS task identifier: keep in step with `Info.plist` and
@@ -44,6 +32,11 @@ Future<void> scheduleBackgroundRefresh() async {
 }
 
 /// Entry point of the background isolate.
+///
+/// It never opens the database or does the work itself. Registering the
+/// plugins in this isolate's engine makes audio_service start the app (`main`)
+/// in the same process, if it is not running already, so the refresh is always
+/// the app's: there is only ever one connection to the database.
 @pragma('vm:entry-point')
 void backgroundRefreshDispatcher() {
   Workmanager().executeTask((task, inputData) async {
@@ -51,42 +44,11 @@ void backgroundRefreshDispatcher() {
     DartPluginRegistrant.ensureInitialized();
     setUpLogging();
     try {
-      if (!await AppRefreshPort.requestFromApp()) await _refreshWithoutApp();
-      return true;
+      // False: the system retries later.
+      return await AppRefreshPort.requestFromApp();
     } on Object catch (e, s) {
       Logger('BackgroundRefresh').warning('Background refresh failed', e, s);
-      return false; // The system retries later.
+      return false;
     }
   });
-}
-
-/// The app is not running: open everything, refresh, notify, close. There is
-/// no provider container here and no sync.
-Future<void> _refreshWithoutApp() async {
-  final prefs = AppPreferences(
-    SharedPrefsKeyValueStore(
-      await SharedPreferencesWithCache.create(
-        cacheOptions: const SharedPreferencesWithCacheOptions(),
-      ),
-    ),
-  );
-  final db = await AppDatabase.open(singleInstance: false);
-  final bus = TableChangeBus();
-  final client = createHttpClient();
-  try {
-    final summary = await FeedRefreshService(
-      library: SqfliteLibraryRepository(db, bus),
-      podcasts: SqflitePodcastRepository(db, HttpFeedFetcher(client), bus),
-      inbox: SqfliteInboxRepository(db, bus),
-      onRefreshed: prefs.setLastFeedRefreshAt,
-      // Leave the rest to the app if it is opened meanwhile.
-    ).refreshAll(shouldStop: () => AppRefreshPort.appIsRunning);
-    if (prefs.newEpisodeNotifications) {
-      await LocalEpisodeNotifier().show(summary.newEpisodes);
-    }
-  } finally {
-    client.close();
-    await bus.dispose();
-    await db.close();
-  }
 }

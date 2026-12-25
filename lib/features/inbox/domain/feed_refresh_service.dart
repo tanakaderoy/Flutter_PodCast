@@ -27,8 +27,8 @@ final class RefreshSummary {
   final List<NewEpisode> newEpisodes;
 }
 
-/// Refreshes all followed shows, a few at a time. Used by the app and by the
-/// background task, so it has no UI or provider dependencies.
+/// Refreshes all followed shows, a few at a time. No UI or provider
+/// dependencies.
 final class FeedRefreshService {
   FeedRefreshService({
     required this._library,
@@ -56,11 +56,9 @@ final class FeedRefreshService {
   /// Most feeds fetched at once.
   final int concurrency;
 
-  /// One failing feed does not stop the others. [shouldStop] ends the run
-  /// before the next feed starts.
+  /// One failing feed does not stop the others.
   Future<RefreshSummary> refreshAll({
     void Function(int done, int total)? onProgress,
-    bool Function()? shouldStop,
   }) async {
     final shows = await _library.subscriptions();
     final started = _clock();
@@ -70,9 +68,7 @@ final class FeedRefreshService {
     var failed = 0;
     onProgress?.call(0, shows.length);
 
-    await forEachLimited(shows, concurrency, shouldStop: shouldStop, (
-      show,
-    ) async {
+    await forEachLimited(shows, concurrency, (show) async {
       try {
         final mark = await _inbox.mark(show.feedUrl);
         if (await _podcasts.refresh(show.feedUrl) case Err(failure: final f)) {

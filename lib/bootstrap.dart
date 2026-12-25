@@ -8,6 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/app.dart';
+import 'package:pod_cast_app/app/startup_error_app.dart';
 import 'package:pod_cast_app/core/database/app_database.dart';
 import 'package:pod_cast_app/core/database/database_providers.dart';
 import 'package:pod_cast_app/core/database/table_change_bus.dart';
@@ -39,13 +40,15 @@ Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
   GoogleFonts.config.allowRuntimeFetching = false;
   setUpLogging();
-  // Before the database opens, so a background refresh leaves it to the app.
+  // Early, so a background refresh finds the app while it starts.
   final refreshPort = AppRefreshPort.register();
-  final prefs = await SharedPreferencesWithCache.create(
-    cacheOptions: const SharedPreferencesWithCacheOptions(),
+  final prefs = await openOrRetry(
+    () => SharedPreferencesWithCache.create(
+      cacheOptions: const SharedPreferencesWithCacheOptions(),
+    ),
   );
   final firebaseAvailable = await _initFirebase();
-  final db = await AppDatabase.open();
+  final db = await openOrRetry(AppDatabase.open);
   final bus = TableChangeBus();
   final appPrefs = AppPreferences(SharedPrefsKeyValueStore(prefs));
   AppHaptics.enabled = appPrefs.hapticFeedback;
@@ -82,6 +85,28 @@ Future<void> bootstrap() async {
       child: const PodcastApp(),
     ),
   );
+}
+
+/// Opens something startup cannot do without. If that fails, shows why with a
+/// way to try again, so the app never stays blank.
+@visibleForTesting
+Future<T> openOrRetry<T>(Future<T> Function() open) async {
+  while (true) {
+    try {
+      return await open();
+    } on Object catch (e, s) {
+      _log.severe('Startup failed', e, s);
+      final retry = Completer<void>();
+      runApp(
+        StartupErrorApp(
+          onRetry: () {
+            if (!retry.isCompleted) retry.complete();
+          },
+        ),
+      );
+      await retry.future;
+    }
+  }
 }
 
 /// Audio session (ducking, interruptions, becoming-noisy pause) and the

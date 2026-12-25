@@ -1871,6 +1871,14 @@
   "@inboxAlreadyQueued": {
     "description": "Shown when a queued episode is added again."
   },
+  "startupFailedTitle": "Couldn't start the app",
+  "@startupFailedTitle": {
+    "description": "Title when the app cannot open its storage at launch."
+  },
+  "startupFailedMessage": "Your shows are still on this device. Try again.",
+  "@startupFailedMessage": {
+    "description": "Body when the app cannot open its storage at launch."
+  },
   "inboxNewLabel": "New",
   "@inboxNewLabel": {
     "description": "Read out for an Inbox episode that has not been seen."

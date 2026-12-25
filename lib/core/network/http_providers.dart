@@ -26,20 +26,17 @@ final class UserAgentClient extends http.BaseClient {
   void close() => _inner.close();
 }
 
-/// Builds the HTTP client: User-Agent + 2 retries on 5xx/socket errors.
+/// The one shared HTTP client: User-Agent + 2 retries on 5xx/socket errors.
 /// Size caps and timeouts are applied per call (`cappedGet`).
-http.Client createHttpClient() => UserAgentClient(
-  RetryClient(
-    http.Client(),
-    retries: 2,
-    when: (r) => r.statusCode >= 500,
-    whenError: (e, _) => e is SocketException || e is http.ClientException,
-  ),
-);
-
-/// The one shared HTTP client.
 final httpClientProvider = Provider<http.Client>((ref) {
-  final client = createHttpClient();
+  final client = UserAgentClient(
+    RetryClient(
+      http.Client(),
+      retries: 2,
+      when: (r) => r.statusCode >= 500,
+      whenError: (e, _) => e is SocketException || e is http.ClientException,
+    ),
+  );
   ref.onDispose(client.close);
   return client;
 });

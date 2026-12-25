@@ -7,6 +7,7 @@ import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/utils/clock.dart';
 import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
 import 'package:pod_cast_app/features/inbox/domain/feed_refresh_service.dart';
+import 'package:pod_cast_app/features/inbox/domain/inbox_repository.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:podcast_core/podcast_core.dart';
@@ -97,6 +98,7 @@ class FeedRefreshController extends Notifier<FeedRefreshState> {
           for (final e in summary.newEpisodes) e.id,
         ]);
       }
+      await _notifyIfAway(summary.newEpisodes);
     }
     return summary;
   }
@@ -109,29 +111,17 @@ class FeedRefreshController extends Notifier<FeedRefreshState> {
     await refresh();
   }
 
-  /// The background task's run while the app process is alive. Notifies only
-  /// when the app is not on screen.
-  Future<void> refreshForBackground() async {
-    final summary = await refresh();
-    final onScreen =
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    if (onScreen || !_prefs.newEpisodeNotifications) return;
+  /// Notifies about episodes found while the app was not on screen: a
+  /// background run, including the one that started the app without a screen.
+  Future<void> _notifyIfAway(List<NewEpisode> episodes) async {
+    if (episodes.isEmpty || !_prefs.newEpisodeNotifications) return;
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      return;
+    }
     try {
-      await ref.read(episodeNotifierProvider).show(summary.newEpisodes);
+      await ref.read(episodeNotifierProvider).show(episodes);
     } on Object catch (e, s) {
       _log.warning('Could not notify about new episodes', e, s);
     }
-  }
-
-  /// Takes over what a background run stored while the app was away.
-  Future<void> reloadFromStorage() async {
-    final prefs = _prefs;
-    await prefs.reload();
-    if (!ref.mounted || state.running) return;
-    state = FeedRefreshState(
-      failed: state.failed,
-      failure: state.failure,
-      lastRefreshed: prefs.lastFeedRefreshAt,
-    );
   }
 }

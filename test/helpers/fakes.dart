@@ -730,14 +730,17 @@ class FakeInboxRepository implements InboxRepository {
 
   @override
   Future<int> archive(String episodeId) async {
+    final previous = archived.contains(episodeId)
+        ? 2
+        : (fresh.contains(episodeId) ? 1 : 0);
     archived.add(episodeId);
     _changes.add(null);
-    return fresh.contains(episodeId) ? 1 : 0;
+    return previous;
   }
 
   @override
   Future<void> unarchive(String episodeId, int previous) async {
-    archived.remove(episodeId);
+    if (previous != 2) archived.remove(episodeId);
     _changes.add(null);
   }
 
@@ -781,6 +784,10 @@ class FakeInboxRepository implements InboxRepository {
 class FakeEpisodeNotifier implements EpisodeNotifier {
   bool granted = true;
   int permissionRequests = 0;
+  bool permitted = true;
+
+  @override
+  Future<bool> hasPermission() async => permitted;
   final shown = <List<NewEpisode>>[];
   final _opened = StreamController<void>.broadcast();
 

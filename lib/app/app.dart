@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
-import 'package:pod_cast_app/core/database/database_providers.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/theme/app_theme.dart';
@@ -38,7 +37,7 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
       // The wallpaper may have changed while the app was away.
       onResume: () {
         ref.invalidate(wallpaperSeedsProvider);
-        unawaited(_catchUp());
+        unawaited(_refreshIfStale());
       },
       onDetach: _saveProgress,
     );
@@ -49,9 +48,7 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
     });
     ref
         .read(appRefreshPortProvider)
-        ?.serve(
-          () => ref.read(feedRefreshProvider.notifier).refreshForBackground(),
-        );
+        ?.serve(() => ref.read(feedRefreshProvider.notifier).refresh());
     // After the first frame: providers must not change while building.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_refreshIfStale());
@@ -78,13 +75,6 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
   Future<void> _refreshIfStale() async {
     if (!ref.read(appPreferencesProvider).onboardingDone) return;
     await ref.read(feedRefreshProvider.notifier).refreshIfStale();
-  }
-
-  /// A background refresh may have written while the app was away.
-  Future<void> _catchUp() async {
-    ref.read(tableChangeBusProvider).notifyAll();
-    await ref.read(feedRefreshProvider.notifier).reloadFromStorage();
-    if (mounted) await _refreshIfStale();
   }
 
   void _saveProgress() {

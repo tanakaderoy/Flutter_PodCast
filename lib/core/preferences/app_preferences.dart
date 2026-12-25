@@ -88,14 +88,11 @@ final class AppPreferences {
   Future<void> setLastFeedRefreshAt(DateTime at) =>
       _store.setInt(_lastFeedRefreshAt, at.millisecondsSinceEpoch);
 
-  /// Notify about new episodes found in the background (default off).
+  /// Notify about new episodes found while the app is away (default off).
   bool get newEpisodeNotifications =>
       _store.getBool(_newEpisodeNotifications) ?? false;
   Future<void> setNewEpisodeNotifications(bool value) =>
       _store.setBool(_newEpisodeNotifications, value);
-
-  /// Picks up what the background task wrote.
-  Future<void> reload() => _store.reload();
 
   /// Sync cursors, keyed by user id (ticket #19).
   int lastPushedAt(String uid) => _store.getInt('$_lastPushedAt.$uid') ?? 0;

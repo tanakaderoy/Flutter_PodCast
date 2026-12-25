@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:isolate';
 import 'dart:ui';
 
-/// Lets the background task hand its work to the running app, so the two do
-/// not write the database at the same time. Both isolates live in one process,
-/// where ports can be looked up by name.
+/// Lets the background task hand its work to the app, so only one isolate
+/// uses the database. Both isolates live in one process, where ports can be
+/// looked up by name.
 final class AppRefreshPort {
   AppRefreshPort._(this._port);
 
@@ -42,32 +42,41 @@ final class AppRefreshPort {
     IsolateNameServer.removePortNameMapping(_name);
   }
 
-  /// Whether an app has announced itself.
-  static bool get appIsRunning =>
-      IsolateNameServer.lookupPortByName(_name) != null;
-
   /// From the background task: asks the app to refresh and waits for it.
-  /// False when no app answers, so the caller does the work itself.
+  ///
+  /// The app may still be starting, so this looks for its port until
+  /// [startTimeout] and asks again if the app restarts. False when the app
+  /// never answers or does not finish within [refreshTimeout].
   static Future<bool> requestFromApp({
-    Duration answerTimeout = const Duration(seconds: 10),
+    Duration startTimeout = const Duration(seconds: 90),
     Duration refreshTimeout = const Duration(minutes: 8),
+    Duration retryEvery = const Duration(milliseconds: 500),
   }) async {
-    final app = IsolateNameServer.lookupPortByName(_name);
-    if (app == null) return false;
     final reply = ReceivePort();
-    final messages = StreamIterator<Object?>(reply);
-    var accepted = false;
+    final accepted = Completer<void>();
+    final finished = Completer<void>();
+    final subscription = reply.listen((message) {
+      if (message == _accepted && !accepted.isCompleted) accepted.complete();
+      if (message == _finished && !finished.isCompleted) finished.complete();
+    });
     try {
-      app.send(reply.sendPort);
-      accepted = await messages.moveNext().timeout(answerTimeout);
-      await messages.moveNext().timeout(refreshTimeout);
-      return accepted;
+      final waited = Stopwatch()..start();
+      SendPort? asked;
+      while (!accepted.isCompleted) {
+        if (waited.elapsed >= startTimeout) return false;
+        final app = IsolateNameServer.lookupPortByName(_name);
+        if (app != null && app != asked) {
+          asked = app;
+          app.send(reply.sendPort);
+        }
+        await Future.any([accepted.future, Future<void>.delayed(retryEvery)]);
+      }
+      await finished.future.timeout(refreshTimeout);
+      return true;
     } on TimeoutException {
-      // No answer at all means the port outlived its app. A slow refresh is
-      // still the app's to finish.
-      if (!accepted) IsolateNameServer.removePortNameMapping(_name);
-      return accepted;
+      return false;
     } finally {
+      await subscription.cancel();
       reply.close();
     }
   }
