@@ -9,7 +9,12 @@ class ParticleBurstPainter extends CustomPainter {
     required this.progress,
     required this.colors,
     this.count = 10,
+    this.startRadius = 0,
   });
+
+  /// Distance from the center the particles start at, to clear what they
+  /// burst from.
+  final double startRadius;
 
   final double progress;
   final List<Color> colors;
@@ -26,7 +31,7 @@ class ParticleBurstPainter extends CustomPainter {
     for (var i = 0; i < count; i++) {
       final jitter = (rng.nextDouble() * 2 - 1) * (12 * math.pi / 180);
       final angle = i * 2 * math.pi / count + jitter;
-      final distance = (24 + rng.nextDouble() * 16) * travelT;
+      final distance = startRadius + (24 + rng.nextDouble() * 16) * travelT;
       final pos = center + Offset(math.cos(angle), math.sin(angle)) * distance;
       final paint = Paint()
         ..color = colors[i % colors.length].withValues(alpha: fade);

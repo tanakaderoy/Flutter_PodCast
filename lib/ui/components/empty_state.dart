@@ -115,6 +115,9 @@ class _EmptyStateState extends State<EmptyState> with TickerProviderStateMixin {
                           foregroundPainter: ParticleBurstPainter(
                             progress: _burst.value,
                             count: 6,
+                            // From the circle's edge: inside it they are lost
+                            // behind the icon's colors.
+                            startRadius: 72,
                             colors: [
                               colors.primary,
                               colors.tertiary,

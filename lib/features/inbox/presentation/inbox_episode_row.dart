@@ -61,6 +61,10 @@ class _InboxEpisodeRowState extends ConsumerState<InboxEpisodeRow>
     end: 0,
   ).animate(CurvedAnimation(parent: _leave, curve: const Interval(3 / 7, 1)));
 
+  /// Set while archiving, so a second tap cannot record "archived" as the
+  /// state to undo to.
+  bool _archiving = false;
+
   @override
   void dispose() {
     _flash.dispose();
@@ -140,6 +144,8 @@ class _InboxEpisodeRowState extends ConsumerState<InboxEpisodeRow>
     }
 
     Future<void> archive() async {
+      if (_archiving) return;
+      _archiving = true;
       final snack = queueSnackbar(context);
       final inbox = ref.read(inboxRepositoryProvider);
       if (!context.reduceMotion) {
@@ -159,6 +165,8 @@ class _InboxEpisodeRowState extends ConsumerState<InboxEpisodeRow>
         _log.warning('Could not archive ${e.id}', error, stack);
         if (mounted) _leave.reset();
         snack(l10n.inboxActionFailed);
+      } finally {
+        _archiving = false;
       }
     }
 

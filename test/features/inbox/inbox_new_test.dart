@@ -4,6 +4,7 @@ import 'package:pod_cast_app/core/preferences/key_value_store.dart';
 import 'package:pod_cast_app/features/inbox/domain/inbox_repository.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 import 'package:pod_cast_app/ui/components/episode_row.dart';
+import 'package:pod_cast_app/ui/components/particle_burst.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 import '../../helpers/fakes.dart';
@@ -184,5 +185,50 @@ void main() {
     await _pull(tester);
     expect(find.text('1 new episode'), findsOneWidget);
     expect(_highlight(tester), 0);
+  });
+
+  testWidgets('archiving twice during the slide-out can still be undone', (
+    tester,
+  ) async {
+    final inbox = _inbox();
+    await _open(tester, inbox);
+
+    final actions = tester
+        .widget<EpisodeRow>(find.byType(EpisodeRow).first)
+        .semanticActions;
+    final archive = actions.entries
+        .firstWhere((a) => a.key.label == 'Archive')
+        .value;
+    archive();
+    await tester.pump(const Duration(milliseconds: 100));
+    archive();
+    await settle(tester);
+    await settle(tester);
+    expect(find.text('Episode 2'), findsNothing);
+
+    await tester.tap(find.text('Undo'));
+    await settle(tester);
+    expect(find.text('Episode 2'), findsOneWidget);
+  });
+
+  test('the caught-up burst clears the icon it comes from', () {
+    final canvas = TestRecordingCanvas();
+    ParticleBurstPainter(
+      progress: 0.5,
+      count: 6,
+      startRadius: 72,
+      colors: const [Color(0xff000000)],
+    ).paint(canvas, const Size(160, 160));
+
+    final dots = [
+      for (final call in canvas.invocations)
+        if (call.invocation.memberName == #drawCircle)
+          call.invocation.positionalArguments.first as Offset,
+    ];
+    expect(dots, isNotEmpty);
+    for (final dot in dots) {
+      // Past the 160dp circle's edge.
+      expect((dot - const Offset(80, 80)).distance, greaterThan(80));
+    }
   });
 }
