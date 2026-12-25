@@ -1,6 +1,6 @@
 {
   "@@locale": "en",
-  "appTitle": "Podcasts",
+  "appTitle": "TanakaCast",
   "@appTitle": {
     "description": "App name: window title, welcome screen and About dialog."
   },
@@ -1774,5 +1774,13 @@
   "settingsContinuousPlaybackSubtitle": "Play the next episode in Up next when one ends",
   "@settingsContinuousPlaybackSubtitle": {
     "description": "Explains the continuous playback switch."
+  },
+  "welcomeTagline": "Your shows, always ready.",
+  "@welcomeTagline": {
+    "description": "Short tagline shown under the app name on the welcome screen."
+  },
+  "aboutTagline": "Offline-first podcast player",
+  "@aboutTagline": {
+    "description": "Subtitle shown under the app name in Settings > About."
   }
 }

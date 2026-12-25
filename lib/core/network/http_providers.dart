@@ -7,7 +7,7 @@ import 'package:podcast_core/podcast_core.dart';
 
 /// Identifies the app to podcast hosts (some reject generic agents).
 const kUserAgent =
-    'PodcastApp/2.0 (Android; +https://github.com/tanakaderoy/Flutter_PodCast)';
+    'TanakaCast/2.0 (Android; +https://github.com/tanakaderoy/Flutter_PodCast)';
 
 /// Adds the User-Agent header to every request.
 final class UserAgentClient extends http.BaseClient {

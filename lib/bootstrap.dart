@@ -109,7 +109,7 @@ Future<PodcastAudioHandler> _initAudio(
         androidNotificationChannelId:
             'com.mazivanhanga.tanaka.pod_cast_app.playback',
         androidNotificationChannelName: deviceL10n().notificationChannelName,
-        androidNotificationIcon: 'mipmap/ic_launcher',
+        androidNotificationIcon: 'drawable/ic_stat_podcast',
         androidNotificationOngoing: true,
         androidStopForegroundOnPause: true,
         // Fixed for the life of the process: the iOS lock screen shows these
