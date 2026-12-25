@@ -8,14 +8,14 @@ A free, ad-free podcast player for Android and iOS, built with Flutter.
 
 <table>
   <tr>
-    <td align="center" width="33%"><img src="docs/screenshots/home.jpg" width="240" alt="Home screen with a Featured carousel, category chips and a grid of top chart podcasts"><br><sub>Top charts by category</sub></td>
-    <td align="center" width="33%"><img src="docs/screenshots/podcast.jpg" width="240" alt="Podcast page for The Daily with a Following button, description and episode list"><br><sub>Podcast page and episodes</sub></td>
-    <td align="center" width="33%"><img src="docs/screenshots/player.jpg" width="240" alt="Full player with episode artwork, seek bar, skip buttons and an Up next button"><br><sub>Now playing</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/home.jpg" width="240" alt="TanakaCast home screen with followed shows, a Featured carousel and the mini player"><br><sub>Home</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/inbox.jpg" width="240" alt="Inbox listing recent episodes from followed shows, the first one playing and downloaded"><br><sub>Inbox of new episodes</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/podcast.jpg" width="240" alt="Podcast page for Planet Money with a Following button, description and episode list"><br><sub>Podcast page and episodes</sub></td>
   </tr>
   <tr>
+    <td align="center" width="33%"><img src="docs/screenshots/player.jpg" width="240" alt="Full player with episode artwork, seek bar, skip buttons and an Up next button"><br><sub>Now playing</sub></td>
     <td align="center" width="33%"><img src="docs/screenshots/up-next.jpg" width="240" alt="Up next queue showing the playing episode and two queued episodes with drag handles"><br><sub>Up next queue</sub></td>
-    <td align="center" width="33%"><img src="docs/screenshots/library.jpg" width="240" alt="Library grid of four followed podcasts"><br><sub>Your library</sub></td>
-    <td align="center" width="33%"><img src="docs/screenshots/home-dark.jpg" width="240" alt="Home screen in dark theme showing followed shows and featured podcasts"><br><sub>Dark theme</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/library-dark.jpg" width="240" alt="Library grid of followed podcasts in dark theme with the mini player"><br><sub>Library in dark theme</sub></td>
   </tr>
 </table>
 
