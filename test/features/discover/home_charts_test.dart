@@ -25,6 +25,24 @@ void main() {
     await settle(tester);
   }
 
+  testWidgets('loading charts shows a grid of card placeholders', (
+    tester,
+  ) async {
+    final api = FakeItunesApi(charts: overall())..chartGate = Completer<void>();
+    await pumpApp(tester, itunes: api, size: const Size(412, 1400));
+    await settle(tester);
+    final grid = find.descendant(
+      of: find.byType(LoadingSkeleton),
+      matching: find.byType(GridView),
+    );
+    expect(grid, findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    api.chartGate!.complete();
+    await settle(tester);
+    expect(find.byType(LoadingSkeleton), findsNothing);
+  });
+
   testWidgets('a category replaces the list with its own chart', (
     tester,
   ) async {
