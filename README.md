@@ -4,6 +4,21 @@ A free, ad-free podcast player for Android and iOS, built with Flutter.
 
 [![CI](https://github.com/tanakaderoy/Flutter_PodCast/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanakaderoy/Flutter_PodCast/actions/workflows/ci.yml)
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/screenshots/home.jpg" width="240" alt="Home screen with a Featured carousel, category chips and a grid of top chart podcasts"><br><sub>Top charts by category</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/podcast.jpg" width="240" alt="Podcast page for The Daily with a Following button, description and episode list"><br><sub>Podcast page and episodes</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/player.jpg" width="240" alt="Full player with episode artwork, seek bar, skip buttons and an Up next button"><br><sub>Now playing</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="docs/screenshots/up-next.jpg" width="240" alt="Up next queue showing the playing episode and two queued episodes with drag handles"><br><sub>Up next queue</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/library.jpg" width="240" alt="Library grid of four followed podcasts"><br><sub>Your library</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/home-dark.jpg" width="240" alt="Home screen in dark theme showing followed shows and featured podcasts"><br><sub>Dark theme</sub></td>
+  </tr>
+</table>
+
 ## Features
 
 - **Discover**: Apple Podcasts top charts and search through the iTunes Search API
@@ -14,12 +29,6 @@ A free, ad-free podcast player for Android and iOS, built with Flutter.
 - **Material 3 Expressive** design: light, dark and high-contrast themes, optional wallpaper colors, reduced-motion support
 
 See [docs/product/ROADMAP.md](docs/product/ROADMAP.md) for what's next.
-
-## Screenshots
-
-_Screenshots for the redesigned app are coming soon._
-
-<!-- Add images under docs/screenshots/ and reference them here. -->
 
 ## Getting started
 
