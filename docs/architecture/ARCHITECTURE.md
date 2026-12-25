@@ -636,12 +636,14 @@ Every user-facing string lives in `lib/l10n/app_en.arb` (template) and is read t
 
 ## 12. Background work
 
-- **Feed refresh (#9):** `workmanager` periodic task `refreshFeeds` (frequency from settings, default 6 h; constraints:
-  network connected, battery not low). The callback (`@pragma('vm:entry-point')`) opens the DB via the same
-  `AppDatabase.open()`, refreshes subscribed feeds with bounded concurrency (4), marks new episodes `inbox_state = 1`,
-  enqueues auto-downloads (#13), and closes. No Riverpod container in the background isolate: it composes repositories
-  directly via a `BackgroundServices.create()` factory shared with the providers. Main isolate learns about changes on
-  resume (re-query / `TableChangeBus.notifyAll()`), since change notifications don't cross isolates.
+- **Feed refresh (#9):** `workmanager` periodic task (every 6 h; constraints: network connected, battery not low).
+  While the app process is alive the task hands the work to the app isolate through a named port
+  (`AppRefreshPort`), so only one side writes the database. Otherwise the background isolate opens its own
+  connection (`AppDatabase.open(singleInstance: false)`), composes the repositories directly (no Riverpod
+  container, no sync), refreshes followed feeds with bounded concurrency (4) and closes. Writes wait on each other
+  through `busy_timeout`. An episode is new when a refresh first stores it (`first_seen_at`); `inbox_state` is
+  unused. Optional new-episode notifications use `flutter_local_notifications` (off by default). The main isolate
+  re-queries and reloads preferences on resume, since change notifications don't cross isolates.
 - **Downloads (#8):** `background_downloader` `FileDownloader()`; tasks keyed by `episodeId` in `task.metaData`;
   progress/status persisted to `downloads` table via `FileDownloader().updates` listener in the main isolate and
   `trackTasks()` for restart recovery. Files under `getApplicationSupportDirectory()/episodes/`. Wi-Fi only by default
