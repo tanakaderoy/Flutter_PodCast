@@ -24,7 +24,7 @@ final class LocalEpisodeNotifier implements EpisodeNotifier {
 
   Future<void> _initialize() => _ready ??= _plugin.initialize(
     settings: const InitializationSettings(
-      android: AndroidInitializationSettings('ic_stat_new_episodes'),
+      android: AndroidInitializationSettings('ic_stat_podcast'),
       // Permission is asked only when the user turns notifications on.
       iOS: DarwinInitializationSettings(
         requestAlertPermission: false,

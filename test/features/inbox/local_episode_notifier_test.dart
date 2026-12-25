@@ -16,9 +16,13 @@ void main() {
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     AndroidFlutterLocalNotificationsPlugin.registerWith();
     final ids = <int>[];
+    Object? defaultIcon;
     binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, (
       call,
     ) async {
+      if (call.method == 'initialize') {
+        defaultIcon = (call.arguments as Map)['defaultIcon'];
+      }
       if (call.method == 'show') {
         ids.add((call.arguments as Map)['id'] as int);
       }
@@ -37,6 +41,7 @@ void main() {
     now = now.add(const Duration(hours: 6));
     await notifier.show(const [_episode]);
 
+    expect(defaultIcon, 'ic_stat_podcast');
     expect(ids.toSet(), hasLength(2));
   });
 }
