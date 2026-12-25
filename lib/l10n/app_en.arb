@@ -1424,6 +1424,27 @@
   "@homeYourShows": {
     "description": "Home section header for recently followed or played podcasts."
   },
+  "homeChartsStale": "Couldn't update. These charts may be out of date.",
+  "@homeChartsStale": {
+    "description": "Notice above top charts that were saved earlier, shown when a fresh copy could not be loaded."
+  },
+  "chartCategory": "{category, select, news{News} comedy{Comedy} trueCrime{True crime} society{Society & culture} business{Business} technology{Technology} sports{Sports} health{Health & fitness} history{History} science{Science} education{Education} arts{Arts} tv{TV & film} music{Music} fiction{Fiction} leisure{Leisure} kids{Kids & family} religion{Religion & spirituality} government{Government} other{All}}",
+  "@chartCategory": {
+    "description": "Filter chip that picks the category of the top charts; 'other' is every category.",
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "homeChartsEmptyTitle": "No charts here yet",
+  "@homeChartsEmptyTitle": {
+    "description": "Home state title when a top chart has no shows."
+  },
+  "homeChartsEmptyMessage": "Check back later.",
+  "@homeChartsEmptyMessage": {
+    "description": "Home state body when a top chart has no shows."
+  },
   "placeholderDownloads": "Downloads",
   "@placeholderDownloads": {
     "description": "Title of the downloads placeholder screen."

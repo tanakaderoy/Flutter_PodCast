@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/retry.dart';
@@ -40,6 +41,30 @@ final httpClientProvider = Provider<http.Client>((ref) {
   return client;
 });
 
+/// The Apple storefront of the device's region, for charts and search.
+/// Follows the system language settings while the app runs.
+final storefrontProvider = Provider<String>((ref) {
+  final binding = WidgetsBinding.instance;
+  final observer = _LocaleObserver(ref.invalidateSelf);
+  binding.addObserver(observer);
+  ref.onDispose(() => binding.removeObserver(observer));
+  return storefrontFor([
+    for (final locale in binding.platformDispatcher.locales) locale.countryCode,
+  ]);
+});
+
+final class _LocaleObserver with WidgetsBindingObserver {
+  _LocaleObserver(this.onChanged);
+
+  final void Function() onChanged;
+
+  @override
+  void didChangeLocales(List<Locale>? locales) => onChanged();
+}
+
 final itunesApiProvider = Provider<ItunesApi>(
-  (ref) => ItunesClient(ref.watch(httpClientProvider)),
+  (ref) => ItunesClient(
+    ref.watch(httpClientProvider),
+    country: ref.watch(storefrontProvider),
+  ),
 );

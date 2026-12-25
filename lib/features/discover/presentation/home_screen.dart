@@ -5,16 +5,18 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/network/http_providers.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/widgets/top_level_scaffold.dart';
-import 'package:pod_cast_app/features/discover/data/continue_listening_providers.dart';
+import 'package:pod_cast_app/features/discover/data/charts_repository.dart';
 import 'package:pod_cast_app/features/discover/presentation/continue_listening_sliver.dart';
 import 'package:pod_cast_app/features/discover/presentation/discover_providers.dart';
 import 'package:pod_cast_app/features/discover/presentation/open_podcast.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/brand_mark.dart';
+import 'package:pod_cast_app/ui/components/empty_state.dart';
 import 'package:pod_cast_app/ui/components/error_state.dart';
 import 'package:pod_cast_app/ui/components/podcast_card.dart';
 import 'package:pod_cast_app/ui/components/section_header.dart';
@@ -29,11 +31,19 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final recentShows = ref.watch(recentShowsProvider).value ?? const [];
-    final charts = ref.watch(topChartsProvider);
+    final country = ref.watch(storefrontProvider);
+    final rawCharts = ref.watch(chartsProvider(null));
+    final charts = displayedCharts(rawCharts, country);
+    final genre = ref.watch(chartGenreProvider);
+    final rawGenreCharts = genre == null
+        ? null
+        : ref.watch(chartsProvider(genre.id));
+    final genreCharts = rawGenreCharts == null
+        ? null
+        : displayedCharts(rawGenreCharts, country);
+    // A retry in flight keeps the saved copy on screen.
+    final busy = rawCharts.isLoading || (rawGenreCharts?.isLoading ?? false);
     final hasRecent = recentShows.isNotEmpty;
-    final hasContinue = ref.watch(
-      continueListeningProvider.select((v) => v.value?.isNotEmpty ?? false),
-    );
     return TopLevelScaffold(
       branch: 0,
       title: context.l10n.homeTitle,
@@ -42,9 +52,12 @@ class HomeScreen extends ConsumerWidget {
         onRefresh: () async {
           unawaited(AppHaptics.lightImpact());
           try {
-            final _ = await ref.refresh(topChartsProvider.future);
+            await Future.wait([
+              ref.refresh(chartsProvider(null).future),
+              if (genre != null) ref.refresh(chartsProvider(genre.id).future),
+            ]);
           } catch (_) {
-            // Rendered by the topChartsProvider error state below.
+            // Rendered by the error states below.
           }
         },
         child: LayoutBuilder(
@@ -53,8 +66,10 @@ class HomeScreen extends ConsumerWidget {
               context,
               ref,
               charts: charts,
+              genre: genre,
+              genreCharts: genreCharts,
+              busy: busy,
               maxWidth: c.maxWidth,
-              hasLocalRows: hasRecent || hasContinue,
             );
             return CustomScrollView(
               controller: controller,
@@ -92,12 +107,11 @@ class HomeScreen extends ConsumerWidget {
 
 enum _ChartPhase { loading, data, error }
 
-_ChartPhase _chartPhase(AsyncValue<List<ChartEntry>> charts) =>
-    switch (charts) {
-      AsyncValue<List<ChartEntry>>(hasValue: true) => _ChartPhase.data,
-      AsyncValue<List<ChartEntry>>(hasError: true) => _ChartPhase.error,
-      _ => _ChartPhase.loading,
-    };
+_ChartPhase _chartPhase(AsyncValue<Charts> charts) => switch (charts) {
+  AsyncValue<Charts>(hasValue: true) => _ChartPhase.data,
+  AsyncValue<Charts>(hasError: true) => _ChartPhase.error,
+  _ => _ChartPhase.loading,
+};
 
 /// The chart sections, faded in on each phase change, around [between],
 /// which doesn't depend on the chart request and so never fades with it.
@@ -173,25 +187,30 @@ typedef _ChartSlivers = ({List<Widget> featured, List<Widget> rest});
 _ChartSlivers _chartSlivers(
   BuildContext context,
   WidgetRef ref, {
-  required AsyncValue<List<ChartEntry>> charts,
+  required AsyncValue<Charts> charts,
+  required ChartGenre? genre,
+  required AsyncValue<Charts>? genreCharts,
+  required bool busy,
   required double maxWidth,
-  required bool hasLocalRows,
 }) {
   return switch (charts) {
-    AsyncValue<List<ChartEntry>>(hasValue: true) => _chartDataSlivers(
+    AsyncValue<Charts>(hasValue: true) => _chartDataSlivers(
       context,
       ref,
-      entries: charts.requireValue,
+      charts: charts.requireValue,
+      genre: genre,
+      genreCharts: genreCharts,
+      busy: busy,
       maxWidth: maxWidth,
     ),
-    AsyncValue<List<ChartEntry>>(:final error?) => (
+    AsyncValue<Charts>(:final error?) => (
       featured: const [],
       rest: [
         SliverFillRemaining(
           hasScrollBody: false,
           child: ErrorState(
             error: error,
-            onRetry: () => ref.invalidate(topChartsProvider),
+            onRetry: () => ref.invalidate(chartsProvider(null)),
           ),
         ),
       ],
@@ -199,12 +218,11 @@ _ChartSlivers _chartSlivers(
     _ => (
       featured: const [],
       rest: [
-        if (hasLocalRows)
-          const SliverToBoxAdapter(
-            child: LoadingSkeleton(child: _ChartSkeletonRows()),
-          )
-        else
-          const SliverFillRemaining(child: LoadingSkeleton()),
+        SliverToBoxAdapter(
+          child: LoadingSkeleton(
+            child: _ChartSkeleton(maxWidth: maxWidth, featured: true),
+          ),
+        ),
       ],
     ),
   };
@@ -213,20 +231,35 @@ _ChartSlivers _chartSlivers(
 _ChartSlivers _chartDataSlivers(
   BuildContext context,
   WidgetRef ref, {
-  required List<ChartEntry> entries,
+  required Charts charts,
+  required ChartGenre? genre,
+  required AsyncValue<Charts>? genreCharts,
+  required bool busy,
   required double maxWidth,
 }) {
+  final entries = charts.entries;
   final featured = entries.take(8).toList();
-  final rest = entries.skip(8).toList();
   final width = MediaQuery.sizeOf(context).width;
-  final wide = width >= Breakpoints.medium;
-  final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-  final carouselHeight =
-      (wide ? 280.0 : 220.0) +
-      (textScale > 1.3 ? (textScale - 1.0) * 48.0 : 0.0);
+  final carouselHeight = _carouselHeight(context);
   final flexWeights = width < 480 ? const [7, 2] : const [7, 2, 1];
+
+  // Only what needs it, and nothing that is already loading.
+  void retry() {
+    for (final id in [null, ?genre?.id]) {
+      if (needsReload(ref.read(chartsProvider(id)))) {
+        ref.invalidate(chartsProvider(id));
+      }
+    }
+  }
+
   return (
     featured: [
+      if (charts.stale)
+        SliverToBoxAdapter(
+          child: _StaleNotice(busy: busy, onRetry: retry),
+        ),
+      // No button for the overall chart: pull to refresh reloads it.
+      if (entries.isEmpty) const SliverToBoxAdapter(child: _EmptyChart()),
       if (featured.isNotEmpty) ...[
         SliverToBoxAdapter(
           child: SectionHeader(title: context.l10n.homeFeatured),
@@ -252,42 +285,225 @@ _ChartSlivers _chartDataSlivers(
       ],
     ],
     rest: [
-      if (rest.isNotEmpty) ...[
+      if (entries.length > featured.length) ...[
         SliverToBoxAdapter(
           child: SectionHeader(title: context.l10n.homeTopCharts),
         ),
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-          sliver: SliverGrid.builder(
-            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: Sizes.artCardMedium + Space.lg,
-              mainAxisSpacing: Space.lg,
-              crossAxisSpacing: Space.lg,
-              mainAxisExtent: PodcastCard.gridMainAxisExtent(
-                context: context,
-                maxWidth: maxWidth,
-                horizontalPadding: Space.lg,
-                crossAxisSpacing: Space.lg,
-                maxCrossAxisExtent: Sizes.artCardMedium + Space.lg,
-                hasRank: true,
-              ),
-            ),
-            itemCount: rest.length,
-            itemBuilder: (context, i) => LayoutBuilder(
-              builder: (context, tileConstraints) => PodcastCard(
-                width: tileConstraints.maxWidth,
-                title: rest[i].title,
-                author: rest[i].author,
-                artworkUrl: rest[i].artworkUrl,
-                rank: i + 9,
-                onTap: () => openChartEntry(context, ref, rest[i]),
-              ),
-            ),
+        SliverToBoxAdapter(
+          child: _GenreChips(
+            selected: genre,
+            onSelected: ref.read(chartGenreProvider.notifier).select,
           ),
         ),
+        // All categories carries on below the featured shows; a single
+        // category is its own chart, from rank 1.
+        ...switch (genreCharts) {
+          null => [
+            _rankedGrid(
+              context,
+              ref,
+              entries: entries.skip(8).toList(),
+              firstRank: 9,
+              maxWidth: maxWidth,
+            ),
+          ],
+          AsyncValue<Charts>(hasValue: true, requireValue: final picked) => [
+            // One notice is enough when both charts are saved copies.
+            if (picked.stale && !charts.stale)
+              SliverToBoxAdapter(
+                child: _StaleNotice(busy: busy, onRetry: retry),
+              ),
+            if (picked.entries.isEmpty)
+              SliverToBoxAdapter(child: _EmptyChart(onRetry: retry)),
+            _rankedGrid(
+              context,
+              ref,
+              entries: picked.entries,
+              firstRank: 1,
+              maxWidth: maxWidth,
+            ),
+          ],
+          AsyncValue<Charts>(:final error?) => [
+            SliverToBoxAdapter(
+              child: ErrorState(error: error, onRetry: retry),
+            ),
+          ],
+          _ => [
+            SliverToBoxAdapter(
+              child: LoadingSkeleton(child: _ChartSkeleton(maxWidth: maxWidth)),
+            ),
+          ],
+        },
       ],
     ],
   );
+}
+
+double _carouselHeight(BuildContext context) {
+  final wide = MediaQuery.sizeOf(context).width >= Breakpoints.medium;
+  final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+  return (wide ? 280.0 : 220.0) +
+      (textScale > 1.3 ? (textScale - 1.0) * 48.0 : 0.0);
+}
+
+/// Shared by the ranked grid and its skeleton, so both lay out alike.
+SliverGridDelegate _chartGridDelegate(BuildContext context, double maxWidth) {
+  return SliverGridDelegateWithMaxCrossAxisExtent(
+    maxCrossAxisExtent: Sizes.artCardMedium + Space.lg,
+    mainAxisSpacing: Space.lg,
+    crossAxisSpacing: Space.lg,
+    mainAxisExtent: PodcastCard.gridMainAxisExtent(
+      context: context,
+      maxWidth: maxWidth,
+      horizontalPadding: Space.lg,
+      crossAxisSpacing: Space.lg,
+      maxCrossAxisExtent: Sizes.artCardMedium + Space.lg,
+      hasRank: true,
+    ),
+  );
+}
+
+Widget _rankedGrid(
+  BuildContext context,
+  WidgetRef ref, {
+  required List<ChartEntry> entries,
+  required int firstRank,
+  required double maxWidth,
+}) {
+  return SliverPadding(
+    padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+    sliver: SliverGrid.builder(
+      gridDelegate: _chartGridDelegate(context, maxWidth),
+      itemCount: entries.length,
+      itemBuilder: (context, i) => LayoutBuilder(
+        builder: (context, tileConstraints) => PodcastCard(
+          width: tileConstraints.maxWidth,
+          title: entries[i].title,
+          author: entries[i].author,
+          artworkUrl: entries[i].artworkUrl,
+          rank: firstRank + i,
+          onTap: () => openChartEntry(context, ref, entries[i]),
+        ),
+      ),
+    ),
+  );
+}
+
+class _GenreChips extends StatelessWidget {
+  const _GenreChips({required this.selected, required this.onSelected});
+
+  final ChartGenre? selected;
+  final ValueChanged<ChartGenre?> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      key: const PageStorageKey('home-chart-genres'),
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
+      child: Row(
+        children: [
+          for (final genre in <ChartGenre?>[null, ...ChartGenre.values]) ...[
+            if (genre != null) const SizedBox(width: Space.sm),
+            FilterChip(
+              label: Text(context.l10n.chartCategory(genre?.name ?? 'all')),
+              selected: genre == selected,
+              onSelected: (_) {
+                unawaited(AppHaptics.selectionClick());
+                onSelected(genre);
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyChart extends StatelessWidget {
+  const _EmptyChart({this.onRetry});
+
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      child: EmptyState(
+        icon: Icons.podcasts_rounded,
+        title: context.l10n.homeChartsEmptyTitle,
+        message: context.l10n.homeChartsEmptyMessage,
+        actionLabel: onRetry == null ? null : context.l10n.commonRetry,
+        onAction: onRetry,
+      ),
+    );
+  }
+}
+
+/// Shown above a chart that came from the cache.
+class _StaleNotice extends StatelessWidget {
+  const _StaleNotice({required this.busy, required this.onRetry});
+
+  /// A retry is in flight.
+  final bool busy;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, 0),
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        child: Material(
+          color: context.colors.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(Radii.md),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              Space.lg,
+              Space.md,
+              Space.sm,
+              Space.xs,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.cloud_off_rounded),
+                const SizedBox(width: Space.md),
+                // Retry sits under the text so large text keeps the width.
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        context.l10n.homeChartsStale,
+                        style: context.text.bodyMedium,
+                      ),
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TextButton(
+                          onPressed: busy ? null : onRetry,
+                          child: busy
+                              ? SizedBox.square(
+                                  dimension: Space.xl,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    semanticsLabel: context.l10n.commonLoading,
+                                  ),
+                                )
+                              : Text(context.l10n.commonRetry),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _YourShowsRow extends StatelessWidget {
@@ -328,8 +544,13 @@ class _YourShowsRow extends StatelessWidget {
   }
 }
 
-class _ChartSkeletonRows extends StatelessWidget {
-  const _ChartSkeletonRows();
+/// Placeholder for the ranked card grid, and above it the featured carousel
+/// when the whole chart is still loading.
+class _ChartSkeleton extends StatelessWidget {
+  const _ChartSkeleton({required this.maxWidth, this.featured = false});
+
+  final double maxWidth;
+  final bool featured;
 
   @override
   Widget build(BuildContext context) {
@@ -337,26 +558,36 @@ class _ChartSkeletonRows extends StatelessWidget {
       padding: const EdgeInsets.all(Space.lg),
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = 0; i < 4; i++) ...[
-            if (i > 0) const SizedBox(height: Space.xl),
-            const Row(
-              children: [
-                Skeleton(width: Sizes.artRow, height: Sizes.artRow),
-                SizedBox(width: Space.lg),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Skeleton(height: 16),
-                      SizedBox(height: Space.sm),
-                      Skeleton(width: 120, height: 12),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          if (featured) ...[
+            Skeleton(height: _carouselHeight(context), radius: Radii.lg),
+            const SizedBox(height: Space.xl),
           ],
+          GridView.builder(
+            shrinkWrap: true,
+            primary: false,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.zero,
+            gridDelegate: _chartGridDelegate(context, maxWidth),
+            itemCount: 6,
+            itemBuilder: (context, _) => LayoutBuilder(
+              builder: (context, tile) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Skeleton(
+                    width: tile.maxWidth,
+                    height: tile.maxWidth,
+                    radius: Radii.md,
+                  ),
+                  const SizedBox(height: Space.sm),
+                  const Skeleton(height: 16),
+                  const SizedBox(height: Space.sm),
+                  const Skeleton(width: 80, height: 12),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
