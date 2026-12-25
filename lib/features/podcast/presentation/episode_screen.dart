@@ -188,8 +188,9 @@ class _PlayedButton extends ConsumerWidget {
     return Align(
       alignment: Alignment.centerLeft,
       child: TextButton.icon(
-        onPressed: () =>
-            unawaited(setEpisodePlayed(context, ref, episode, played: !played)),
+        onPressed: () => unawaited(
+          PlayedActions.of(context, ref).setPlayed(episode, played: !played),
+        ),
         icon: Icon(
           played
               ? Icons.remove_done_rounded

@@ -683,7 +683,7 @@ class FakeInboxRepository implements InboxRepository {
   /// Feeds that have never been fetched.
   final unfetched = <String>{};
 
-  /// States stored by [markPlayed] and [restoreState].
+  /// States stored by marks and [undoMarks].
   final states = <String, EpisodeState>{};
 
   set items(List<InboxItem> value) {
@@ -760,55 +760,58 @@ class FakeInboxRepository implements InboxRepository {
   }) async => added[feedUrl] ?? const [];
 
   @override
-  Future<EpisodeState?> markPlayed(Episode episode) async {
-    final previous = states[episode.id];
-    states[episode.id] = EpisodeState(
-      episodeId: episode.id,
-      feedUrl: episode.feedUrl,
-      position: Duration.zero,
-      played: true,
-      updatedAt: DateTime.utc(2026),
-    );
-    _changes.add(null);
-    return previous;
-  }
+  Future<MarkUndo> markPlayed(Episode episode) async =>
+      _mark(episode, played: true);
 
   @override
-  Future<EpisodeState?> markUnplayed(Episode episode) async {
+  Future<MarkUndo> markUnplayed(Episode episode) async =>
+      _mark(episode, played: false);
+
+  MarkUndo _mark(Episode episode, {required bool played}) {
     final previous = states[episode.id];
-    states[episode.id] = EpisodeState(
+    final written = states[episode.id] = EpisodeState(
       episodeId: episode.id,
       feedUrl: episode.feedUrl,
       position: Duration.zero,
+      played: played,
       updatedAt: DateTime.utc(2026),
     );
     _changes.add(null);
-    return previous;
+    return (previous: previous, written: written);
   }
+
+  /// The shows' episodes, for [markOlderPlayed].
+  final catalogue = <Episode>[];
 
   /// The episode id and exception of each [markOlderPlayed] call.
   final olderCalls = <(String, String?)>[];
 
   @override
-  Future<Map<String, EpisodeState?>> markOlderPlayed(
+  Future<Map<String, MarkUndo>> markOlderPlayed(
     Episode episode, {
     String? exceptId,
   }) async {
     olderCalls.add((episode.id, exceptId));
-    return const {};
+    final published = episode.publishedAt;
+    return {
+      for (final e in catalogue)
+        if (published != null &&
+            e.feedUrl == episode.feedUrl &&
+            e.id != exceptId &&
+            (e.publishedAt?.isBefore(published) ?? false) &&
+            !(states[e.id]?.played ?? false))
+          e.id: _mark(e, played: true),
+    };
   }
 
   @override
-  Future<void> restoreState(String episodeId, EpisodeState? previous) =>
-      restoreStates({episodeId: previous});
-
-  @override
-  Future<void> restoreStates(Map<String, EpisodeState?> previous) async {
-    for (final MapEntry(key: id, value: state) in previous.entries) {
-      if (state == null) {
-        states.remove(id);
+  Future<void> undoMarks(Map<String, MarkUndo> marks) async {
+    for (final MapEntry(key: id, value: mark) in marks.entries) {
+      if (states[id] != mark.written) continue;
+      if (mark.previous case final previous?) {
+        states[id] = previous;
       } else {
-        states[id] = state;
+        states.remove(id);
       }
     }
     _changes.add(null);

@@ -664,13 +664,14 @@ class EpisodeListItem extends ConsumerWidget {
             label: played
                 ? context.l10n.episodeMarkUnplayed
                 : context.l10n.inboxMarkPlayed,
-          ): () =>
-              unawaited(setEpisodePlayed(context, ref, e, played: !played)),
+          ): () => unawaited(
+            PlayedActions.of(context, ref).setPlayed(e, played: !played),
+          ),
         if (e.publishedAt != null)
           CustomSemanticsAction(
             label: context.l10n.episodeMarkOlderPlayed,
           ): () =>
-              unawaited(markOlderEpisodesPlayed(context, ref, e)),
+              unawaited(PlayedActions.of(context, ref).markOlderPlayed(e)),
       },
       trailing: Column(
         mainAxisSize: MainAxisSize.min,

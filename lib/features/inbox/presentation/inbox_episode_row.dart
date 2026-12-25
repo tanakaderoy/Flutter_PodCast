@@ -181,8 +181,9 @@ class _InboxEpisodeRowState extends ConsumerState<InboxEpisodeRow>
             label: played ? l10n.episodeMarkUnplayed : l10n.inboxMarkPlayed,
             color: colors.tertiaryContainer,
             foreground: colors.onTertiaryContainer,
-            onInvoke: () =>
-                unawaited(setEpisodePlayed(context, ref, e, played: !played)),
+            onInvoke: () => unawaited(
+              PlayedActions.of(context, ref).setPlayed(e, played: !played),
+            ),
           );
     // In the menu and for screen readers only: too broad for a swipe.
     final olderAction = e.publishedAt == null
@@ -192,7 +193,8 @@ class _InboxEpisodeRowState extends ConsumerState<InboxEpisodeRow>
             label: l10n.episodeMarkOlderPlayed,
             color: colors.tertiaryContainer,
             foreground: colors.onTertiaryContainer,
-            onInvoke: () => unawaited(markOlderEpisodesPlayed(context, ref, e)),
+            onInvoke: () =>
+                unawaited(PlayedActions.of(context, ref).markOlderPlayed(e)),
           );
     final downloadAction =
         switch (download) {

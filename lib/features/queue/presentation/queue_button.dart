@@ -20,13 +20,24 @@ final _log = Logger('QueueButton');
 /// Opens the actions of one episode: Play next, Add to end of queue, Remove,
 /// Mark played or unplayed, Mark all older as played. Hidden for the loaded
 /// episode, which is not "up next" and whose progress the player writes.
-class QueueButton extends ConsumerWidget {
+class QueueButton extends ConsumerStatefulWidget {
   const QueueButton({super.key, required this.episodeId});
 
   final String episodeId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<QueueButton> createState() => _QueueButtonState();
+}
+
+class _QueueButtonState extends ConsumerState<QueueButton> {
+  /// Set from the tap until the chosen action is done, so a second tap while
+  /// the sheet is being prepared does not stack another.
+  bool _open = false;
+
+  String get episodeId => widget.episodeId;
+
+  @override
+  Widget build(BuildContext context) {
     final loaded = ref.watch(
       nowPlayingProvider.select((n) => n.value?.episode.id == episodeId),
     );
@@ -44,18 +55,26 @@ class QueueButton extends ConsumerWidget {
         minWidth: Sizes.minTouch,
         minHeight: Sizes.minTouch,
       ),
-      onPressed: () => unawaited(_showActions(context, ref, queued)),
+      onPressed: () => unawaited(_openActions(queued)),
     );
   }
 
-  Future<void> _showActions(
-    BuildContext context,
-    WidgetRef ref,
-    bool queued,
-  ) async {
+  Future<void> _openActions(bool queued) async {
+    if (_open) return;
+    _open = true;
+    try {
+      await _showActions(queued);
+    } finally {
+      _open = false;
+    }
+  }
+
+  Future<void> _showActions(bool queued) async {
+    final episodeId = this.episodeId;
     final l10n = context.l10n;
     final queue = ref.read(queueProvider.notifier);
     final snack = queueSnackbar(context);
+    final marks = PlayedActions.of(context, ref);
     // What the mark actions need; they are left out if it cannot be read.
     Episode? episode;
     var played = false;
@@ -68,7 +87,7 @@ class QueueButton extends ConsumerWidget {
       _log.warning('Could not read $episodeId', e, s);
       episode = null;
     }
-    if (!context.mounted) return;
+    if (!mounted) return;
     final action = await showModalBottomSheet<_Action>(
       context: context,
       useRootNavigator: true,
@@ -136,11 +155,9 @@ class QueueButton extends ConsumerWidget {
             snack(l10n.queueRemoved, onUndo: () => queue.restore([slot]));
           }
         case _Action.mark:
-          if (!context.mounted) return;
-          await setEpisodePlayed(context, ref, episode!, played: !played);
+          await marks.setPlayed(episode!, played: !played);
         case _Action.older:
-          if (!context.mounted) return;
-          await markOlderEpisodesPlayed(context, ref, episode!);
+          await marks.markOlderPlayed(episode!);
       }
     } on Exception catch (e, s) {
       _log.warning('Queue command failed', e, s);

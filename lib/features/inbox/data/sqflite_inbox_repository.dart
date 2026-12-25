@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:pod_cast_app/core/database/table_change_bus.dart';
 import 'package:pod_cast_app/features/inbox/domain/inbox_repository.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_mappers.dart';
@@ -190,28 +190,31 @@ WHERE p.subscribed = 1 AND e.inbox_state = $_new
   }
 
   @override
-  Future<EpisodeState?> markPlayed(Episode episode) =>
-      _mark(episode, played: true);
+  Future<MarkUndo> markPlayed(Episode episode) => _mark(episode, played: true);
 
   @override
-  Future<EpisodeState?> markUnplayed(Episode episode) =>
+  Future<MarkUndo> markUnplayed(Episode episode) =>
       _mark(episode, played: false);
 
-  Future<EpisodeState?> _mark(Episode episode, {required bool played}) async {
-    final previous = await _db.transaction((txn) async {
+  Future<MarkUndo> _mark(Episode episode, {required bool played}) async {
+    final mark = await _db.transaction((txn) async {
       final old = await _state(txn, episode.id);
-      await _putState(
-        txn,
-        _marked(episode.id, episode.feedUrl, old, episode.duration, played),
+      final written = _marked(
+        episode.id,
+        episode.feedUrl,
+        old,
+        episode.duration,
+        played,
       );
-      return old;
+      await _putState(txn, written);
+      return (previous: old, written: written);
     });
     _bus.notify({'episode_state'});
-    return previous;
+    return mark;
   }
 
   @override
-  Future<Map<String, EpisodeState?>> markOlderPlayed(
+  Future<Map<String, MarkUndo>> markOlderPlayed(
     Episode episode, {
     String? exceptId,
   }) async {
@@ -231,23 +234,22 @@ WHERE e.feed_url = ? AND e.published_at < ? AND e.id != ?
 ''',
         [episode.feedUrl, published.millisecondsSinceEpoch, exceptId ?? ''],
       );
-      final old = <String, EpisodeState?>{};
+      final marks = <String, MarkUndo>{};
       for (final r in rows) {
         final id = r['id']! as String;
-        final state = old[id] = PodcastMappers.joinedState(r);
+        final state = PodcastMappers.joinedState(r);
         final ms = r['duration_ms'] as int?;
-        await _putState(
-          txn,
-          _marked(
-            id,
-            episode.feedUrl,
-            state,
-            ms == null ? null : Duration(milliseconds: ms),
-            true,
-          ),
+        final written = _marked(
+          id,
+          episode.feedUrl,
+          state,
+          ms == null ? null : Duration(milliseconds: ms),
+          true,
         );
+        await _putState(txn, written);
+        marks[id] = (previous: state, written: written);
       }
-      return old;
+      return marks;
     });
     if (previous.isNotEmpty) _bus.notify({'episode_state'});
     return previous;
@@ -271,21 +273,26 @@ WHERE e.feed_url = ? AND e.published_at < ? AND e.id != ?
   );
 
   @override
-  Future<void> restoreState(String episodeId, EpisodeState? previous) =>
-      restoreStates({episodeId: previous});
-
-  @override
-  Future<void> restoreStates(Map<String, EpisodeState?> previous) async {
+  Future<void> undoMarks(Map<String, MarkUndo> marks) async {
     await _db.transaction((txn) async {
-      for (final MapEntry(key: id, value: state) in previous.entries) {
-        if (state == null) {
+      for (final MapEntry(key: id, value: mark) in marks.entries) {
+        final current = await _state(txn, id);
+        // Compared as stored: the database keeps milliseconds.
+        if (current == null ||
+            !mapEquals(
+              PodcastMappers.stateRow(current),
+              PodcastMappers.stateRow(mark.written),
+            )) {
+          continue;
+        }
+        if (mark.previous case final previous?) {
+          await _putState(txn, previous);
+        } else {
           await txn.delete(
             'episode_state',
             where: 'episode_id = ?',
             whereArgs: [id],
           );
-        } else {
-          await _putState(txn, state);
         }
       }
     });

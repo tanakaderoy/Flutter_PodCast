@@ -1935,6 +1935,10 @@
   "@episodeMarkedUnplayed": {
     "description": "Confirmation after marking an episode unplayed."
   },
+  "episodeNotMarkedInPlayer": "Not marked: this episode is in the player",
+  "@episodeNotMarkedInPlayer": {
+    "description": "Shown when marking an episode that has just been loaded into the player."
+  },
   "episodeMarkOlderPlayed": "Mark all older as played",
   "@episodeMarkOlderPlayed": {
     "description": "Action that marks every earlier episode of the same show as played."
