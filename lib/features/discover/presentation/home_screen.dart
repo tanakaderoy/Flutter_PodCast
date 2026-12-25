@@ -15,6 +15,7 @@ import 'package:pod_cast_app/features/discover/presentation/discover_providers.d
 import 'package:pod_cast_app/features/discover/presentation/open_podcast.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
+import 'package:pod_cast_app/ui/components/brand_mark.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 import 'package:pod_cast_app/ui/components/error_state.dart';
 import 'package:pod_cast_app/ui/components/podcast_card.dart';
@@ -46,6 +47,7 @@ class HomeScreen extends ConsumerWidget {
     return TopLevelScaffold(
       branch: 0,
       title: context.l10n.homeTitle,
+      titleWidget: const TanakaCastWordmark(),
       body: (context, controller) => RefreshIndicator(
         onRefresh: () async {
           unawaited(AppHaptics.lightImpact());

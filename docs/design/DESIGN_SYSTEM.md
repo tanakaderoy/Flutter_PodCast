@@ -168,6 +168,26 @@ M3 tonal elevation: depth comes from `surfaceContainer*` roles, not shadows.
 - Artwork placeholder: `surfaceContainerHighest` with a centered `Symbols.podcasts` icon in `onSurfaceVariant`. Error state is the same placeholder, never a broken-image icon.
 - No blurred `BackdropFilter` backgrounds. They are expensive on phones and lower text contrast. The artwork scheme replaces them.
 
+### 6.1 Brand & App Icon (TanakaCast)
+
+- **Mark concept ("Tide-T Broadcast Waveform"):** Five symmetric full-capsule vertical bars (`cornerRadius = width / 2`) forming an unmistakable **"T"** monogram and broadcast waveform silhouette. Canonical source vector: `docs/design/tanakacast_mark.svg`.
+- **Canonical normalized bar coordinates (`0..1` square space)** for Flutter `CustomPainter` (`brand_mark.dart`) and native vector/raster assets:
+
+| Bar | `cx` | `top` | `width` | `height` | `cornerRadius` |
+|---|---|---|---|---|---|
+| `outer_left` | `0.136` | `0.225` | `0.112` | `0.170` | `0.056` |
+| `inner_left` | `0.308` | `0.170` | `0.136` | `0.280` | `0.068` |
+| `center_stem` | `0.500` | `0.170` | `0.148` | `0.680` | `0.074` |
+| `inner_right` | `0.692` | `0.170` | `0.136` | `0.280` | `0.068` |
+| `outer_right` | `0.864` | `0.225` | `0.112` | `0.170` | `0.056` |
+
+- **Launcher icon palette & depth:** Linear diagonal Tide gradient from `#267BF5` (top-left) through `#1E6FE8` to `#0E42A3` (bottom-right), with a subtle upper-center glow (`#5CA6FF` at 22% alpha) and low-alpha concentric broadcast rings (`#FFFFFF` at 6–10% alpha) behind the pure `#FFFFFF` emblem.
+- **Safe zones & platform deliverables:**
+  - **Android Adaptive + Monochrome:** `108dp × 108dp` canvas (`ic_launcher_background.xml`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`). The flat `#FFFFFFFF` (foreground) and `#FF000000` (monochrome) emblem sits inside a centered `52dp × 52dp` box, safely within the `66dp` masked safe circle.
+  - **iOS AppIcon:** 19 entries (15 unique PNGs) in `AppIcon.appiconset`, full-bleed square opaque `RGB` (no alpha channel), emblem scaled to `68%` of canvas.
+  - **Notification small icon (`ic_stat_podcast.xml`):** `24dp × 24dp` pure `#FFFFFFFF` silhouette on transparent canvas with ~2dp optical padding.
+  - **Splash & in-app circular badge:** Emblem scaled to `68%` (`0.68`) of the circular container diameter. Light splash uses `#FFF8F9FF` surface, `#FFD8E2FF` badge fill, and `#FF1E6FE8` emblem; dark splash uses `#FF111318` surface, `#FF004494` badge fill, and `#FFADC6FF` emblem (`112dp` badge inside `128dp` safe zone on Android 12+ `288dp` `ic_splash_logo.xml`). In-app badges use tonal `primaryContainer` / `onPrimaryContainer` or `primary` / `onPrimary`.
+
 ## 7. Layout and adaptive navigation
 
 Window size classes use `MediaQuery.sizeOf(context).width`:
@@ -1360,7 +1380,7 @@ DynamicColorBuilder(
     final lightSeed = useWallpaper ? lightDynamic.primary : null;
     final darkSeed = useWallpaper ? darkDynamic?.primary : null;
     return MaterialApp.router(
-      title: 'Podcasts',
+      title: 'TanakaCast',
       debugShowCheckedModeBanner: false,
       themeMode: settings.themeMode, // ThemeMode.system by default
       theme: AppTheme.light(dynamicPrimary: lightSeed),

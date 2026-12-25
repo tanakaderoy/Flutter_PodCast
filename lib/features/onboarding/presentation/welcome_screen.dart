@@ -8,6 +8,7 @@ import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/account/data/auth_providers.dart';
 import 'package:pod_cast_app/features/account/presentation/sign_in.dart';
+import 'package:pod_cast_app/ui/components/brand_mark.dart';
 
 /// First launch only, skippable (DESIGN_SYSTEM 11.1).
 class WelcomeScreen extends ConsumerStatefulWidget {
@@ -52,10 +53,9 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Spacer(),
-                    Icon(
-                      Icons.podcasts_rounded,
-                      size: 64,
-                      color: colors.primary,
+                    const TanakaCastMark.badge(
+                      size: 96,
+                      shape: BrandBadgeShape.circle,
                     ),
                     const SizedBox(height: Space.xl),
                     Semantics(
@@ -63,6 +63,13 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                       child: Text(
                         context.l10n.appTitle,
                         style: context.text.displaySmall,
+                      ),
+                    ),
+                    const SizedBox(height: Space.xs),
+                    Text(
+                      context.l10n.welcomeTagline,
+                      style: context.text.titleMedium?.copyWith(
+                        color: colors.primary,
                       ),
                     ),
                     const SizedBox(height: Space.md),

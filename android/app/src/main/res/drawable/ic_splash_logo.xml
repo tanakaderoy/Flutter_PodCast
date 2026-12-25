@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <path
+        android:fillColor="@color/splash_mark_bg"
+        android:pathData="M88,144 A56,56 0 1 0 200,144 A56,56 0 1 0 88,144 Z" />
+    <path
+        android:fillColor="@color/splash_mark_fg"
+        android:pathData="M112.013,127.321 A4.265,4.265 0 0 1 120.543,127.321 L120.543,131.738 A4.265,4.265 0 0 1 112.013,131.738 Z" />
+    <path
+        android:fillColor="@color/splash_mark_fg"
+        android:pathData="M124.198,124.046 A5.179,5.179 0 0 1 134.556,124.046 L134.556,135.013 A5.179,5.179 0 0 1 124.198,135.013 Z" />
+    <path
+        android:fillColor="@color/splash_mark_fg"
+        android:pathData="M138.364,124.503 A5.636,5.636 0 0 1 149.636,124.503 L149.636,165.02 A5.636,5.636 0 0 1 138.364,165.02 Z" />
+    <path
+        android:fillColor="@color/splash_mark_fg"
+        android:pathData="M153.444,124.046 A5.179,5.179 0 0 1 163.802,124.046 L163.802,135.013 A5.179,5.179 0 0 1 153.444,135.013 Z" />
+    <path
+        android:fillColor="@color/splash_mark_fg"
+        android:pathData="M167.457,127.321 A4.265,4.265 0 0 1 175.987,127.321 L175.987,131.738 A4.265,4.265 0 0 1 167.457,131.738 Z" />
+</vector>

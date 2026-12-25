@@ -5,7 +5,7 @@ plugins {
 }
 
 // PR/preview builds: `flutter build apk --android-project-arg=preview=true`
-// installs side by side with the real app as "Podcast Preview".
+// installs side by side with the real app as "TanakaCast Preview".
 val isPreview = (project.findProperty("preview") as String?)?.toBoolean() == true
 
 android {
@@ -30,7 +30,7 @@ android {
         if (isPreview) {
             applicationIdSuffix = ".preview"
         }
-        manifestPlaceholders["appLabel"] = if (isPreview) "Podcast Preview" else "Podcasts"
+        manifestPlaceholders["appLabel"] = if (isPreview) "TanakaCast Preview" else "TanakaCast"
     }
 
     signingConfigs {

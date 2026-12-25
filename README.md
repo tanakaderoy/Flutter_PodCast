@@ -1,4 +1,4 @@
-# Podcasts
+# TanakaCast
 
 A free, ad-free podcast player for Android and iOS, built with Flutter.
 
@@ -72,8 +72,8 @@ Read [docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md) and
 
 | Variant | Application id | App name | How to build |
 | --- | --- | --- | --- |
-| Production | `com.mazivanhanga.tanaka.pod_cast_app` | Podcasts | `flutter build apk --release` |
-| Preview | `…pod_cast_app.preview` | Podcast Preview | `flutter build apk --release --android-project-arg=preview=true --dart-define=FLAVOR=preview` |
+| Production | `com.mazivanhanga.tanaka.pod_cast_app` | TanakaCast | `flutter build apk --release` |
+| Preview | `…pod_cast_app.preview` | TanakaCast Preview | `flutter build apk --release --android-project-arg=preview=true --dart-define=FLAVOR=preview` |
 
 The preview app installs next to the production app, so pull-request builds can be tried without replacing
 the store version. Without signing environment variables, release builds fall back to the debug key so they

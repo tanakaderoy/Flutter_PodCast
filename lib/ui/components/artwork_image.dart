@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:pod_cast_app/ui/components/brand_mark.dart';
 
 /// Square podcast/episode artwork with placeholder and fade-in
 /// (DESIGN_SYSTEM 8.1).
@@ -87,10 +88,9 @@ class _Placeholder extends StatelessWidget {
     return ColoredBox(
       color: context.podColors.artworkPlaceholder,
       child: Center(
-        child: Icon(
-          Icons.podcasts_rounded,
-          size: size * 0.4,
-          color: context.colors.onSurfaceVariant,
+        child: TanakaCastMark(
+          size: size * 0.42,
+          color: context.colors.onSurfaceVariant.withValues(alpha: 0.65),
         ),
       ),
     );

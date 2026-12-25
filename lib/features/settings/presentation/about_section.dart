@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/theme/typography.dart';
 import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
 import 'package:pod_cast_app/features/settings/data/settings_providers.dart';
 import 'package:pod_cast_app/features/settings/presentation/settings_section_card.dart';
+import 'package:pod_cast_app/ui/components/brand_mark.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 /// Public source repository link shown in Settings > About.
@@ -52,6 +54,11 @@ class AboutSection extends ConsumerWidget {
       compact: compact,
       children: [
         ListTile(
+          leading: const TanakaCastMark.badge(size: 44),
+          title: Text(l10n.appTitle),
+          subtitle: Text(l10n.aboutTagline),
+        ),
+        ListTile(
           leading: const Icon(Icons.info_outline_rounded),
           title: Text(l10n.settingsVersionTitle),
           subtitle: Text(
@@ -67,6 +74,10 @@ class AboutSection extends ConsumerWidget {
             context: context,
             applicationName: l10n.appTitle,
             applicationVersion: version,
+            applicationIcon: const Padding(
+              padding: EdgeInsets.all(Space.md),
+              child: TanakaCastMark.badge(size: 56),
+            ),
           ),
         ),
         ListTile(

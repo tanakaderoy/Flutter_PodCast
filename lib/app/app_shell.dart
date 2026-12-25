@@ -7,6 +7,7 @@ import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
+import 'package:pod_cast_app/ui/components/brand_mark.dart';
 
 /// Hosts the destinations, the navigation bar/rail and the player panel.
 class AppShell extends ConsumerStatefulWidget {
@@ -48,6 +49,10 @@ class _AppShellState extends ConsumerState<AppShell> {
       rail: wide
           ? NavigationRail(
               key: const ValueKey('rail'),
+              leading: const Padding(
+                padding: EdgeInsets.symmetric(vertical: Space.md),
+                child: TanakaCastMark.badge(size: 36),
+              ),
               selectedIndex: navigationShell.currentIndex,
               onDestinationSelected: _onSelect,
               destinations: [
