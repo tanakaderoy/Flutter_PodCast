@@ -1795,5 +1795,144 @@
   "settingsContinuousPlaybackSubtitle": "Play the next episode in Up next when one ends",
   "@settingsContinuousPlaybackSubtitle": {
     "description": "Explains the continuous playback switch."
+  },
+  "inboxNoShowsTitle": "Your new episodes land here",
+  "@inboxNoShowsTitle": {
+    "description": "Empty Inbox title when no shows are followed."
+  },
+  "inboxDiscoverShows": "Discover shows",
+  "@inboxDiscoverShows": {
+    "description": "Empty Inbox button that opens Home."
+  },
+  "inboxNoEpisodesMessage": "Pull down to check your shows for new episodes.",
+  "@inboxNoEpisodesMessage": {
+    "description": "Empty Inbox message when followed shows have no episodes."
+  },
+  "inboxLastRefreshed": "Updated {time}",
+  "@inboxLastRefreshed": {
+    "description": "When followed shows were last refreshed.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "inboxNeverRefreshed": "Not refreshed yet",
+  "@inboxNeverRefreshed": {
+    "description": "Shown instead of the last refresh time."
+  },
+  "inboxRefreshing": "Refreshing your shows",
+  "@inboxRefreshing": {
+    "description": "Screen reader label of the refresh progress bar."
+  },
+  "inboxRefreshProgress": "Refreshing {done} of {total} shows",
+  "@inboxRefreshProgress": {
+    "description": "Progress of a refresh of all followed shows.",
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "inboxRefreshFailed": "{count, plural, =1{Couldn't refresh 1 show. Showing saved episodes.} other{Couldn't refresh {count} shows. Showing saved episodes.}}",
+  "@inboxRefreshFailed": {
+    "description": "Notice after some feeds could not be refreshed.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "inboxNewEpisodesCount": "{count, plural, =1{1 new episode} other{{count} new episodes}}",
+  "@inboxNewEpisodesCount": {
+    "description": "How many new episodes a refresh found; also the notification title.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "inboxMarkPlayed": "Mark played",
+  "@inboxMarkPlayed": {
+    "description": "Action that marks an episode as played."
+  },
+  "inboxMarkedPlayed": "Marked as played",
+  "@inboxMarkedPlayed": {
+    "description": "Confirmation after marking an episode played."
+  },
+  "inboxDownloadStarted": "Downloading",
+  "@inboxDownloadStarted": {
+    "description": "Confirmation after starting a download from the Inbox."
+  },
+  "inboxAlreadyQueued": "Already in Up next",
+  "@inboxAlreadyQueued": {
+    "description": "Shown when a queued episode is added again."
+  },
+  "startupFailedTitle": "Couldn't start the app",
+  "@startupFailedTitle": {
+    "description": "Title when the app cannot open its storage at launch."
+  },
+  "startupFailedMessage": "Your shows are still on this device. Try again.",
+  "@startupFailedMessage": {
+    "description": "Body when the app cannot open its storage at launch."
+  },
+  "inboxNewLabel": "New",
+  "@inboxNewLabel": {
+    "description": "Read out for an Inbox episode that has not been seen."
+  },
+  "inboxMarkAllSeen": "Mark all as seen",
+  "@inboxMarkAllSeen": {
+    "description": "Inbox app bar action clearing every new marker."
+  },
+  "inboxMarkedAllSeen": "Marked all as seen",
+  "@inboxMarkedAllSeen": {
+    "description": "Snackbar after marking all Inbox episodes seen."
+  },
+  "inboxArchive": "Archive",
+  "@inboxArchive": {
+    "description": "Action removing an episode from the Inbox only."
+  },
+  "inboxArchived": "Removed from Inbox",
+  "@inboxArchived": {
+    "description": "Snackbar after archiving an Inbox episode."
+  },
+  "inboxActionFailed": "Something went wrong",
+  "@inboxActionFailed": {
+    "description": "An episode action could not be done."
+  },
+  "notificationEpisodesChannelName": "New episodes",
+  "@notificationEpisodesChannelName": {
+    "description": "Android notification channel for new episodes."
+  },
+  "notificationEpisodeLine": "{show}: {episode}",
+  "@notificationEpisodeLine": {
+    "description": "One line of the new-episodes notification.",
+    "placeholders": {
+      "show": {
+        "type": "String"
+      },
+      "episode": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsSectionNotifications": "Notifications",
+  "@settingsSectionNotifications": {
+    "description": "Settings section title."
+  },
+  "settingsNewEpisodesTitle": "New episodes",
+  "@settingsNewEpisodesTitle": {
+    "description": "Settings switch for new-episode notifications."
+  },
+  "settingsNewEpisodesSubtitle": "Notify me when shows I follow publish. Checked in the background a few times a day.",
+  "@settingsNewEpisodesSubtitle": {
+    "description": "Explains the new-episode notification switch."
+  },
+  "settingsNotificationsDenied": "Notifications are turned off for this app. Allow them in system settings.",
+  "@settingsNotificationsDenied": {
+    "description": "Shown when notification permission is refused."
   }
 }

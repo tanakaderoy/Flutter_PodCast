@@ -2,6 +2,7 @@ import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:pod_cast_app/ui/components/particle_burst.dart';
 
 /// Centered illustration + message + one action (DESIGN_SYSTEM 8.12).
 /// The circle springs in and the icon floats gently for three cycles.
@@ -16,7 +17,11 @@ class EmptyState extends StatefulWidget {
     this.secondaryActionLabel,
     this.onSecondaryAction,
     this.isError = false,
+    this.celebrate = false,
   });
+
+  /// Plays a small particle burst over the icon once.
+  final bool celebrate;
 
   final IconData icon;
   final String title;
@@ -42,6 +47,10 @@ class _EmptyStateState extends State<EmptyState> with TickerProviderStateMixin {
     vsync: this,
     duration: const Duration(seconds: 4),
   );
+  late final AnimationController _burst = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 500),
+  );
   bool _started = false;
 
   @override
@@ -56,12 +65,14 @@ class _EmptyStateState extends State<EmptyState> with TickerProviderStateMixin {
     _enter.animateWith(SpringSimulation(Motion.springBouncy, 0, 1, 0));
     // Float for three cycles, then rest.
     _float.repeat(count: 3);
+    if (widget.celebrate) _burst.forward();
   }
 
   @override
   void dispose() {
     _enter.dispose();
     _float.dispose();
+    _burst.dispose();
     super.dispose();
   }
 
@@ -96,14 +107,35 @@ class _EmptyStateState extends State<EmptyState> with TickerProviderStateMixin {
                     child: Transform.scale(scale: scale, child: child),
                   );
                 },
-                child: Container(
-                  width: 160,
-                  height: 160,
-                  decoration: BoxDecoration(
-                    color: circleColor,
-                    shape: BoxShape.circle,
+                child: AnimatedBuilder(
+                  animation: _burst,
+                  builder: (context, circle) => _burst.isAnimating
+                      ? CustomPaint(
+                          key: const ValueKey('caught-up-burst'),
+                          foregroundPainter: ParticleBurstPainter(
+                            progress: _burst.value,
+                            count: 6,
+                            // From the circle's edge: inside it they are lost
+                            // behind the icon's colors.
+                            startRadius: 72,
+                            colors: [
+                              colors.primary,
+                              colors.tertiary,
+                              colors.secondary,
+                            ],
+                          ),
+                          child: circle,
+                        )
+                      : circle!,
+                  child: Container(
+                    width: 160,
+                    height: 160,
+                    decoration: BoxDecoration(
+                      color: circleColor,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(widget.icon, size: 96, color: iconColor),
                   ),
-                  child: Icon(widget.icon, size: 96, color: iconColor),
                 ),
               ),
               const SizedBox(height: Space.xl),

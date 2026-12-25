@@ -10,6 +10,8 @@ import 'package:pod_cast_app/features/discover/domain/continue_listening_reposit
 import 'package:pod_cast_app/features/downloads/domain/download_engine.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_repository.dart';
+import 'package:pod_cast_app/features/inbox/domain/episode_notifier.dart';
+import 'package:pod_cast_app/features/inbox/domain/inbox_repository.dart';
 import 'package:pod_cast_app/features/library/domain/library_repository.dart';
 import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/domain/playback_engine.dart';
@@ -282,6 +284,10 @@ class FakeLibraryRepository implements LibraryRepository {
   @override
   Stream<List<Podcast>> watchSubscriptions() =>
       _watch(() => subscribed.values.toList().reversed.toList());
+
+  @override
+  Future<List<Podcast>> subscriptions() async =>
+      subscribed.values.toList().reversed.toList();
 
   @override
   Stream<Map<String, int>> watchUnplayedCounts() => _watch(() => {...unplayed});
@@ -664,4 +670,138 @@ class FakeQueueRepository implements QueueRepository {
       ..addAll([for (final id in order) byId[id]!]);
     _changes.add(null);
   }
+}
+
+/// In-memory [InboxRepository]; tests set [items].
+class FakeInboxRepository implements InboxRepository {
+  List<InboxItem> _items = const [];
+  final _changes = StreamController<void>.broadcast(sync: true);
+
+  /// What a refresh "finds", by feed URL.
+  final added = <String, List<NewEpisode>>{};
+
+  /// Feeds that have never been fetched.
+  final unfetched = <String>{};
+
+  /// States stored by [markPlayed] and [restoreState].
+  final states = <String, EpisodeState>{};
+
+  set items(List<InboxItem> value) {
+    _items = value;
+    _changes.add(null);
+  }
+
+  /// Episodes flagged new, and archived ones.
+  final fresh = <String>{};
+  final archived = <String>{};
+
+  List<InboxItem> _read(int limit) => [
+    for (final i
+        in _items.where((i) => !archived.contains(i.episode.id)).take(limit))
+      InboxItem(
+        EpisodeWithState(i.episode, states[i.episode.id]),
+        podcastTitle: i.podcastTitle,
+        artworkUrl: i.artworkUrl,
+        isNew: fresh.contains(i.episode.id) && states[i.episode.id] == null,
+      ),
+  ];
+
+  int get _newCount => fresh
+      .where((id) => !archived.contains(id) && !states.containsKey(id))
+      .length;
+
+  @override
+  Stream<int> watchNewCount() =>
+      currentThen(() => _newCount, _changes.stream.map((_) => _newCount));
+
+  @override
+  Future<void> markNew(Iterable<String> episodeIds) async {
+    fresh.addAll(episodeIds);
+    _changes.add(null);
+  }
+
+  @override
+  Future<List<String>> markAllSeen() async {
+    final ids = fresh.toList();
+    fresh.clear();
+    _changes.add(null);
+    return ids;
+  }
+
+  @override
+  Future<int> archive(String episodeId) async {
+    final previous = archived.contains(episodeId)
+        ? 2
+        : (fresh.contains(episodeId) ? 1 : 0);
+    archived.add(episodeId);
+    _changes.add(null);
+    return previous;
+  }
+
+  @override
+  Future<void> unarchive(String episodeId, int previous) async {
+    if (previous != 2) archived.remove(episodeId);
+    _changes.add(null);
+  }
+
+  @override
+  Stream<List<InboxItem>> watch({required int limit}) =>
+      currentThen(() => _read(limit), _changes.stream.map((_) => _read(limit)));
+
+  @override
+  Future<FeedMark> mark(String feedUrl) async =>
+      (fetched: !unfetched.contains(feedUrl), newest: null);
+
+  @override
+  Future<List<NewEpisode>> addedSince(
+    String feedUrl, {
+    required DateTime since,
+    DateTime? publishedAfter,
+  }) async => added[feedUrl] ?? const [];
+
+  @override
+  Future<EpisodeState?> markPlayed(Episode episode) async {
+    final previous = states[episode.id];
+    states[episode.id] = EpisodeState(
+      episodeId: episode.id,
+      feedUrl: episode.feedUrl,
+      position: Duration.zero,
+      played: true,
+      updatedAt: DateTime.utc(2026),
+    );
+    _changes.add(null);
+    return previous;
+  }
+
+  @override
+  Future<void> restoreState(String episodeId, EpisodeState? previous) async {
+    previous == null ? states.remove(episodeId) : states[episodeId] = previous;
+    _changes.add(null);
+  }
+}
+
+/// Records notifications and answers the permission request with [granted].
+class FakeEpisodeNotifier implements EpisodeNotifier {
+  bool granted = true;
+  int permissionRequests = 0;
+  bool permitted = true;
+
+  @override
+  Future<bool> hasPermission() async => permitted;
+  final shown = <List<NewEpisode>>[];
+  final _opened = StreamController<void>.broadcast();
+
+  void open() => _opened.add(null);
+
+  @override
+  Future<bool> requestPermission() async {
+    permissionRequests++;
+    return granted;
+  }
+
+  @override
+  Future<void> show(List<NewEpisode> episodes) async => shown.add(episodes);
+
+  @override
+  Stream<void> get opened => _opened.stream;
 }
