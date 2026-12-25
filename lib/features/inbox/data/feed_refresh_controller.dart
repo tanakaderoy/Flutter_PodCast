@@ -92,6 +92,11 @@ class FeedRefreshController extends Notifier<FeedRefreshState> {
         failure: summary.failure,
         lastRefreshed: prefs.lastFeedRefreshAt,
       );
+      if (summary.newEpisodes.isNotEmpty) {
+        ref.read(inboxHighlightProvider.notifier).show([
+          for (final e in summary.newEpisodes) e.id,
+        ]);
+      }
     }
     return summary;
   }

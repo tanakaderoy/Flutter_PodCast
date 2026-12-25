@@ -691,14 +691,55 @@ class FakeInboxRepository implements InboxRepository {
     _changes.add(null);
   }
 
+  /// Episodes flagged new, and archived ones.
+  final fresh = <String>{};
+  final archived = <String>{};
+
   List<InboxItem> _read(int limit) => [
-    for (final i in _items.take(limit))
+    for (final i
+        in _items.where((i) => !archived.contains(i.episode.id)).take(limit))
       InboxItem(
         EpisodeWithState(i.episode, states[i.episode.id]),
         podcastTitle: i.podcastTitle,
         artworkUrl: i.artworkUrl,
+        isNew: fresh.contains(i.episode.id) && states[i.episode.id] == null,
       ),
   ];
+
+  int get _newCount => fresh
+      .where((id) => !archived.contains(id) && !states.containsKey(id))
+      .length;
+
+  @override
+  Stream<int> watchNewCount() =>
+      currentThen(() => _newCount, _changes.stream.map((_) => _newCount));
+
+  @override
+  Future<void> markNew(Iterable<String> episodeIds) async {
+    fresh.addAll(episodeIds);
+    _changes.add(null);
+  }
+
+  @override
+  Future<List<String>> markAllSeen() async {
+    final ids = fresh.toList();
+    fresh.clear();
+    _changes.add(null);
+    return ids;
+  }
+
+  @override
+  Future<int> archive(String episodeId) async {
+    archived.add(episodeId);
+    _changes.add(null);
+    return fresh.contains(episodeId) ? 1 : 0;
+  }
+
+  @override
+  Future<void> unarchive(String episodeId, int previous) async {
+    archived.remove(episodeId);
+    _changes.add(null);
+  }
 
   @override
   Stream<List<InboxItem>> watch({required int limit}) =>

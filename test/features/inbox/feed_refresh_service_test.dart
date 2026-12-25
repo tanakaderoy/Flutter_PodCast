@@ -140,4 +140,12 @@ void main() {
     expect(podcasts.refreshes, 4);
     expect(summary.total, 8);
   });
+
+  test('flags what it finds as new', () async {
+    const found = NewEpisode(id: 'a', title: 'A', podcastTitle: 'Show');
+    final inbox = FakeInboxRepository()..added[_feed(1)] = const [found];
+    await service(_following(1), FakePodcastRepository(), inbox).refreshAll();
+
+    expect(inbox.fresh, {'a'});
+  });
 }

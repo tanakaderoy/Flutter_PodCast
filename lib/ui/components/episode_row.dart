@@ -34,6 +34,22 @@ class EpisodeLoadingIcon extends StatelessWidget {
   );
 }
 
+/// The 8dp dot of an unseen episode.
+class NewDot extends StatelessWidget {
+  const NewDot({super.key});
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: Space.sm,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.podColors.newEpisode,
+        shape: BoxShape.circle,
+      ),
+    ),
+  );
+}
+
 /// Episode list row (DESIGN_SYSTEM 8.5). Pure widget: data + callbacks.
 class EpisodeRow extends StatelessWidget {
   const EpisodeRow({
@@ -50,7 +66,11 @@ class EpisodeRow extends StatelessWidget {
     this.trailing,
     this.source,
     this.semanticActions = const {},
+    this.isNew = false,
   });
+
+  /// Shows the "new" dot before the metadata line.
+  final bool isNew;
 
   final String title;
   final String? description;
@@ -131,6 +151,7 @@ class EpisodeRow extends StatelessWidget {
     final rowLabel = [
       title,
       ?source,
+      if (isNew) l10n.inboxNewLabel,
       if (meta.isNotEmpty) meta,
       chip,
     ].join(', ');
@@ -172,12 +193,23 @@ class EpisodeRow extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              if (meta.isNotEmpty)
-                                Text(
-                                  meta,
-                                  style: context.text.labelMedium?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
+                              if (meta.isNotEmpty || isNew)
+                                Row(
+                                  children: [
+                                    if (isNew) ...[
+                                      const NewDot(),
+                                      const SizedBox(width: Space.sm),
+                                    ],
+                                    Flexible(
+                                      child: Text(
+                                        meta,
+                                        style: context.text.labelMedium
+                                            ?.copyWith(
+                                              color: colors.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               const SizedBox(height: Space.xs),
                               Text(

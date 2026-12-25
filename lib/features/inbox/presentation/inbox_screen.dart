@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
@@ -16,6 +17,7 @@ import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
 import 'package:pod_cast_app/features/inbox/domain/inbox_repository.dart';
 import 'package:pod_cast_app/features/inbox/presentation/inbox_episode_row.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
+import 'package:pod_cast_app/features/queue/presentation/queue_snackbar.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 import 'package:pod_cast_app/ui/components/error_state.dart';
 import 'package:pod_cast_app/ui/components/skeleton.dart';
@@ -45,10 +47,40 @@ class InboxScreen extends ConsumerWidget {
     return TopLevelScaffold(
       branch: 2,
       title: context.l10n.inboxTitle,
+      actions: const [_MarkAllSeenButton()],
       body: (context, controller) => RefreshIndicator(
         onRefresh: () => _pull(context, ref),
         child: _InboxBody(controller: controller),
       ),
+    );
+  }
+}
+
+class _MarkAllSeenButton extends ConsumerWidget {
+  const _MarkAllSeenButton();
+
+  static final _log = Logger('InboxScreen');
+
+  Future<void> _markAll(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
+    final snack = queueSnackbar(context);
+    final inbox = ref.read(inboxRepositoryProvider);
+    try {
+      final ids = await inbox.markAllSeen();
+      snack(l10n.inboxMarkedAllSeen, onUndo: () => inbox.markNew(ids));
+    } on Object catch (error, stack) {
+      _log.warning('Could not mark all as seen', error, stack);
+      snack(l10n.inboxActionFailed);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = ref.watch(newEpisodeCountProvider).value ?? 0;
+    return IconButton(
+      tooltip: context.l10n.inboxMarkAllSeen,
+      icon: const Icon(Icons.done_all_rounded),
+      onPressed: count == 0 ? null : () => unawaited(_markAll(context, ref)),
     );
   }
 }
@@ -75,6 +107,13 @@ class _InboxBody extends ConsumerWidget {
       header = true;
       content = SliverList.builder(
         itemCount: items.length,
+        // Keeps a row's state when new episodes push it down.
+        findChildIndexCallback: (key) {
+          final i = items.indexWhere(
+            (item) => ValueKey(item.episode.id) == key,
+          );
+          return i < 0 ? null : i;
+        },
         itemBuilder: (context, i) {
           if (i == items.length - 1 && items.length == limit) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -108,7 +147,7 @@ class _InboxBody extends ConsumerWidget {
           onAction: () => context.go(Routes.home),
         ),
       );
-    } else if (refresh.running) {
+    } else if (refresh.running && refresh.lastRefreshed == null) {
       content = _skeleton;
     } else if (refresh.failure != null) {
       content = _fill(ErrorState(error: refresh.failure!, onRetry: retry));
@@ -119,6 +158,7 @@ class _InboxBody extends ConsumerWidget {
           icon: Icons.inbox_rounded,
           title: l10n.inboxEmptyTitle,
           message: l10n.inboxNoEpisodesMessage,
+          celebrate: true,
         ),
       );
     }

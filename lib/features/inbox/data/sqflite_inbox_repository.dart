@@ -6,6 +6,9 @@ import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 import 'package:podcast_core/podcast_core.dart';
 import 'package:sqflite/sqflite.dart';
 
+/// Values of `episodes.inbox_state`.
+const _seen = 0, _new = 1, _archived = 2;
+
 /// [InboxRepository] over `episodes`, `podcasts` and `episode_state`.
 final class SqfliteInboxRepository implements InboxRepository {
   SqfliteInboxRepository(this._db, this._bus, {DateTime Function()? clock})
@@ -25,7 +28,7 @@ final class SqfliteInboxRepository implements InboxRepository {
 SELECT e.id, e.feed_url, e.guid, e.title, e.description, e.audio_url,
        e.mime_type, e.length_bytes, e.duration_ms, e.published_at,
        e.artwork_url, e.season, e.episode_number, e.link, e.chapters_url,
-       e.transcripts,
+       e.transcripts, e.inbox_state,
        p.title AS p_title, p.artwork_url AS p_artwork_url,
        s.position_ms AS s_position_ms, s.duration_ms AS s_duration_ms,
        s.played AS s_played, s.last_played_at AS s_last_played_at,
@@ -33,7 +36,7 @@ SELECT e.id, e.feed_url, e.guid, e.title, e.description, e.audio_url,
 FROM episodes e
 JOIN podcasts p ON p.feed_url = e.feed_url
 LEFT JOIN episode_state s ON s.episode_id = e.id
-WHERE p.subscribed = 1
+WHERE p.subscribed = 1 AND e.inbox_state != $_archived
 ORDER BY e.published_at DESC, e.rowid ASC
 LIMIT ?
 ''',
@@ -49,11 +52,97 @@ LIMIT ?
               podcastTitle: r['p_title']! as String,
               artworkUrl:
                   r['p_artwork_url'] as String? ?? r['artwork_url'] as String?,
+              isNew:
+                  r['inbox_state'] == _new &&
+                  r['s_played'] != 1 &&
+                  r['s_last_played_at'] == null,
             ),
         ];
       })
       // Progress of other shows re-runs the query without changing the list.
       .distinct(listEquals);
+
+  @override
+  Stream<int> watchNewCount() =>
+      _bus.watch(const {'podcasts', 'episodes', 'episode_state'}, () async {
+        final rows = await _db.rawQuery('''
+SELECT COUNT(*) AS n
+FROM episodes e
+JOIN podcasts p ON p.feed_url = e.feed_url
+LEFT JOIN episode_state s ON s.episode_id = e.id
+WHERE p.subscribed = 1 AND e.inbox_state = $_new
+  AND IFNULL(s.played, 0) = 0 AND s.last_played_at IS NULL
+''');
+        return rows.first['n']! as int;
+      }).distinct();
+
+  @override
+  Future<void> markNew(Iterable<String> episodeIds) async {
+    final ids = episodeIds.toList();
+    if (ids.isEmpty) return;
+    final batch = _db.batch();
+    for (final id in ids) {
+      batch.update(
+        'episodes',
+        {'inbox_state': _new},
+        where: 'id = ? AND inbox_state = ?',
+        whereArgs: [id, _seen],
+      );
+    }
+    await batch.commit(noResult: true);
+    _bus.notify({'episodes'});
+  }
+
+  @override
+  Future<List<String>> markAllSeen() async {
+    final ids = await _db.transaction((txn) async {
+      final rows = await txn.query(
+        'episodes',
+        columns: ['id'],
+        where: 'inbox_state = ?',
+        whereArgs: [_new],
+      );
+      await txn.update(
+        'episodes',
+        {'inbox_state': _seen},
+        where: 'inbox_state = ?',
+        whereArgs: [_new],
+      );
+      return [for (final r in rows) r['id']! as String];
+    });
+    _bus.notify({'episodes'});
+    return ids;
+  }
+
+  @override
+  Future<int> archive(String episodeId) async {
+    final previous = await _db.transaction((txn) async {
+      final rows = await txn.query(
+        'episodes',
+        columns: ['inbox_state'],
+        where: 'id = ?',
+        whereArgs: [episodeId],
+      );
+      await _setInboxState(txn, episodeId, _archived);
+      return rows.isEmpty ? _seen : rows.first['inbox_state']! as int;
+    });
+    _bus.notify({'episodes'});
+    return previous;
+  }
+
+  @override
+  Future<void> unarchive(String episodeId, int previous) async {
+    await _setInboxState(_db, episodeId, previous);
+    _bus.notify({'episodes'});
+  }
+
+  Future<void> _setInboxState(DatabaseExecutor db, String id, int value) =>
+      db.update(
+        'episodes',
+        {'inbox_state': value},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
 
   @override
   Future<FeedMark> mark(String feedUrl) async {

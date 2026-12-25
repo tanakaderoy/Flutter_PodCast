@@ -35,6 +35,24 @@ class InboxLimit extends Notifier<int> {
   void more() => state += kInboxPageSize;
 }
 
+final newEpisodeCountProvider = StreamProvider<int>(
+  (ref) => ref.watch(inboxRepositoryProvider).watchNewCount(),
+);
+
+/// Episodes whose rows have yet to flash after the refresh that found them.
+final inboxHighlightProvider = NotifierProvider<InboxHighlight, Set<String>>(
+  InboxHighlight.new,
+);
+
+class InboxHighlight extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const {};
+
+  void show(Iterable<String> ids) => state = ids.toSet();
+
+  void done(String id) => state = {...state}..remove(id);
+}
+
 final inboxProvider = StreamProvider<List<InboxItem>>(
   (ref) => ref
       .watch(inboxRepositoryProvider)

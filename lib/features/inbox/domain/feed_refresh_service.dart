@@ -81,18 +81,19 @@ final class FeedRefreshService {
         } else if (mark.fetched) {
           // A first fetch brings the whole back catalogue, none of it "new".
           final newest = mark.newest;
-          found.addAll(
-            await _inbox.addedSince(
-              show.feedUrl,
-              since: started,
-              publishedAfter: newest == null
-                  ? null
-                  // A scheduled, future-dated episode must not hide others.
-                  : (newest.isAfter(started) ? started : newest).subtract(
-                      backdateAllowance,
-                    ),
-            ),
+          final added = await _inbox.addedSince(
+            show.feedUrl,
+            since: started,
+            publishedAfter: newest == null
+                ? null
+                // A scheduled, future-dated episode must not hide others.
+                : (newest.isAfter(started) ? started : newest).subtract(
+                    backdateAllowance,
+                  ),
           );
+          // Feed by feed, so a run cut short keeps what it found.
+          await _inbox.markNew([for (final e in added) e.id]);
+          found.addAll(added);
         }
       } on Object catch (e, s) {
         _log.warning('Refreshing a feed failed', e, s);

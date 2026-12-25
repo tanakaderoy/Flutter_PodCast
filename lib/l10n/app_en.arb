@@ -1871,6 +1871,26 @@
   "@inboxAlreadyQueued": {
     "description": "Shown when a queued episode is added again."
   },
+  "inboxNewLabel": "New",
+  "@inboxNewLabel": {
+    "description": "Read out for an Inbox episode that has not been seen."
+  },
+  "inboxMarkAllSeen": "Mark all as seen",
+  "@inboxMarkAllSeen": {
+    "description": "Inbox app bar action clearing every new marker."
+  },
+  "inboxMarkedAllSeen": "Marked all as seen",
+  "@inboxMarkedAllSeen": {
+    "description": "Snackbar after marking all Inbox episodes seen."
+  },
+  "inboxArchive": "Archive",
+  "@inboxArchive": {
+    "description": "Action removing an episode from the Inbox only."
+  },
+  "inboxArchived": "Removed from Inbox",
+  "@inboxArchived": {
+    "description": "Snackbar after archiving an Inbox episode."
+  },
   "inboxActionFailed": "Something went wrong",
   "@inboxActionFailed": {
     "description": "An episode action could not be done."
