@@ -49,7 +49,7 @@ The main jobs run **in parallel** after checkout and setup: `checks` ("Analyze &
 5. `flutter analyze`, then `flutter test --coverage`, then `dart analyze --fatal-infos` + `dart test` in `packages/podcast_core`. `lcov.info` is uploaded as the `coverage-<run id>` artifact and kept for 7 days. The resolved `pubspec.lock` is uploaded as the `pubspec-lock` artifact, and osv-scanner checks it for known vulnerabilities.
 6. `flutter build apk --release --build-number=$BUILD_NUMBER --target-platform android-arm64 --android-project-arg=preview=true --dart-define=FLAVOR=preview`. PR builds are **arm64 only** (every current Android device), which compiles one ABI instead of three; release builds stay universal. This is the **preview app** (see Signing): release mode, so performance on a device is realistic, but a separate application id.
 7. **Upload**: the APK is renamed `podcast-pr<N>-<sha7>.apk` (pushes use the branch name instead of `pr<N>`). It is uploaded with `archive: false`, so the artifact **is the raw `.apk`, not a zip**. It is kept for 14 days.
-8. **Sticky comment**: a single bot comment, found by the marker `<!-- ci-apk-comment -->`, is created once and then edited on every push. It shows the download link, size, signing status and a link to the run. If the build fails, the comment says so and links the logs.
+8. **Sticky comment**: a single bot comment, found by the marker `<!-- ci-apk-comment -->`, is created once and then edited on every push. It is headed by the latest commit's message and short hash, and shows the download link, size, signing status and a link to the run. If the build fails, the comment says so and links the logs.
 
 ### Why this download link
 
