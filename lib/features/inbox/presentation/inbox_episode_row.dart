@@ -14,6 +14,7 @@ import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
 import 'package:pod_cast_app/features/downloads/presentation/download_button.dart';
 import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
 import 'package:pod_cast_app/features/inbox/domain/inbox_repository.dart';
+import 'package:pod_cast_app/features/inbox/presentation/played_actions.dart';
 import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/queue/data/queue_providers.dart';
@@ -116,21 +117,6 @@ class _InboxEpisodeRowState extends ConsumerState<InboxEpisodeRow>
       }
     }
 
-    Future<void> markPlayed() async {
-      final snack = queueSnackbar(context);
-      final inbox = ref.read(inboxRepositoryProvider);
-      try {
-        final previous = await inbox.markPlayed(e);
-        snack(
-          l10n.inboxMarkedPlayed,
-          onUndo: () => inbox.restoreState(e.id, previous),
-        );
-      } on Object catch (error, stack) {
-        _log.warning('Could not mark ${e.id} played', error, stack);
-        snack(l10n.inboxActionFailed);
-      }
-    }
-
     Future<void> startDownload() async {
       final snack = queueSnackbar(context);
       final manager = ref.read(downloadManagerProvider);
@@ -186,14 +172,27 @@ class _InboxEpisodeRowState extends ConsumerState<InboxEpisodeRow>
             foreground: colors.onSecondaryContainer,
             onInvoke: () => unawaited(addToQueue()),
           );
-    final playedAction = loaded || played
+    final playedAction = loaded
         ? null
         : SwipeAction(
-            icon: Icons.check_circle_outline_rounded,
-            label: l10n.inboxMarkPlayed,
+            icon: played
+                ? Icons.remove_done_rounded
+                : Icons.check_circle_outline_rounded,
+            label: played ? l10n.episodeMarkUnplayed : l10n.inboxMarkPlayed,
             color: colors.tertiaryContainer,
             foreground: colors.onTertiaryContainer,
-            onInvoke: () => unawaited(markPlayed()),
+            onInvoke: () =>
+                unawaited(setEpisodePlayed(context, ref, e, played: !played)),
+          );
+    // In the menu and for screen readers only: too broad for a swipe.
+    final olderAction = e.publishedAt == null
+        ? null
+        : SwipeAction(
+            icon: Icons.done_all_rounded,
+            label: l10n.episodeMarkOlderPlayed,
+            color: colors.tertiaryContainer,
+            foreground: colors.onTertiaryContainer,
+            onInvoke: () => unawaited(markOlderEpisodesPlayed(context, ref, e)),
           );
     final downloadAction =
         switch (download) {
@@ -211,6 +210,7 @@ class _InboxEpisodeRowState extends ConsumerState<InboxEpisodeRow>
     final actions = [
       ?queueAction,
       ?playedAction,
+      ?olderAction,
       ?downloadAction,
       archiveAction,
     ];

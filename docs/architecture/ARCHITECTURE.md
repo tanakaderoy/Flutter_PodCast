@@ -417,7 +417,10 @@ final handler = await AudioService.init(
 - Handler saves `EpisodeState` (position, duration, `updated_at = now`) **every 5 s while playing**, and immediately on
   pause, seek, stop, `onTaskRemoved`, and app lifecycle `paused` (an `AppLifecycleListener` in `PodcastApp`).
 - On `processingState == completed` or position >= duration - 30 s (whichever first): mark `played = 1`, position 0.
-- `playEpisode` without `startAt` resumes from the stored position if not played and > 5 s.
+- `playEpisode` without `startAt` resumes 2 s before the stored position if not played and > 5 s. Queued episodes and
+  the restore on launch do the same.
+- Marking played or unplayed (and "Mark all older as played") goes through `InboxRepository`, sets position 0 and keeps
+  `last_played_at`. It is not offered for the episode in the player, whose progress the handler writes.
 - `onTaskRemoved`: pause + save (keeps the notification for resumption per `androidStopForegroundOnPause`).
 - On cold start, `PlayerController.build` restores the last `NowPlaying` (episode with greatest `last_played_at`) into the
   handler **paused** (`restoreEpisode`: no audio is loaded, so it works offline; Play loads it) so the mini-player shows and the lock screen can resume.

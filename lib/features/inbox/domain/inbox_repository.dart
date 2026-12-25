@@ -97,6 +97,27 @@ abstract interface class InboxRepository {
   /// Marks the episode played and returns what was stored before, for undo.
   Future<EpisodeState?> markPlayed(Episode episode);
 
-  /// Puts back what [markPlayed] returned.
+  /// Marks the episode unplayed, to start from the beginning. Returns what was
+  /// stored before, for undo.
+  Future<EpisodeState?> markUnplayed(Episode episode);
+
+  /// Marks played every episode of the same show published before [episode],
+  /// except [exceptId]; none when [episode] is undated. Returns what was
+  /// stored before for each one it changed, for undo.
+  Future<Map<String, EpisodeState?>> markOlderPlayed(
+    Episode episode, {
+    String? exceptId,
+  });
+
+  /// Puts back what [markPlayed] or [markUnplayed] returned.
   Future<void> restoreState(String episodeId, EpisodeState? previous);
+
+  /// Puts back what [markOlderPlayed] returned.
+  Future<void> restoreStates(Map<String, EpisodeState?> previous);
+
+  /// The stored state of one episode.
+  Future<EpisodeState?> state(String episodeId);
+
+  /// [state], then again on every change.
+  Stream<EpisodeState?> watchState(String episodeId);
 }

@@ -774,10 +774,54 @@ class FakeInboxRepository implements InboxRepository {
   }
 
   @override
-  Future<void> restoreState(String episodeId, EpisodeState? previous) async {
-    previous == null ? states.remove(episodeId) : states[episodeId] = previous;
+  Future<EpisodeState?> markUnplayed(Episode episode) async {
+    final previous = states[episode.id];
+    states[episode.id] = EpisodeState(
+      episodeId: episode.id,
+      feedUrl: episode.feedUrl,
+      position: Duration.zero,
+      updatedAt: DateTime.utc(2026),
+    );
+    _changes.add(null);
+    return previous;
+  }
+
+  /// The episode id and exception of each [markOlderPlayed] call.
+  final olderCalls = <(String, String?)>[];
+
+  @override
+  Future<Map<String, EpisodeState?>> markOlderPlayed(
+    Episode episode, {
+    String? exceptId,
+  }) async {
+    olderCalls.add((episode.id, exceptId));
+    return const {};
+  }
+
+  @override
+  Future<void> restoreState(String episodeId, EpisodeState? previous) =>
+      restoreStates({episodeId: previous});
+
+  @override
+  Future<void> restoreStates(Map<String, EpisodeState?> previous) async {
+    for (final MapEntry(key: id, value: state) in previous.entries) {
+      if (state == null) {
+        states.remove(id);
+      } else {
+        states[id] = state;
+      }
+    }
     _changes.add(null);
   }
+
+  @override
+  Future<EpisodeState?> state(String episodeId) async => states[episodeId];
+
+  @override
+  Stream<EpisodeState?> watchState(String episodeId) => currentThen(
+    () => states[episodeId],
+    _changes.stream.map((_) => states[episodeId]),
+  );
 }
 
 /// Records notifications and answers the permission request with [granted].

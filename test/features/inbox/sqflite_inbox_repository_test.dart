@@ -204,4 +204,53 @@ void main() {
     expect(await titles(), ['a2', 'a1']);
     expect(await newCount(), 1);
   });
+
+  test('marking unplayed starts over and can be undone', () async {
+    await follow(_a);
+    final episode = (await inbox.watch(limit: 1).first).single.episode;
+    await inbox.markPlayed(episode);
+
+    final previous = await inbox.markUnplayed(episode);
+    var state = (await inbox.state(episode.id))!;
+    expect(state.played, isFalse);
+    expect(state.position, Duration.zero);
+
+    await inbox.restoreState(episode.id, previous);
+    state = (await inbox.state(episode.id))!;
+    expect(state.played, isTrue);
+  });
+
+  test('marks older episodes of the same show only, with undo', () async {
+    feeds.items[_a] = [('a1', 5), ('a2', 8), ('a3', 10), ('a4', 12)];
+    await follow(_a);
+    await follow(_b);
+    final all = await byTitle();
+    Episode ep(String title) => all[title]!.episode;
+    await db.insert('episode_state', {
+      'episode_id': ep('a1').id,
+      'feed_url': _a,
+      'position_ms': 9000,
+      'last_played_at': 3,
+      'updated_at': 3,
+    });
+    Future<bool?> played(String title) async =>
+        (await inbox.state(ep(title).id))?.played;
+
+    final previous = await inbox.markOlderPlayed(
+      ep('a3'),
+      exceptId: ep('a2').id,
+    );
+    expect(previous.keys, [ep('a1').id]);
+    expect(await played('a1'), isTrue);
+    for (final title in ['a2', 'a3', 'a4', 'b1', 'undated']) {
+      expect(await played(title), isNull, reason: title);
+    }
+
+    await inbox.restoreStates(previous);
+    final restored = (await inbox.state(ep('a1').id))!;
+    expect(restored.played, isFalse);
+    expect(restored.position, const Duration(seconds: 9));
+
+    expect(await inbox.markOlderPlayed(ep('undated')), isEmpty);
+  });
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
@@ -12,6 +13,7 @@ import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
 import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
 import 'package:pod_cast_app/features/downloads/presentation/download_button.dart';
+import 'package:pod_cast_app/features/inbox/presentation/played_actions.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
@@ -639,19 +641,37 @@ class EpisodeListItem extends ConsumerWidget {
     final e = item.episode;
     final s = item.state;
     final status = ref.watch(episodePlayStatusProvider(e.id));
+    final loaded = ref.watch(
+      nowPlayingProvider.select((n) => n.value?.episode.id == e.id),
+    );
+    final played = s?.played ?? false;
     return EpisodeRow(
       title: e.title,
       description: e.description,
       publishedAt: e.publishedAt,
       duration: e.duration ?? s?.duration,
       position: s?.position,
-      status: s?.played == true && status == EpisodePlayStatus.idle
+      status: played && status == EpisodePlayStatus.idle
           ? EpisodePlayStatus.played
           : status,
       artworkUrl: showArtwork,
       onTap: () =>
           context.push(Routes.episode(e.id, base: Routes.branchOf(context))),
       onPlay: () => togglePlayback(context, ref, e.id),
+      semanticActions: {
+        if (!loaded)
+          CustomSemanticsAction(
+            label: played
+                ? context.l10n.episodeMarkUnplayed
+                : context.l10n.inboxMarkPlayed,
+          ): () =>
+              unawaited(setEpisodePlayed(context, ref, e, played: !played)),
+        if (e.publishedAt != null)
+          CustomSemanticsAction(
+            label: context.l10n.episodeMarkOlderPlayed,
+          ): () =>
+              unawaited(markOlderEpisodesPlayed(context, ref, e)),
+      },
       trailing: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
