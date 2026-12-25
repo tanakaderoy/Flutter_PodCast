@@ -1,7 +1,8 @@
 # CI for every pull request (any base branch) and every push to main and dev.
-# Two jobs run in parallel: checks (format, analyze, test, dependency scan)
-# and build (release-mode arm64 APK). Then a sticky PR comment with a
-# mobile-friendly download link. See docs/ci/CI.md.
+# A changes job first looks at which files changed. Then, only where needed:
+# checks (format, analyze, test, dependency scan), Firestore rules tests and
+# build (release-mode arm64 APK), in parallel. A sticky PR comment with a
+# mobile-friendly download link follows a build. See docs/ci/CI.md.
 name: CI
 
 on:
@@ -24,8 +25,44 @@ env:
   FLUTTER_VERSION: "3.50.4"
 
 jobs:
+  changes:
+    name: Find changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      checks: ${{ steps.areas.outputs.checks }}
+      build: ${{ steps.areas.outputs.build }}
+      rules: ${{ steps.areas.outputs.rules }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # A PR is compared as a whole, so a docs-only push to a code PR still
+      # builds. With nothing to compare against, everything runs.
+      - name: List changed areas
+        id: areas
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then range="$BASE...HEAD"; else range="$BASE..HEAD"; fi
+          if [ "$EVENT" != "workflow_dispatch" ] &&
+              files="$(git -c core.quotePath=false diff --name-only --no-renames "$range")"; then
+            echo "$files"
+            echo "$files" | bash .github/scripts/changed_areas.sh | tee -a "$GITHUB_OUTPUT"
+          else
+            printf 'checks=true\nbuild=true\nrules=true\n' | tee -a "$GITHUB_OUTPUT"
+          fi
+
+  # The jobs below also run if the changes job fails: a skipped required check
+  # counts as passed, so they must never be skipped by accident.
   checks:
     name: Analyze & test
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.checks == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -96,6 +133,8 @@ jobs:
 
   rules:
     name: Firestore rules
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.rules == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -113,6 +152,8 @@ jobs:
 
   build:
     name: Build APK
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.build == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
@@ -190,8 +231,10 @@ jobs:
     name: PR comment with APK link
     needs: [checks, build]
     # Fork PRs get a read-only token, so only comment for same-repo PRs.
+    # With no build there is no new APK, so only a failed check is reported.
     if: >-
       !cancelled() &&
+      (needs.build.result != 'skipped' || needs.checks.result == 'failure') &&
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest

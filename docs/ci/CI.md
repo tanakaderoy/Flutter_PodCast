@@ -26,7 +26,19 @@ The repo is **public**, so GitHub-hosted standard runners are **free with no min
 
 ## ci.yml in detail
 
-Two jobs run **in parallel** after checkout and setup: `checks` ("Analyze & test", steps 3 to 5) and `build` ("Build APK", steps 6 and 7). Wall time is the slower of the two instead of their sum. The comment job waits for both.
+A `changes` job runs first and `.github/scripts/changed_areas.sh` picks what else runs:
+
+| Changed files (whole PR, or the pushed commits) | Analyze & test | Build APK | Firestore rules |
+|---|---|---|---|
+| Docs, Markdown, root screenshots, repo metadata | skipped | skipped | skipped |
+| Only tests or `analysis_options.yaml` | runs | skipped | skipped |
+| Only `firestore.rules`, `firebase.json`, `firebase/` | skipped | skipped | runs |
+| `ci.yml` or the script itself, manual runs | runs | runs | runs |
+| Anything else | runs | runs | skipped |
+
+Mixed changes run the union. A skipped job counts as passed for required checks. When no APK is built, the PR gets no new comment.
+
+The main jobs run **in parallel** after checkout and setup: `checks` ("Analyze & test", steps 3 to 5) and `build` ("Build APK", steps 6 and 7). Wall time is the slower of the two instead of their sum. The comment job waits for both.
 
 **Caching:** the Flutter SDK and pub cache (flutter-action), plus Gradle dependencies, wrapper and the **Gradle build cache** (`setup-gradle`, with `org.gradle.caching=true` in `android/gradle.properties`). Pushes to `main` seed the cache that every PR reads; PR runs also write PR-scoped entries, so later pushes to the same PR are faster.
 
