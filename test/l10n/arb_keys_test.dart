@@ -18,7 +18,10 @@ void main() {
   });
 
   test('duplicate key finder checks each object on its own', () {
-    expect(_duplicateKeys('{"a": "{x}", "b": {"a": 1}, "c": {"a": 2}}'), isEmpty);
+    expect(
+      _duplicateKeys('{"a": "{x}", "b": {"a": 1}, "c": {"a": 2}}'),
+      isEmpty,
+    );
     expect(_duplicateKeys('{"a": 1, "b": {"c": 1, "c": 2}, "a": 2}'), [
       'c',
       'a',
