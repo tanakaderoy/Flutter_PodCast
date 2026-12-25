@@ -243,6 +243,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read # commit message for the heading
       pull-requests: write
     steps:
       - name: Create or update sticky comment
@@ -262,6 +263,11 @@ jobs:
         run: |
           marker='<!-- ci-apk-comment -->'
           short="${SHA::7}"
+          # Head the comment with the commit's first line: easier to recognise
+          # than a hash. "<" and "@" are defused so it can't add markup or ping.
+          subject="$(gh api "repos/$REPO/commits/$SHA" \
+                      --jq '.commit.message | split("\n")[0] | gsub("<"; "&lt;") | gsub("@"; "@\u200b")')" || subject=""
+          if [ -n "$subject" ]; then title="$subject ($short)"; else title="$short"; fi
           if [ "$RESULT" = "success" ] && [ -n "$URL" ]; then
             if [ "$SIGNED" = "pr-build-key" ]; then
               sign_note="**Podcast Preview** app (separate package, installs next to the real app). Signed with the preview keystore: installs over earlier preview builds."
@@ -269,7 +275,7 @@ jobs:
               sign_note="**Warning:** signed with a throwaway debug key. Uninstall the existing app first, or add the signing secrets (run scripts/setup_signing.sh, see docs/ci/CI.md)."
             fi
             body="$marker
-          ## APK for ${short}
+          ## APK: ${title}
 
           ### [Download ${NAME}](${URL})
           ${SIZE}, release build (arm64). Open the link in a browser that is signed in to GitHub; it downloads the \`.apk\` directly (no zip). Tap it to install.
@@ -281,7 +287,7 @@ jobs:
           Link expires in 14 days. [Workflow run](${RUN_URL})"
           else
             body="$marker
-          ## CI ${RESULT} for ${short}
+          ## CI ${RESULT}: ${title}
 
           No APK was produced. See the [workflow run](${RUN_URL}) for logs."
           fi

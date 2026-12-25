@@ -17,9 +17,9 @@ while IFS= read -r path; do
     firestore.rules | firebase.json | firebase/*) rules=true ;;
     # Tests cannot change the APK.
     test/* | packages/*/test/* | analysis_options.yaml) checks=true ;;
-    # CI itself: run everything.
-    .github/workflows/ci.yml | .github/scripts/changed_areas.sh)
-      checks=true build=true rules=true ;;
+    # Workflows and CI scripts change no app code. To try a CI change on every
+    # job, run the CI workflow by hand on the branch.
+    .github/workflows/* | .github/scripts/*) ;;
     *) checks=true build=true ;;
   esac
 done
