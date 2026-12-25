@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:pod_cast_app/ui/components/particle_burst.dart';
 
 /// "+ Follow" / "✓ Following" toggle (DESIGN_SYSTEM 9.5 "Subscribe").
 ///
@@ -222,7 +223,7 @@ class _SubscribeButtonState extends State<SubscribeButton>
                   child: RepaintBoundary(
                     child: CustomPaint(
                       key: const ValueKey('subscribe-burst'),
-                      painter: _BurstPainter(
+                      painter: ParticleBurstPainter(
                         progress: _burst.value,
                         colors: [
                           scheme.primary,
@@ -240,50 +241,4 @@ class _SubscribeButtonState extends State<SubscribeButton>
       ),
     );
   }
-}
-
-/// 10 particles (6 dots, 4 four-point stars) flying radially from the center.
-class _BurstPainter extends CustomPainter {
-  _BurstPainter({required this.progress, required this.colors});
-
-  final double progress;
-  final List<Color> colors;
-
-  static const _count = 10;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final rng = math.Random(7);
-    final travelT = Easing.emphasizedDecelerate.transform(progress);
-    final fade = progress < 0.6 ? 1.0 : (1 - progress) / 0.4;
-    final scale = 1 - 0.6 * progress;
-    for (var i = 0; i < _count; i++) {
-      final jitter = (rng.nextDouble() * 2 - 1) * (12 * math.pi / 180);
-      final angle = i * 2 * math.pi / _count + jitter;
-      final distance = (24 + rng.nextDouble() * 16) * travelT;
-      final pos = center + Offset(math.cos(angle), math.sin(angle)) * distance;
-      final paint = Paint()
-        ..color = colors[i % colors.length].withValues(alpha: fade);
-      if (i % 5 < 3) {
-        canvas.drawCircle(pos, 2 * scale, paint);
-      } else {
-        _star(canvas, pos, 3 * scale, paint);
-      }
-    }
-  }
-
-  void _star(Canvas canvas, Offset c, double r, Paint paint) {
-    final path = Path();
-    for (var k = 0; k < 8; k++) {
-      final rad = k.isEven ? r : r * 0.35;
-      final a = k * math.pi / 4 - math.pi / 2;
-      final p = c + Offset(math.cos(a), math.sin(a)) * rad;
-      k == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
-    }
-    canvas.drawPath(path..close(), paint);
-  }
-
-  @override
-  bool shouldRepaint(_BurstPainter old) => old.progress != progress;
 }

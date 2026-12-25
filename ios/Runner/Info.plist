@@ -5,6 +5,11 @@
         <key>UIBackgroundModes</key>
         <array>
             <string>audio</string>
+            <string>fetch</string>
+        </array>
+        <key>BGTaskSchedulerPermittedIdentifiers</key>
+        <array>
+            <string>com.mazivanhanga.tanaka.pod_cast_app.refreshFeeds</string>
         </array>
         <key>CFBundleURLTypes</key>
         <array>

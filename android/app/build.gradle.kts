@@ -10,10 +10,13 @@ val isPreview = (project.findProperty("preview") as String?)?.toBoolean() == tru
 
 android {
     namespace = "com.mazivanhanga.tanaka.pod_cast_app"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications needs 37; Flutter's default is 36.
+    compileSdk = maxOf(37, flutter.compileSdkVersion)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // Required by flutter_local_notifications.
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -63,6 +66,10 @@ kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
 
 flutter {

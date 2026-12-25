@@ -8,6 +8,7 @@ import 'package:pod_cast_app/features/settings/presentation/accessibility_sectio
 import 'package:pod_cast_app/features/settings/presentation/account_section.dart';
 import 'package:pod_cast_app/features/settings/presentation/appearance_section.dart';
 import 'package:pod_cast_app/features/settings/presentation/downloads_storage_section.dart';
+import 'package:pod_cast_app/features/settings/presentation/notifications_section.dart';
 import 'package:pod_cast_app/features/settings/presentation/playback_section.dart';
 
 /// Categories shown in the wide list-detail Settings layout.
@@ -16,6 +17,7 @@ enum SettingsCategory {
   appearance,
   playback,
   downloads,
+  notifications,
   library,
   accessibility,
   about,
@@ -26,7 +28,6 @@ enum SettingsCategory {
 ///
 /// Future tickets extend this screen cleanly:
 /// - #7 / #10 / #11 extend [PlaybackSection]
-/// - #9 adds a Notifications section
 /// - #13 extends [DownloadsStorageSection]
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -38,18 +39,19 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   SettingsCategory _selected = SettingsCategory.account;
 
-  Widget _buildSection(SettingsCategory category, {required bool compact}) =>
-      switch (category) {
-        SettingsCategory.account => AccountSection(compact: compact),
-        SettingsCategory.appearance => AppearanceSection(compact: compact),
-        SettingsCategory.playback => PlaybackSection(compact: compact),
-        SettingsCategory.downloads => DownloadsStorageSection(compact: compact),
-        SettingsCategory.library => OpmlSettingsSection(compact: compact),
-        SettingsCategory.accessibility => AccessibilitySection(
-          compact: compact,
-        ),
-        SettingsCategory.about => AboutSection(compact: compact),
-      };
+  Widget _buildSection(
+    SettingsCategory category, {
+    required bool compact,
+  }) => switch (category) {
+    SettingsCategory.account => AccountSection(compact: compact),
+    SettingsCategory.appearance => AppearanceSection(compact: compact),
+    SettingsCategory.playback => PlaybackSection(compact: compact),
+    SettingsCategory.downloads => DownloadsStorageSection(compact: compact),
+    SettingsCategory.notifications => NotificationsSection(compact: compact),
+    SettingsCategory.library => OpmlSettingsSection(compact: compact),
+    SettingsCategory.accessibility => AccessibilitySection(compact: compact),
+    SettingsCategory.about => AboutSection(compact: compact),
+  };
 
   String _categoryLabel(AppLocalizations l10n, SettingsCategory category) =>
       switch (category) {
@@ -57,6 +59,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         SettingsCategory.appearance => l10n.settingsSectionAppearance,
         SettingsCategory.playback => l10n.settingsSectionPlayback,
         SettingsCategory.downloads => l10n.settingsSectionDownloads,
+        SettingsCategory.notifications => l10n.settingsSectionNotifications,
         SettingsCategory.library => l10n.navLibrary,
         SettingsCategory.accessibility => l10n.settingsSectionAccessibility,
         SettingsCategory.about => l10n.settingsSectionAbout,
@@ -67,6 +70,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     SettingsCategory.appearance => Icons.palette_outlined,
     SettingsCategory.playback => Icons.play_circle_outline_rounded,
     SettingsCategory.downloads => Icons.download_for_offline_outlined,
+    SettingsCategory.notifications => Icons.notifications_outlined,
     SettingsCategory.library => Icons.library_music_outlined,
     SettingsCategory.accessibility => Icons.accessibility_new_rounded,
     SettingsCategory.about => Icons.info_outline_rounded,

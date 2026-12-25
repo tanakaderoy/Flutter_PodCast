@@ -7,6 +7,9 @@ import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/theme/app_theme.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:pod_cast_app/features/inbox/data/feed_refresh_controller.dart';
+import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
+import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/settings/data/settings_providers.dart';
 
@@ -21,6 +24,7 @@ class PodcastApp extends ConsumerStatefulWidget {
 class _PodcastAppState extends ConsumerState<PodcastApp>
     with WidgetsBindingObserver {
   late final AppLifecycleListener _lifecycle;
+  late final StreamSubscription<void> _notificationTaps;
 
   @override
   void initState() {
@@ -31,9 +35,24 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
     _lifecycle = AppLifecycleListener(
       onPause: _saveProgress,
       // The wallpaper may have changed while the app was away.
-      onResume: () => ref.invalidate(wallpaperSeedsProvider),
+      onResume: () {
+        ref.invalidate(wallpaperSeedsProvider);
+        unawaited(_refreshIfStale());
+      },
       onDetach: _saveProgress,
     );
+    _notificationTaps = ref.read(episodeNotifierProvider).opened.listen((_) {
+      if (!ref.read(appPreferencesProvider).onboardingDone) return;
+      ref.read(playerPanelProvider.notifier).collapse();
+      ref.read(routerProvider).go(Routes.inbox);
+    });
+    ref
+        .read(appRefreshPortProvider)
+        ?.serve(() => ref.read(feedRefreshProvider.notifier).refresh());
+    // After the first frame: providers must not change while building.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_refreshIfStale());
+    });
     // Applies the default speed at launch and whenever the setting changes.
     ref.listenManual(
       playbackSettingsProvider.select((s) => s.playbackSpeed),
@@ -53,6 +72,11 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
     if (mounted) setState(() {});
   }
 
+  Future<void> _refreshIfStale() async {
+    if (!ref.read(appPreferencesProvider).onboardingDone) return;
+    await ref.read(feedRefreshProvider.notifier).refreshIfStale();
+  }
+
   void _saveProgress() {
     unawaited(ref.read(playerControllerProvider.notifier).saveProgressNow());
   }
@@ -61,6 +85,7 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
+    unawaited(_notificationTaps.cancel());
     super.dispose();
   }
 
