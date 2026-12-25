@@ -18,7 +18,11 @@ class EmptyState extends StatefulWidget {
     this.onSecondaryAction,
     this.isError = false,
     this.celebrate = false,
+    this.announce = false,
   });
+
+  /// Screen readers announce the title and message when they appear.
+  final bool announce;
 
   /// Plays a small particle burst over the icon once.
   final bool celebrate;
@@ -74,6 +78,41 @@ class _EmptyStateState extends State<EmptyState> with TickerProviderStateMixin {
     _float.dispose();
     _burst.dispose();
     super.dispose();
+  }
+
+  /// The title and message. When announced they are one labelled node: a live
+  /// region without a label of its own is not announced. The buttons stay
+  /// outside it, so they keep their own focus.
+  Widget _text(BuildContext context) {
+    final title = Text(
+      widget.title,
+      style: context.text.titleLarge,
+      textAlign: TextAlign.center,
+    );
+    final column = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (widget.announce) title else Semantics(header: true, child: title),
+        if (widget.message case final message?) ...[
+          const SizedBox(height: Space.sm),
+          Text(
+            message,
+            style: context.text.bodyMedium?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ],
+    );
+    if (!widget.announce) return column;
+    return Semantics(
+      container: true,
+      header: true,
+      liveRegion: true,
+      label: [widget.title, ?widget.message].join('\n'),
+      child: ExcludeSemantics(child: column),
+    );
   }
 
   @override
@@ -139,24 +178,7 @@ class _EmptyStateState extends State<EmptyState> with TickerProviderStateMixin {
                 ),
               ),
               const SizedBox(height: Space.xl),
-              Semantics(
-                header: true,
-                child: Text(
-                  widget.title,
-                  style: context.text.titleLarge,
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              if (widget.message case final message?) ...[
-                const SizedBox(height: Space.sm),
-                Text(
-                  message,
-                  style: context.text.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ],
+              _text(context),
               if (widget.actionLabel != null && widget.onAction != null) ...[
                 const SizedBox(height: Space.xl),
                 FilledButton.tonal(

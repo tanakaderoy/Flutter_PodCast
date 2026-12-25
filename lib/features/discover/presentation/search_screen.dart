@@ -128,15 +128,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       value: search.results,
                       onRetry: () => controller.submit(search.term),
                       data: (results) => results.isEmpty
-                          ? Semantics(
-                              liveRegion: true,
-                              child: EmptyState(
-                                icon: Icons.search_off_rounded,
-                                title: context.l10n.searchNoResultsTitle,
-                                message: context.l10n.searchNoResultsMessage(
-                                  search.term,
-                                ),
+                          ? EmptyState(
+                              icon: Icons.search_off_rounded,
+                              title: context.l10n.searchNoResultsTitle,
+                              message: context.l10n.searchNoResultsMessage(
+                                search.term,
                               ),
+                              announce: true,
                             )
                           : Column(
                               children: [

@@ -427,15 +427,13 @@ class _EmptyChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      liveRegion: true,
-      child: EmptyState(
-        icon: Icons.podcasts_rounded,
-        title: context.l10n.homeChartsEmptyTitle,
-        message: context.l10n.homeChartsEmptyMessage,
-        actionLabel: onRetry == null ? null : context.l10n.commonRetry,
-        onAction: onRetry,
-      ),
+    return EmptyState(
+      icon: Icons.podcasts_rounded,
+      title: context.l10n.homeChartsEmptyTitle,
+      message: context.l10n.homeChartsEmptyMessage,
+      actionLabel: onRetry == null ? null : context.l10n.commonRetry,
+      onAction: onRetry,
+      announce: true,
     );
   }
 }
