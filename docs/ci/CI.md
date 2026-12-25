@@ -30,13 +30,15 @@ A `changes` job runs first and `.github/scripts/changed_areas.sh` picks what els
 
 | Changed files (whole PR, or the pushed commits) | Analyze & test | Build APK | Firestore rules |
 |---|---|---|---|
-| Docs, Markdown, root screenshots, repo metadata | skipped | skipped | skipped |
+| Docs, Markdown, root screenshots, repo metadata, workflows and CI scripts | skipped | skipped | skipped |
 | Only tests or `analysis_options.yaml` | runs | skipped | skipped |
 | Only `firestore.rules`, `firebase.json`, `firebase/` | skipped | skipped | runs |
-| `ci.yml` or the script itself, manual runs | runs | runs | runs |
+| Manual runs | runs | runs | runs |
 | Anything else | runs | runs | skipped |
 
 Mixed changes run the union. A skipped job counts as passed for required checks. When no APK is built, the PR gets no new comment.
+
+A change to a workflow or CI script is therefore not exercised by its own PR. That includes a `FLUTTER_VERSION` or action version bump. Before merging one that affects the jobs, run everything on the branch: `gh workflow run CI --ref <branch>`.
 
 The main jobs run **in parallel** after checkout and setup: `checks` ("Analyze & test", steps 3 to 5) and `build` ("Build APK", steps 6 and 7). Wall time is the slower of the two instead of their sum. The comment job waits for both.
 
