@@ -39,6 +39,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+          # Only file names are compared: skip old file contents.
+          filter: blob:none
+          sparse-checkout: .github/scripts
 
       # A PR is compared as a whole, so a docs-only push to a code PR still
       # builds. With nothing to compare against, everything runs.
