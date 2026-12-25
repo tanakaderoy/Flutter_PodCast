@@ -5,6 +5,9 @@ abstract interface class EpisodeNotifier {
   /// Asks the system for permission; false when it is refused.
   Future<bool> requestPermission();
 
+  /// Whether notifications can be shown now, without asking.
+  Future<bool> hasPermission();
+
   /// Shows one notification summarizing [episodes].
   Future<void> show(List<NewEpisode> episodes);
 

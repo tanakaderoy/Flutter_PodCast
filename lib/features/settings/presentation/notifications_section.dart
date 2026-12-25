@@ -25,6 +25,36 @@ class NotificationsSection extends ConsumerStatefulWidget {
 class _NotificationsSectionState extends ConsumerState<NotificationsSection> {
   bool _busy = false;
 
+  /// Null until the system has been asked.
+  bool? _permitted;
+
+  /// The permission can be taken away in the system settings.
+  late final AppLifecycleListener _lifecycle = AppLifecycleListener(
+    onResume: () => unawaited(_checkPermission()),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle;
+    unawaited(_checkPermission());
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _checkPermission() async {
+    try {
+      final permitted = await ref.read(episodeNotifierProvider).hasPermission();
+      if (mounted) setState(() => _permitted = permitted);
+    } on Object catch (e) {
+      Logger('NotificationsSection').warning('Permission check failed', e);
+    }
+  }
+
   Future<void> _set(bool value) async {
     if (_busy) return;
     final prefs = ref.read(appPreferencesProvider);
@@ -46,6 +76,7 @@ class _NotificationsSectionState extends ConsumerState<NotificationsSection> {
     }
     if (allowed) {
       await prefs.setNewEpisodeNotifications(value);
+      if (value) _permitted = true;
     } else {
       showAppSnackBar(
         messenger,
@@ -69,7 +100,7 @@ class _NotificationsSectionState extends ConsumerState<NotificationsSection> {
           secondary: const Icon(Icons.notifications_outlined),
           title: Text(l10n.settingsNewEpisodesTitle),
           subtitle: Text(l10n.settingsNewEpisodesSubtitle),
-          value: prefs.newEpisodeNotifications,
+          value: prefs.newEpisodeNotifications && (_permitted ?? true),
           onChanged: _busy ? null : (value) => unawaited(_set(value)),
         ),
       ],

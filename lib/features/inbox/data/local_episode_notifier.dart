@@ -8,6 +8,10 @@ import 'package:pod_cast_app/features/inbox/domain/inbox_repository.dart';
 
 /// [EpisodeNotifier] over flutter_local_notifications.
 final class LocalEpisodeNotifier implements EpisodeNotifier {
+  LocalEpisodeNotifier({DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
+
+  final DateTime Function() _clock;
   final _plugin = FlutterLocalNotificationsPlugin();
   final _opened = StreamController<void>.broadcast();
   Future<void>? _ready;
@@ -53,6 +57,21 @@ final class LocalEpisodeNotifier implements EpisodeNotifier {
   }
 
   @override
+  Future<bool> hasPermission() async {
+    await _initialize();
+    final android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    if (android != null) return await android.areNotificationsEnabled() ?? true;
+    final ios = _plugin
+        .resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin
+        >();
+    return (await ios?.checkPermissions())?.isEnabled ?? false;
+  }
+
+  @override
   Future<bool> requestPermission() async {
     await _initialize();
     final android = _plugin
@@ -86,7 +105,8 @@ final class LocalEpisodeNotifier implements EpisodeNotifier {
     ];
     final body = single ? episodes.first.title : lines.join('\n');
     await _plugin.show(
-      id: 1,
+      // A new id each time, so an unread notification is not replaced.
+      id: (_clock().millisecondsSinceEpoch ~/ 1000) & 0x7fffffff,
       title: title,
       body: body,
       payload: _payload,

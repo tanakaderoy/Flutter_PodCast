@@ -53,4 +53,28 @@ void main() {
     expect(store.values['new_episode_notifications'], isNull);
     expect(find.textContaining('Notifications are turned off'), findsOneWidget);
   });
+
+  testWidgets('shows off once the system permission is taken away', (
+    tester,
+  ) async {
+    final (notifier, _) = await open(tester);
+    await tester.tap(find.text('New episodes'));
+    await settle(tester);
+    bool on() => tester
+        .widget<SwitchListTile>(
+          find.widgetWithText(SwitchListTile, 'New episodes'),
+        )
+        .value;
+    expect(on(), isTrue);
+
+    notifier.permitted = false;
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await settle(tester);
+    expect(on(), isFalse);
+  });
 }
