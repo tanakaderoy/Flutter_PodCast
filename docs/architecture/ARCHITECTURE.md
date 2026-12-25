@@ -224,8 +224,8 @@ CREATE TABLE episodes (
   link TEXT,
   chapters_url TEXT,
   transcripts TEXT NOT NULL DEFAULT '[]',
-  first_seen_at INTEGER NOT NULL,       -- for Inbox (#9): new = first_seen_at > subscribed_at
-  inbox_state INTEGER NOT NULL DEFAULT 0 -- 0 none, 1 new, 2 dismissed (#9)
+  first_seen_at INTEGER NOT NULL,       -- for Inbox (#9): new = found by a refresh of all shows
+  inbox_state INTEGER NOT NULL DEFAULT 0 -- 0 none, 1 new, 2 archived (#9)
 );
 CREATE INDEX episodes_feed_pub ON episodes(feed_url, published_at DESC);
 CREATE INDEX episodes_pub ON episodes(published_at DESC);
@@ -637,14 +637,19 @@ Every user-facing string lives in `lib/l10n/app_en.arb` (template) and is read t
 ## 12. Background work
 
 - **Feed refresh (#9):** `workmanager` periodic task (every 6 h; constraints: network connected, battery not low).
-  While the app process is alive the task hands the work to the app isolate through a named port
-  (`AppRefreshPort`), so only one side writes the database. Otherwise the background isolate opens its own
-  connection (`AppDatabase.open(singleInstance: false)`), composes the repositories directly (no Riverpod
-  container, no sync), refreshes followed feeds with bounded concurrency (4) and closes. Writes wait on each other
-  through `busy_timeout`. An episode is new when a refresh of all shows first stores it (`first_seen_at`); the
-  refresh sets `inbox_state` to 1 (new). Mark all as seen sets it back to 0 and Archive sets 2 (hidden from the
-  Inbox only). Optional new-episode notifications use `flutter_local_notifications` (off by default). The main isolate
-  re-queries and reloads preferences on resume, since change notifications don't cross isolates.
+  **The background task never does the work or opens the database itself.** On Android, registering the plugins in
+  WorkManager's engine makes `audio_service` bind its service, which starts the app's engine and runs `main()` in
+  the same process if it is not running. So a background run is always a full app start without a screen: Firebase,
+  downloads and the media session (with the last episode restored) come up too. The task's isolate waits for the
+  app's named port (`AppRefreshPort`, registered at the top of `bootstrap`), asks it to refresh and waits for it;
+  if no app answers it asks to be retried. There is therefore one database connection per process: a second one is
+  unsafe, because sqflite runs every connection on one Android thread, so waiting for a lock cannot succeed.
+  Do not open the database in another isolate. The refresh fetches followed feeds with bounded concurrency (4).
+  An episode is new when a refresh of all shows first stores it (`first_seen_at`); the refresh sets `inbox_state`
+  to 1 (new). Mark all as seen sets it back to 0 and Archive sets 2 (hidden from the Inbox only). Optional
+  new-episode notifications use `flutter_local_notifications` (off by default) and are shown by any refresh that
+  finishes while the app is not on screen. If storage cannot be opened at launch, `bootstrap` shows an error with
+  Retry instead of never reaching `runApp`.
 - **Downloads (#8):** `background_downloader` `FileDownloader()`; tasks keyed by `episodeId` in `task.metaData`;
   progress/status persisted to `downloads` table via `FileDownloader().updates` listener in the main isolate and
   `trackTasks()` for restart recovery. Files under `getApplicationSupportDirectory()/episodes/`. Wi-Fi only by default
@@ -719,7 +724,7 @@ Dependabot: add `directory: /packages/podcast_core` for `pub`.
 | #10 Speed / skip silence / boost | `PlaybackEngine.setSpeed/setSkipSilence/setVolumeBoost`; migration v2 `podcast_settings`. |
 | #11 Sleep timer | `SleepTimerController` in `features/player`. |
 | #12 Settings | `features/settings` + `AppPreferences`; `/settings` route exists (Account + About). |
-| #13 Auto-download/cleanup | Runs in the #9 background task + `downloads` table. |
+| #13 Auto-download/cleanup | Runs as part of the #9 refresh (in the app isolate) + `downloads` table. |
 | #14 OPML | `podcast_core/src/opml` (pure Dart, local tests) + `file_picker` ^13.6.3 / `share_plus` ^13.3.1 in that PR. |
 | #15 Timestamps/share | Show-notes link handler -> `engine.seek`; `share_plus`. |
 | #16 Chapters / #17 Transcripts | `Episode.chaptersUrl/transcripts` already parsed and stored; fetch+parse JSON chapters / SRT/VTT in `podcast_core`. |
