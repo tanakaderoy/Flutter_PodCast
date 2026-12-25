@@ -5,15 +5,18 @@ plugins {
 }
 
 // PR/preview builds: `flutter build apk --android-project-arg=preview=true`
-// installs side by side with the real app as "Podcast Preview".
+// installs side by side with the real app as "TanakaCast Preview".
 val isPreview = (project.findProperty("preview") as String?)?.toBoolean() == true
 
 android {
     namespace = "com.mazivanhanga.tanaka.pod_cast_app"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications needs 37; Flutter's default is 36.
+    compileSdk = maxOf(37, flutter.compileSdkVersion)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // Required by flutter_local_notifications.
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -27,7 +30,7 @@ android {
         if (isPreview) {
             applicationIdSuffix = ".preview"
         }
-        manifestPlaceholders["appLabel"] = if (isPreview) "Podcast Preview" else "Podcasts"
+        manifestPlaceholders["appLabel"] = if (isPreview) "TanakaCast Preview" else "TanakaCast"
     }
 
     signingConfigs {
@@ -63,6 +66,10 @@ kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
 
 flutter {

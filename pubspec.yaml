@@ -1,7 +1,7 @@
 name: pod_cast_app
 description: Offline-first podcast player.
 publish_to: 'none'
-version: 2.0.0+1
+version: 2.1.0+1
 
 environment:
   sdk: ^3.14.0
@@ -51,6 +51,8 @@ dependencies:
 
   logging: ^1.3.0
   package_info_plus: ^10.2.2
+  workmanager: ^0.10.11
+  flutter_local_notifications: ^23.2.0
 
 dev_dependencies:
   flutter_test:

@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
+import 'package:pod_cast_app/ui/components/brand_mark.dart';
 
 /// Hosts the destinations, the navigation bar/rail and the player panel.
 class AppShell extends ConsumerStatefulWidget {
@@ -39,18 +41,25 @@ class _AppShellState extends ConsumerState<AppShell> {
     // multi-window). One tree for both layouts: the branch navigators keep
     // their state because the content subtree is keyed and never re-parented.
     final wide = MediaQuery.sizeOf(context).width >= Breakpoints.medium;
+    final newCount = ref.watch(newEpisodeCountProvider).value ?? 0;
+    Widget icon(ShellDestination d, IconData data) =>
+        d.path == Routes.inbox ? _InboxIcon(data, count: newCount) : Icon(data);
     return PlayerPanelHost(
       content: navigationShell,
       rail: wide
           ? NavigationRail(
               key: const ValueKey('rail'),
+              leading: const Padding(
+                padding: EdgeInsets.symmetric(vertical: Space.md),
+                child: TanakaCastMark.badge(size: 36),
+              ),
               selectedIndex: navigationShell.currentIndex,
               onDestinationSelected: _onSelect,
               destinations: [
                 for (final d in shellDestinations)
                   NavigationRailDestination(
-                    icon: Icon(d.icon),
-                    selectedIcon: Icon(d.selectedIcon),
+                    icon: icon(d, d.icon),
+                    selectedIcon: icon(d, d.selectedIcon),
                     label: Text(d.label(context.l10n)),
                   ),
               ],
@@ -64,12 +73,31 @@ class _AppShellState extends ConsumerState<AppShell> {
               destinations: [
                 for (final d in shellDestinations)
                   NavigationDestination(
-                    icon: Icon(d.icon),
-                    selectedIcon: Icon(d.selectedIcon),
+                    icon: icon(d, d.icon),
+                    selectedIcon: icon(d, d.selectedIcon),
                     label: d.label(context.l10n),
                   ),
               ],
             ),
+    );
+  }
+}
+
+/// The Inbox icon with the number of new episodes (DESIGN_SYSTEM 7).
+class _InboxIcon extends StatelessWidget {
+  const _InboxIcon(this.icon, {required this.count});
+
+  final IconData icon;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    if (count == 0) return Icon(icon);
+    return Semantics(
+      label: context.l10n.inboxNewEpisodesCount(count),
+      child: ExcludeSemantics(
+        child: Badge.count(count: count, maxCount: 99, child: Icon(icon)),
+      ),
     );
   }
 }

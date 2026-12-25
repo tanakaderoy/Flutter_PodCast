@@ -8,6 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/app.dart';
+import 'package:pod_cast_app/app/startup_error_app.dart';
 import 'package:pod_cast_app/core/database/app_database.dart';
 import 'package:pod_cast_app/core/database/database_providers.dart';
 import 'package:pod_cast_app/core/database/table_change_bus.dart';
@@ -21,6 +22,9 @@ import 'package:pod_cast_app/features/downloads/data/background_download_engine.
 import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
 import 'package:pod_cast_app/features/downloads/data/sqflite_download_repository.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_manager.dart';
+import 'package:pod_cast_app/features/inbox/data/app_refresh_port.dart';
+import 'package:pod_cast_app/features/inbox/data/background_refresh.dart';
+import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
 import 'package:pod_cast_app/features/player/data/podcast_audio_handler.dart';
 import 'package:pod_cast_app/features/player/data/sqflite_progress_store.dart';
 import 'package:pod_cast_app/features/player/domain/progress_store.dart';
@@ -36,11 +40,15 @@ Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
   GoogleFonts.config.allowRuntimeFetching = false;
   setUpLogging();
-  final prefs = await SharedPreferencesWithCache.create(
-    cacheOptions: const SharedPreferencesWithCacheOptions(),
+  // Early, so a background refresh finds the app while it starts.
+  final refreshPort = AppRefreshPort.register();
+  final prefs = await openOrRetry(
+    () => SharedPreferencesWithCache.create(
+      cacheOptions: const SharedPreferencesWithCacheOptions(),
+    ),
   );
   final firebaseAvailable = await _initFirebase();
-  final db = await AppDatabase.open();
+  final db = await openOrRetry(AppDatabase.open);
   final bus = TableChangeBus();
   final appPrefs = AppPreferences(SharedPrefsKeyValueStore(prefs));
   AppHaptics.enabled = appPrefs.hapticFeedback;
@@ -60,6 +68,7 @@ Future<void> bootstrap() async {
   );
   downloads.onBeforeFileRemoval = (id) => leaveDownloadedFile(engine, id);
   unawaited(_startDownloads(downloads));
+  unawaited(_scheduleRefresh());
   runApp(
     ProviderScope(
       retry: (_, _) => null,
@@ -71,10 +80,33 @@ Future<void> bootstrap() async {
         playbackEngineProvider.overrideWithValue(engine),
         queueRepositoryProvider.overrideWithValue(queue),
         firebaseAvailableProvider.overrideWithValue(firebaseAvailable),
+        appRefreshPortProvider.overrideWithValue(refreshPort),
       ],
       child: const PodcastApp(),
     ),
   );
+}
+
+/// Opens something startup cannot do without. If that fails, shows why with a
+/// way to try again, so the app never stays blank.
+@visibleForTesting
+Future<T> openOrRetry<T>(Future<T> Function() open) async {
+  while (true) {
+    try {
+      return await open();
+    } on Object catch (e, s) {
+      _log.severe('Startup failed', e, s);
+      final retry = Completer<void>();
+      runApp(
+        StartupErrorApp(
+          onRetry: () {
+            if (!retry.isCompleted) retry.complete();
+          },
+        ),
+      );
+      await retry.future;
+    }
+  }
 }
 
 /// Audio session (ducking, interruptions, becoming-noisy pause) and the
@@ -109,7 +141,7 @@ Future<PodcastAudioHandler> _initAudio(
         androidNotificationChannelId:
             'com.mazivanhanga.tanaka.pod_cast_app.playback',
         androidNotificationChannelName: deviceL10n().notificationChannelName,
-        androidNotificationIcon: 'mipmap/ic_launcher',
+        androidNotificationIcon: 'drawable/ic_stat_podcast',
         androidNotificationOngoing: true,
         androidStopForegroundOnPause: true,
         // Fixed for the life of the process: the iOS lock screen shows these
@@ -133,6 +165,15 @@ Future<void> _startDownloads(DownloadManager downloads) async {
     await downloads.start();
   } on Object catch (e) {
     _log.warning('Download service unavailable', e);
+  }
+}
+
+/// A failure only means shows refresh when the app is opened.
+Future<void> _scheduleRefresh() async {
+  try {
+    await scheduleBackgroundRefresh();
+  } on Object catch (e) {
+    _log.warning('Background refresh unavailable', e);
   }
 }
 

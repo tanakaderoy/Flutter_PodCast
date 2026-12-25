@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="launch_background_color">#FF111318</color>
+    <color name="splash_mark_bg">#FF004494</color>
+    <color name="splash_mark_fg">#FFADC6FF</color>
+</resources>

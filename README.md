@@ -1,8 +1,23 @@
-# Podcasts
+# TanakaCast
 
 A free, ad-free podcast player for Android and iOS, built with Flutter.
 
 [![CI](https://github.com/tanakaderoy/Flutter_PodCast/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tanakaderoy/Flutter_PodCast/actions/workflows/ci.yml)
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/screenshots/home.jpg" width="240" alt="TanakaCast home screen with followed shows, a Featured carousel and the mini player"><br><sub>Home</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/inbox.jpg" width="240" alt="Inbox listing recent episodes from followed shows, the first one playing and downloaded"><br><sub>Inbox of new episodes</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/podcast.jpg" width="240" alt="Podcast page for Planet Money with a Following button, description and episode list"><br><sub>Podcast page and episodes</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="docs/screenshots/player.jpg" width="240" alt="Full player with episode artwork, seek bar, skip buttons and an Up next button"><br><sub>Now playing</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/up-next.jpg" width="240" alt="Up next queue showing the playing episode and two queued episodes with drag handles"><br><sub>Up next queue</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/library-dark.jpg" width="240" alt="Library grid of followed podcasts in dark theme with the mini player"><br><sub>Library in dark theme</sub></td>
+  </tr>
+</table>
 
 ## Features
 
@@ -14,12 +29,6 @@ A free, ad-free podcast player for Android and iOS, built with Flutter.
 - **Material 3 Expressive** design: light, dark and high-contrast themes, optional wallpaper colors, reduced-motion support
 
 See [docs/product/ROADMAP.md](docs/product/ROADMAP.md) for what's next.
-
-## Screenshots
-
-_Screenshots for the redesigned app are coming soon._
-
-<!-- Add images under docs/screenshots/ and reference them here. -->
 
 ## Getting started
 
@@ -63,8 +72,8 @@ Read [docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md) and
 
 | Variant | Application id | App name | How to build |
 | --- | --- | --- | --- |
-| Production | `com.mazivanhanga.tanaka.pod_cast_app` | Podcasts | `flutter build apk --release` |
-| Preview | `…pod_cast_app.preview` | Podcast Preview | `flutter build apk --release --android-project-arg=preview=true --dart-define=FLAVOR=preview` |
+| Production | `com.mazivanhanga.tanaka.pod_cast_app` | TanakaCast | `flutter build apk --release` |
+| Preview | `…pod_cast_app.preview` | TanakaCast Preview | `flutter build apk --release --android-project-arg=preview=true --dart-define=FLAVOR=preview` |
 
 The preview app installs next to the production app, so pull-request builds can be tried without replacing
 the store version. Without signing environment variables, release builds fall back to the debug key so they
@@ -74,7 +83,8 @@ still run locally.
 
 - Every pull request runs formatting, analysis, tests, a dependency vulnerability scan and builds a signed
   preview APK; a sticky PR comment links to it.
-- Every push to `main` runs the release workflow: an obfuscated, signed production build attached to a GitHub Release.
+- Work is collected on `dev`. Merging `dev` into `main` runs the release workflow: an obfuscated, signed
+  production build attached to a GitHub Release.
 
 Details: [docs/ci/CI.md](docs/ci/CI.md).
 

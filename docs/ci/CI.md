@@ -4,7 +4,7 @@ All APKs are built on GitHub Actions. Pull requests get an installable APK from 
 
 | File | What it does |
 |---|---|
-| `.github/workflows/ci.yml` | Every PR (any base branch), every push to `main`, manual runs: format check, analyze, test, **release-mode APK**, sticky PR comment with a download link |
+| `.github/workflows/ci.yml` | Every PR (any base branch), every push to `main` or `dev`, manual runs: format check, analyze, test, **release-mode APK**, sticky PR comment with a download link |
 | `.github/workflows/release.yml` | Every push to `main` and manual runs: signed universal APK published as a GitHub Release |
 | `.github/actions/flutter-setup/action.yml` | Shared setup: Java 17 (Temurin) with Gradle cache, pinned Flutter with SDK and pub cache, `pub get`, optional `build_runner`, keystore decode, versionCode |
 | `.github/workflows/labeler.yml` + `.github/labeler.yml` | Labels PRs by changed paths (actions/labeler v7). Replaces the old `label.yml`, which used labeler@v2 with no config |
@@ -26,7 +26,19 @@ The repo is **public**, so GitHub-hosted standard runners are **free with no min
 
 ## ci.yml in detail
 
-Two jobs run **in parallel** after checkout and setup: `checks` ("Analyze & test", steps 3 to 5) and `build` ("Build APK", steps 6 and 7). Wall time is the slower of the two instead of their sum. The comment job waits for both.
+A `changes` job runs first and `.github/scripts/changed_areas.sh` picks what else runs:
+
+| Changed files (whole PR, or the pushed commits) | Analyze & test | Build APK | Firestore rules |
+|---|---|---|---|
+| Docs, Markdown, root screenshots, repo metadata | skipped | skipped | skipped |
+| Only tests or `analysis_options.yaml` | runs | skipped | skipped |
+| Only `firestore.rules`, `firebase.json`, `firebase/` | skipped | skipped | runs |
+| `ci.yml` or the script itself, manual runs | runs | runs | runs |
+| Anything else | runs | runs | skipped |
+
+Mixed changes run the union. A skipped job counts as passed for required checks. When no APK is built, the PR gets no new comment.
+
+The main jobs run **in parallel** after checkout and setup: `checks` ("Analyze & test", steps 3 to 5) and `build` ("Build APK", steps 6 and 7). Wall time is the slower of the two instead of their sum. The comment job waits for both.
 
 **Caching:** the Flutter SDK and pub cache (flutter-action), plus Gradle dependencies, wrapper and the **Gradle build cache** (`setup-gradle`, with `org.gradle.caching=true` in `android/gradle.properties`). Pushes to `main` seed the cache that every PR reads; PR runs also write PR-scoped entries, so later pushes to the same PR are faster.
 
@@ -56,6 +68,7 @@ Fork PRs get no secrets and a read-only token. Their APK is signed with a debug 
 
 ## release.yml in detail
 
+- Cutting a release: open a PR from `dev` into `main`, bump `version` in `pubspec.yaml` on `dev` if needed, test the PR's preview APK, then merge it with a **merge commit**. A squash would leave `dev` and `main` diverged and drop the `Closes #` lines, which close issues once they reach `main`.
 - Triggers: push to `main` and `workflow_dispatch`. Releases queue and are never cancelled (`concurrency: release`).
 - `contents: write` is granted only to this job, so it can create the tag and release.
 - Tag: `v<pubspec version name>-b<run number>`, for example `v2.0.0-b17`. A re-run adds `.<attempt>`. Tags never collide, and the human-readable version stays in `pubspec.yaml`.
@@ -75,8 +88,8 @@ There are two apps and two keys:
 
 | | Application id | Label | Built by | Signed with (secrets) |
 |---|---|---|---|---|
-| Real app | `com.mazivanhanga.tanaka.pod_cast_app` | Podcasts | `release.yml` on `main` | Release keystore: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` |
-| Preview app | `com.mazivanhanga.tanaka.pod_cast_app.preview` | Podcast Preview | `ci.yml` (PRs and pushes) | Preview keystore: `PREVIEW_KEYSTORE_BASE64`, `PREVIEW_KEYSTORE_PASSWORD`, `PREVIEW_KEY_ALIAS`, `PREVIEW_KEY_PASSWORD` |
+| Real app | `com.mazivanhanga.tanaka.pod_cast_app` | TanakaCast | `release.yml` on `main` | Release keystore: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` |
+| Preview app | `com.mazivanhanga.tanaka.pod_cast_app.preview` | TanakaCast Preview | `ci.yml` (PRs and pushes) | Preview keystore: `PREVIEW_KEYSTORE_BASE64`, `PREVIEW_KEYSTORE_PASSWORD`, `PREVIEW_KEY_ALIAS`, `PREVIEW_KEY_PASSWORD` |
 
 PR code never sees the release key: `ci.yml` only references the `PREVIEW_*` secrets, and `release.yml` runs in the `release` environment, which is where the release secrets are meant to live (deployable from `main` only). The preview app installs **next to** the real app and updates over earlier preview builds; it never replaces the real app. The preview app has its own Firebase Android app registration (with the preview key's fingerprints); `lib/firebase_options.dart` picks it when the build has `--dart-define=FLAVOR=preview`.
 

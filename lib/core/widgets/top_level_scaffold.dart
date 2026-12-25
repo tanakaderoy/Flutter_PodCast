@@ -15,11 +15,13 @@ class TopLevelScaffold extends ConsumerStatefulWidget {
     required this.branch,
     required this.title,
     required this.body,
+    this.titleWidget,
     this.actions = const [],
   });
 
   final int branch;
   final String title;
+  final Widget? titleWidget;
   final Widget Function(BuildContext context, ScrollController controller) body;
   final List<Widget> actions;
 
@@ -49,7 +51,7 @@ class _TopLevelScaffoldState extends ConsumerState<TopLevelScaffold> {
     });
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.title),
+        title: widget.titleWidget ?? Text(widget.title),
         actions: [
           ...widget.actions,
           AccountAction(onPressed: () => context.push(Routes.settings)),

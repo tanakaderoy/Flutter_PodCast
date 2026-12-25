@@ -8,13 +8,16 @@ import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/network/http_providers.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
+import 'package:pod_cast_app/features/discover/data/charts_repository.dart';
 import 'package:pod_cast_app/features/discover/data/continue_listening_providers.dart';
 import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
+import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/queue/data/queue_providers.dart';
 
+import 'fake_chart_cache.dart';
 import 'fakes.dart';
 
 /// Pumps the full app with test overrides. Onboarding is done by default.
@@ -24,6 +27,7 @@ Future<ProviderContainer> pumpApp(
   String? initialLocation,
   KeyValueStore? store,
   FakeItunesApi? itunes,
+  FakeChartCache? chartCache,
   FakePodcastRepository? podcasts,
   FakePlaybackEngine? engine,
   FakeProgressStore? progress,
@@ -33,6 +37,8 @@ Future<ProviderContainer> pumpApp(
   FakeDownloadFiles? downloadFiles,
   FakeQueueRepository? queue,
   FakeContinueListeningRepository? continueListening,
+  FakeInboxRepository? inbox,
+  FakeEpisodeNotifier? notifier,
   Size size = const Size(412, 892),
 }) async {
   tester.view.physicalSize = size;
@@ -42,9 +48,20 @@ Future<ProviderContainer> pumpApp(
     retry: (_, _) => null,
     overrides: [
       appPreferencesProvider.overrideWithValue(
-        AppPreferences(store ?? InMemoryKeyValueStore(onboardingDone: true)),
+        AppPreferences(
+          store ??
+              InMemoryKeyValueStore(
+                onboardingDone: true,
+                // Shows were just refreshed, so opening the app fetches
+                // nothing unless a test passes its own store.
+                values: {
+                  'last_feed_refresh_at': DateTime.now().millisecondsSinceEpoch,
+                },
+              ),
+        ),
       ),
       itunesApiProvider.overrideWithValue(itunes ?? FakeItunesApi()),
+      chartCacheProvider.overrideWithValue(chartCache ?? FakeChartCache()),
       podcastRepositoryProvider.overrideWithValue(
         podcasts ?? FakePodcastRepository(),
       ),
@@ -65,6 +82,10 @@ Future<ProviderContainer> pumpApp(
       ),
       downloadFilesProvider.overrideWithValue(
         downloadFiles ?? FakeDownloadFiles(),
+      ),
+      inboxRepositoryProvider.overrideWithValue(inbox ?? FakeInboxRepository()),
+      episodeNotifierProvider.overrideWithValue(
+        notifier ?? FakeEpisodeNotifier(),
       ),
       ...overrides,
     ],

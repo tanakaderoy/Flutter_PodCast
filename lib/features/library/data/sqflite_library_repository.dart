@@ -16,14 +16,17 @@ final class SqfliteLibraryRepository implements LibraryRepository {
 
   @override
   Stream<List<Podcast>> watchSubscriptions() =>
-      _bus.watch({'podcasts'}, () async {
-        final rows = await _db.query(
-          'podcasts',
-          where: 'subscribed = 1',
-          orderBy: 'subscribed_at DESC, title COLLATE NOCASE',
-        );
-        return rows.map(PodcastMappers.podcast).toList();
-      });
+      _bus.watch({'podcasts'}, subscriptions);
+
+  @override
+  Future<List<Podcast>> subscriptions() async {
+    final rows = await _db.query(
+      'podcasts',
+      where: 'subscribed = 1',
+      orderBy: 'subscribed_at DESC, title COLLATE NOCASE',
+    );
+    return rows.map(PodcastMappers.podcast).toList();
+  }
 
   @override
   Stream<List<Podcast>> watchRecentShows({int limit = 12}) => _bus

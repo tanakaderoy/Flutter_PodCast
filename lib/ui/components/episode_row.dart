@@ -34,6 +34,22 @@ class EpisodeLoadingIcon extends StatelessWidget {
   );
 }
 
+/// The 8dp dot of an unseen episode.
+class NewDot extends StatelessWidget {
+  const NewDot({super.key});
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: Space.sm,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.podColors.newEpisode,
+        shape: BoxShape.circle,
+      ),
+    ),
+  );
+}
+
 /// Episode list row (DESIGN_SYSTEM 8.5). Pure widget: data + callbacks.
 class EpisodeRow extends StatelessWidget {
   const EpisodeRow({
@@ -48,7 +64,13 @@ class EpisodeRow extends StatelessWidget {
     this.status = EpisodePlayStatus.idle,
     this.artworkUrl,
     this.trailing,
+    this.source,
+    this.semanticActions = const {},
+    this.isNew = false,
   });
+
+  /// Shows the "new" dot before the metadata line.
+  final bool isNew;
 
   final String title;
   final String? description;
@@ -67,6 +89,12 @@ class EpisodeRow extends StatelessWidget {
   /// Extra control at the end of the row (e.g. download); keeps its own
   /// semantics and touch target.
   final Widget? trailing;
+
+  /// The show's name, read out when the list mixes shows.
+  final String? source;
+
+  /// Further screen reader actions, besides play and pause.
+  final Map<CustomSemanticsAction, VoidCallback> semanticActions;
 
   Duration _remaining(Duration d, Duration p) => p >= d ? Duration.zero : d - p;
 
@@ -120,7 +148,13 @@ class EpisodeRow extends StatelessWidget {
     };
     final meta = _metadata(context);
     final chip = _chipLabel(l10n);
-    final rowLabel = [title, if (meta.isNotEmpty) meta, chip].join(', ');
+    final rowLabel = [
+      title,
+      ?source,
+      if (isNew) l10n.inboxNewLabel,
+      if (meta.isNotEmpty) meta,
+      chip,
+    ].join(', ');
     return Semantics(
       container: true,
       button: true,
@@ -128,6 +162,7 @@ class EpisodeRow extends StatelessWidget {
       hint: l10n.episodeRowHint,
       customSemanticsActions: {
         CustomSemanticsAction(label: _actionLabel(l10n)): onPlay,
+        ...semanticActions,
       },
       child: Material(
         color: nowPlaying
@@ -158,12 +193,23 @@ class EpisodeRow extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              if (meta.isNotEmpty)
-                                Text(
-                                  meta,
-                                  style: context.text.labelMedium?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
+                              if (meta.isNotEmpty || isNew)
+                                Row(
+                                  children: [
+                                    if (isNew) ...[
+                                      const NewDot(),
+                                      const SizedBox(width: Space.sm),
+                                    ],
+                                    Flexible(
+                                      child: Text(
+                                        meta,
+                                        style: context.text.labelMedium
+                                            ?.copyWith(
+                                              color: colors.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               const SizedBox(height: Space.xs),
                               Text(
