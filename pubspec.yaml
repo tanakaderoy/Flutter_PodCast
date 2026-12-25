@@ -1,7 +1,7 @@
 name: pod_cast_app
 description: Offline-first podcast player.
 publish_to: 'none'
-version: 2.0.0+1
+version: 2.1.0+1
 
 environment:
   sdk: ^3.14.0
