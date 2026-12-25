@@ -32,8 +32,8 @@ void main() {
     final cases = <(Duration?, bool, Duration?)>[
       (null, false, null),
       (s(3), false, null),
-      (s(5), false, s(5)),
-      (s(120), false, s(120)),
+      (s(5), false, s(3)),
+      (s(120), false, s(118)),
       (s(120), true, null),
     ];
     for (final (saved, played, expected) in cases) {

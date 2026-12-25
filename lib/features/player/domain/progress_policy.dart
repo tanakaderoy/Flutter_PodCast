@@ -9,6 +9,9 @@ abstract final class ProgressPolicy {
   /// Saved positions shorter than this start from the beginning.
   static const minResume = Duration(seconds: 5);
 
+  /// How far before the saved position resuming starts, for context.
+  static const resumeRewind = Duration(seconds: 2);
+
   /// Whether an episode at [position] of [duration] is finished.
   static bool isPlayed({
     required Duration position,
@@ -23,7 +26,7 @@ abstract final class ProgressPolicy {
   /// Where to start an episode given its saved state.
   static Duration? resumeAt({required Duration? saved, required bool played}) {
     if (played || saved == null || saved < minResume) return null;
-    return saved;
+    return saved - resumeRewind;
   }
 
   /// Whether a tick at [now] should persist, given the last save time.
