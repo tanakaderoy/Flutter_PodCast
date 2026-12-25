@@ -6,6 +6,7 @@ import 'package:pod_cast_app/features/inbox/data/local_episode_notifier.dart';
 import 'package:pod_cast_app/features/inbox/data/sqflite_inbox_repository.dart';
 import 'package:pod_cast_app/features/inbox/domain/episode_notifier.dart';
 import 'package:pod_cast_app/features/inbox/domain/inbox_repository.dart';
+import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 
 final inboxRepositoryProvider = Provider<InboxRepository>(
   (ref) => SqfliteInboxRepository(
@@ -34,6 +35,12 @@ class InboxLimit extends Notifier<int> {
 
   void more() => state += kInboxPageSize;
 }
+
+/// The stored played state and position of one episode.
+final episodeStateProvider = StreamProvider.autoDispose
+    .family<EpisodeState?, String>(
+      (ref, id) => ref.watch(inboxRepositoryProvider).watchState(id),
+    );
 
 final newEpisodeCountProvider = StreamProvider<int>(
   (ref) => ref.watch(inboxRepositoryProvider).watchNewCount(),

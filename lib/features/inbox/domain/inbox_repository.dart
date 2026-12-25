@@ -64,6 +64,9 @@ final class NewEpisode {
 /// fetched, and the date of its newest episode.
 typedef FeedMark = ({bool fetched, DateTime? newest});
 
+/// One state a mark replaced and the one it wrote, for undo.
+typedef MarkUndo = ({EpisodeState? previous, EpisodeState written});
+
 /// Episodes across all followed shows.
 abstract interface class InboxRepository {
   /// The newest [limit] episodes of followed shows, newest first (undated
@@ -94,9 +97,28 @@ abstract interface class InboxRepository {
     DateTime? publishedAfter,
   });
 
-  /// Marks the episode played and returns what was stored before, for undo.
-  Future<EpisodeState?> markPlayed(Episode episode);
+  /// Marks the episode played. Returns what [undoMarks] needs.
+  Future<MarkUndo> markPlayed(Episode episode);
 
-  /// Puts back what [markPlayed] returned.
-  Future<void> restoreState(String episodeId, EpisodeState? previous);
+  /// Marks the episode unplayed, to start from the beginning. Returns what
+  /// [undoMarks] needs.
+  Future<MarkUndo> markUnplayed(Episode episode);
+
+  /// Marks played every episode of the same show published before [episode],
+  /// except [exceptId]; none when [episode] is undated. Returns what
+  /// [undoMarks] needs, by episode id, for each one it changed.
+  Future<Map<String, MarkUndo>> markOlderPlayed(
+    Episode episode, {
+    String? exceptId,
+  });
+
+  /// Puts back what each mark replaced. A state written since the mark (by
+  /// listening, say) is newer and is left alone.
+  Future<void> undoMarks(Map<String, MarkUndo> marks);
+
+  /// The stored state of one episode.
+  Future<EpisodeState?> state(String episodeId);
+
+  /// [state], then again on every change.
+  Stream<EpisodeState?> watchState(String episodeId);
 }

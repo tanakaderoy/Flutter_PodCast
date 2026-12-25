@@ -22,7 +22,9 @@ final class QueuedEpisode {
   Duration? get remaining {
     final total = episode.duration ?? state?.duration;
     if (total == null) return null;
-    final left = total - (startAt ?? Duration.zero);
+    // Counted from the saved position: the resume rewind is not time left.
+    final heard = startAt == null ? Duration.zero : state!.position;
+    final left = total - heard;
     return left.isNegative ? Duration.zero : left;
   }
 

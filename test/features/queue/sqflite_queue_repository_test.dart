@@ -71,7 +71,7 @@ void main() {
 
     final item = (await repo.items()).single;
     expect(item.podcast?.title, 'Show');
-    expect(item.startAt, const Duration(minutes: 10));
+    expect(item.startAt, const Duration(minutes: 9, seconds: 58));
     expect(item.remaining, const Duration(minutes: 20));
   });
 

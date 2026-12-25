@@ -1514,6 +1514,35 @@
       }
     }
   },
+  "episodeMarkUnplayed": "Mark unplayed",
+  "@episodeMarkUnplayed": {
+    "description": "Action that marks a played episode as not played."
+  },
+  "episodeMarkedUnplayed": "Marked as unplayed",
+  "@episodeMarkedUnplayed": {
+    "description": "Confirmation after marking an episode unplayed."
+  },
+  "episodeNotMarkedInPlayer": "Not marked: this episode is in the player",
+  "@episodeNotMarkedInPlayer": {
+    "description": "Shown when marking an episode that has just been loaded into the player."
+  },
+  "episodeMarkOlderPlayed": "Mark all older as played",
+  "@episodeMarkOlderPlayed": {
+    "description": "Action that marks every earlier episode of the same show as played."
+  },
+  "episodeMarkedOlderPlayed": "{count, plural, =1{Marked 1 older episode as played} other{Marked {count} older episodes as played}}",
+  "@episodeMarkedOlderPlayed": {
+    "description": "Confirmation after marking older episodes played.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "episodeNoOlderUnplayed": "No older unplayed episodes",
+  "@episodeNoOlderUnplayed": {
+    "description": "Shown when there is nothing older left to mark played."
+  },
   "settingsSectionNotifications": "Notifications",
   "@settingsSectionNotifications": {
     "description": "Settings section title."

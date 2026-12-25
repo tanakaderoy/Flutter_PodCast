@@ -4,14 +4,19 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:pod_cast_app/core/database/table_change_bus.dart';
 import 'package:pod_cast_app/features/player/data/podcast_audio_handler.dart';
+import 'package:pod_cast_app/features/player/data/sqflite_progress_store.dart';
 import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
+import 'package:pod_cast_app/features/podcast/data/feed_fetcher.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
+import 'package:pod_cast_app/features/podcast/data/sqflite_podcast_repository.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 import '../../helpers/fakes.dart';
+import '../../helpers/test_database.dart';
 
 class _FakeAudioPlayer implements AudioPlayer {
   // Synchronous like just_audio's.
@@ -204,6 +209,23 @@ class _FakeAudioPlayer implements AudioPlayer {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// A feed with a single 30 minute episode.
+class _OneEpisodeFeed implements FeedFetcher {
+  @override
+  Future<Result<FeedResponse>> fetch(
+    String feedUrl, {
+    String? etag,
+    String? lastModified,
+  }) async => const Ok(
+    FeedBody(
+      '<rss version="2.0"><channel><title>Show</title><item>'
+      '<title>One</title><guid>one</guid>'
+      '<enclosure url="https://cdn.test/one.mp3" type="audio/mpeg"/>'
+      '</item></channel></rss>',
+    ),
+  );
+}
+
 void main() {
   const feed = 'https://feeds.test/a.xml';
   late _FakeAudioPlayer player;
@@ -256,7 +278,8 @@ void main() {
     container.read(playerControllerProvider);
     await container.read(playerControllerProvider.notifier).restored;
 
-    const position = Duration(minutes: 42);
+    // Resuming starts a little before the saved 42:00.
+    const position = Duration(minutes: 41, seconds: 58);
     expect(player.calls, isEmpty);
     expect(handler.currentNowPlaying?.episode.id, ep.id);
     expect(handler.mediaItem.value?.id, ep.id);
@@ -855,6 +878,64 @@ void main() {
       await loading;
       expect(handler.currentSnapshot.playing, isTrue);
     });
+  });
+
+  test('play, pause, start fresh: resumes just before there (#41)', () async {
+    final db = await openTestDatabase();
+    final bus = TableChangeBus();
+    addTearDown(() async {
+      await bus.dispose();
+      await db.close();
+    });
+    final feeds = SqflitePodcastRepository(
+      db,
+      _OneEpisodeFeed(),
+      bus,
+      parse: (xml, url) async => const FeedParser().parse(xml, feedUrl: url),
+    );
+    await feeds.ensurePodcast(const Podcast(feedUrl: feed, title: 'Show'));
+    await feeds.refresh(feed);
+    final episode = (await feeds.watchEpisodes(feed).first).single.episode;
+
+    // One run of the app: its own player, handler and providers.
+    ({_FakeAudioPlayer player, ProviderContainer app}) launch() {
+      final player = _FakeAudioPlayer();
+      final progress = SqfliteProgressStore(db, bus);
+      final engine = PodcastAudioHandler(
+        progressStore: progress,
+        skipForward: () => const Duration(seconds: 30),
+        skipBack: () => const Duration(seconds: 10),
+        player: player,
+      );
+      addTearDown(engine.dispose);
+      final app = ProviderContainer.test(
+        overrides: [
+          playbackEngineProvider.overrideWithValue(engine),
+          progressStoreProvider.overrideWithValue(progress),
+          podcastRepositoryProvider.overrideWithValue(feeds),
+        ],
+      );
+      return (player: player, app: app);
+    }
+
+    final first = launch();
+    final controller = first.app.read(playerControllerProvider.notifier);
+    await controller.restored;
+    await controller.playEpisode(episode.id);
+    first.player.tick(const Duration(minutes: 4));
+    await controller.toggle();
+    await pumpEventQueue();
+
+    final second = launch();
+    final again = second.app.read(playerControllerProvider.notifier);
+    await again.restored;
+    const resumed = Duration(minutes: 3, seconds: 58);
+    final engine = second.app.read(playbackEngineProvider);
+    expect(engine.currentNowPlaying?.episode.id, episode.id);
+    expect(engine.currentSnapshot.position, resumed);
+    await again.toggle();
+    expect(second.player.position, resumed);
+    expect(second.player.playing, isTrue);
   });
 
   group('downloaded episodes (#8)', () {

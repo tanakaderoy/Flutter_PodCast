@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:pod_cast_app/core/database/table_change_bus.dart';
 import 'package:pod_cast_app/features/inbox/domain/inbox_repository.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_mappers.dart';
@@ -190,51 +190,134 @@ WHERE p.subscribed = 1 AND e.inbox_state = $_new
   }
 
   @override
-  Future<EpisodeState?> markPlayed(Episode episode) async {
-    final previous = await _db.transaction((txn) async {
-      final rows = await txn.query(
-        'episode_state',
-        where: 'episode_id = ?',
-        whereArgs: [episode.id],
+  Future<MarkUndo> markPlayed(Episode episode) => _mark(episode, played: true);
+
+  @override
+  Future<MarkUndo> markUnplayed(Episode episode) =>
+      _mark(episode, played: false);
+
+  Future<MarkUndo> _mark(Episode episode, {required bool played}) async {
+    final mark = await _db.transaction((txn) async {
+      final old = await _state(txn, episode.id);
+      final written = _marked(
+        episode.id,
+        episode.feedUrl,
+        old,
+        episode.duration,
+        played,
       );
-      final old = rows.isEmpty ? null : PodcastMappers.state(rows.first);
-      await txn.insert(
-        'episode_state',
-        PodcastMappers.stateRow(
-          EpisodeState(
-            episodeId: episode.id,
-            feedUrl: episode.feedUrl,
-            position: Duration.zero,
-            duration: old?.duration ?? episode.duration,
-            played: true,
-            // Kept as it was: marking is not listening.
-            lastPlayedAt: old?.lastPlayedAt,
-            updatedAt: _clock().toUtc(),
-          ),
-        ),
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-      return old;
+      await _putState(txn, written);
+      return (previous: old, written: written);
     });
     _bus.notify({'episode_state'});
-    return previous;
+    return mark;
   }
 
   @override
-  Future<void> restoreState(String episodeId, EpisodeState? previous) async {
-    if (previous == null) {
-      await _db.delete(
-        'episode_state',
-        where: 'episode_id = ?',
-        whereArgs: [episodeId],
+  Future<Map<String, MarkUndo>> markOlderPlayed(
+    Episode episode, {
+    String? exceptId,
+  }) async {
+    final published = episode.publishedAt;
+    if (published == null) return const {};
+    final previous = await _db.transaction((txn) async {
+      final rows = await txn.rawQuery(
+        '''
+SELECT e.id, e.feed_url, e.duration_ms,
+       s.position_ms AS s_position_ms, s.duration_ms AS s_duration_ms,
+       s.played AS s_played, s.last_played_at AS s_last_played_at,
+       s.updated_at AS s_updated_at
+FROM episodes e
+LEFT JOIN episode_state s ON s.episode_id = e.id
+WHERE e.feed_url = ? AND e.published_at < ? AND e.id != ?
+  AND IFNULL(s.played, 0) = 0
+''',
+        [episode.feedUrl, published.millisecondsSinceEpoch, exceptId ?? ''],
       );
-    } else {
-      await _db.insert(
-        'episode_state',
-        PodcastMappers.stateRow(previous),
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-    }
+      final marks = <String, MarkUndo>{};
+      for (final r in rows) {
+        final id = r['id']! as String;
+        final state = PodcastMappers.joinedState(r);
+        final ms = r['duration_ms'] as int?;
+        final written = _marked(
+          id,
+          episode.feedUrl,
+          state,
+          ms == null ? null : Duration(milliseconds: ms),
+          true,
+        );
+        await _putState(txn, written);
+        marks[id] = (previous: state, written: written);
+      }
+      return marks;
+    });
+    if (previous.isNotEmpty) _bus.notify({'episode_state'});
+    return previous;
+  }
+
+  EpisodeState _marked(
+    String id,
+    String feedUrl,
+    EpisodeState? old,
+    Duration? duration,
+    bool played,
+  ) => EpisodeState(
+    episodeId: id,
+    feedUrl: feedUrl,
+    position: Duration.zero,
+    duration: old?.duration ?? duration,
+    played: played,
+    // Kept as it was: marking is not listening.
+    lastPlayedAt: old?.lastPlayedAt,
+    updatedAt: _clock().toUtc(),
+  );
+
+  @override
+  Future<void> undoMarks(Map<String, MarkUndo> marks) async {
+    await _db.transaction((txn) async {
+      for (final MapEntry(key: id, value: mark) in marks.entries) {
+        final current = await _state(txn, id);
+        // Compared as stored: the database keeps milliseconds.
+        if (current == null ||
+            !mapEquals(
+              PodcastMappers.stateRow(current),
+              PodcastMappers.stateRow(mark.written),
+            )) {
+          continue;
+        }
+        if (mark.previous case final previous?) {
+          await _putState(txn, previous);
+        } else {
+          await txn.delete(
+            'episode_state',
+            where: 'episode_id = ?',
+            whereArgs: [id],
+          );
+        }
+      }
+    });
     _bus.notify({'episode_state'});
   }
+
+  @override
+  Future<EpisodeState?> state(String episodeId) => _state(_db, episodeId);
+
+  @override
+  Stream<EpisodeState?> watchState(String episodeId) =>
+      _bus.watch(const {'episode_state'}, () => state(episodeId)).distinct();
+
+  Future<EpisodeState?> _state(DatabaseExecutor db, String id) async {
+    final rows = await db.query(
+      'episode_state',
+      where: 'episode_id = ?',
+      whereArgs: [id],
+    );
+    return rows.isEmpty ? null : PodcastMappers.state(rows.first);
+  }
+
+  Future<void> _putState(DatabaseExecutor db, EpisodeState state) => db.insert(
+    'episode_state',
+    PodcastMappers.stateRow(state),
+    conflictAlgorithm: ConflictAlgorithm.replace,
+  );
 }

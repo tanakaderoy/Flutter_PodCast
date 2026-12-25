@@ -8,6 +8,8 @@ import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/utils/format_duration.dart';
 import 'package:pod_cast_app/core/widgets/async_value_view.dart';
 import 'package:pod_cast_app/features/downloads/presentation/download_button.dart';
+import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
+import 'package:pod_cast_app/features/inbox/presentation/played_actions.dart';
 import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/notes_providers.dart';
@@ -136,6 +138,8 @@ class _EpisodeBody extends ConsumerWidget {
           alignment: Alignment.centerLeft,
           child: DownloadButton(episode: e, labeled: true),
         ),
+        // Not for the loaded episode: the player writes its progress.
+        if (!isLoaded) _PlayedButton(episode: e),
         if (notes.text.isNotEmpty) ...[
           const SizedBox(height: Space.xl),
           ConstrainedBox(
@@ -166,6 +170,38 @@ class _EpisodeBody extends ConsumerWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _PlayedButton extends ConsumerWidget {
+  const _PlayedButton({required this.episode});
+
+  final Episode episode;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(episodeStateProvider(episode.id));
+    // Waits for the state, so the label never flips under a finger.
+    if (!state.hasValue) return const SizedBox.shrink();
+    final played = state.value?.played ?? false;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        onPressed: () => unawaited(
+          PlayedActions.of(context, ref).setPlayed(episode, played: !played),
+        ),
+        icon: Icon(
+          played
+              ? Icons.remove_done_rounded
+              : Icons.check_circle_outline_rounded,
+        ),
+        label: Text(
+          played
+              ? context.l10n.episodeMarkUnplayed
+              : context.l10n.inboxMarkPlayed,
+        ),
+      ),
     );
   }
 }
