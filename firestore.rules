@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Sync data: each signed-in user can read and write only their own
+    // subscriptions and progress. Nothing else under users/{uid} is allowed.
+    match /users/{uid}/subscriptions/{docId} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    match /users/{uid}/progress/{docId} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Legacy 2020 favorites: read-only, owner by verified email, for the
+    // one-time import.
+    match /FavPodCasts/{email}/PodCasts/{docId} {
+      allow read: if request.auth != null
+                  && request.auth.token.email == email
+                  && request.auth.token.email_verified == true;
+      allow write: if false;
+    }
+
+    // Everything else is denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

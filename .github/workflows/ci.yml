@@ -94,6 +94,23 @@ jobs:
           retention-days: 7
 
 
+  rules:
+    name: Firestore rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # ubuntu-latest ships Node and Java, which the Firestore emulator needs.
+      - name: Test firestore.rules against the emulator
+        working-directory: firebase
+        run: |
+          npm ci --ignore-scripts
+          npm test
+
   build:
     name: Build APK
     runs-on: ubuntu-latest
