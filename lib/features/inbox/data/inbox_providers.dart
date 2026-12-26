@@ -31,7 +31,11 @@ final inboxLimitProvider = NotifierProvider<InboxLimit, int>(InboxLimit.new);
 
 class InboxLimit extends Notifier<int> {
   @override
-  int build() => kInboxPageSize;
+  int build() {
+    // Each filter starts at the first page.
+    ref.watch(inboxFilterProvider);
+    return kInboxPageSize;
+  }
 
   void more() => state += kInboxPageSize;
 }
@@ -60,14 +64,14 @@ class InboxHighlight extends Notifier<Set<String>> {
   void done(String id) => state = {...state}..remove(id);
 }
 
-final inboxProvider = StreamProvider<List<InboxItem>>(
-  (ref) => ref
-      .watch(inboxRepositoryProvider)
-      .watch(limit: ref.watch(inboxLimitProvider)),
-);
-
-/// Episode filter on the Inbox screen (DESIGN_SYSTEM 11.8).
-enum InboxFilter { all, unplayed, downloaded }
+/// The Inbox under one filter. A family, so that the list of one filter is
+/// never shown under another.
+final inboxProvider = StreamProvider.autoDispose
+    .family<List<InboxItem>, InboxFilter>(
+      (ref, filter) => ref
+          .watch(inboxRepositoryProvider)
+          .watch(limit: ref.watch(inboxLimitProvider), filter: filter),
+    );
 
 final inboxFilterProvider =
     NotifierProvider<InboxFilterController, InboxFilter>(

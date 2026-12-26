@@ -13,8 +13,6 @@ import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/utils/clock.dart';
 import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
 import 'package:pod_cast_app/core/widgets/top_level_scaffold.dart';
-import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
-import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
 import 'package:pod_cast_app/features/inbox/data/feed_refresh_controller.dart';
 import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
 import 'package:pod_cast_app/features/inbox/domain/inbox_repository.dart';
@@ -113,6 +111,9 @@ class _InboxBodyState extends ConsumerState<_InboxBody>
   bool _hasAnimatedIn = false;
   bool _useEntrance = false;
 
+  /// Whether any list has arrived, so a later load is a change of filter.
+  bool _hadData = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -148,22 +149,6 @@ class _InboxBodyState extends ConsumerState<_InboxBody>
       _entrance.value = 1;
     }
   }
-
-  List<InboxItem> _applyFilter(
-    List<InboxItem> items,
-    InboxFilter filter,
-    Map<String, DownloadInfo> downloads,
-  ) => switch (filter) {
-    InboxFilter.all => items,
-    InboxFilter.unplayed => [
-      for (final item in items)
-        if (!(item.entry.state?.played ?? false)) item,
-    ],
-    InboxFilter.downloaded => [
-      for (final item in items)
-        if (downloads[item.episode.id]?.isComplete ?? false) item,
-    ],
-  };
 
   String _bucketLabel(AppLocalizations l10n, DateBucket bucket) =>
       switch (bucket) {
@@ -202,14 +187,14 @@ class _InboxBodyState extends ConsumerState<_InboxBody>
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final inbox = ref.watch(inboxProvider);
+    final filter = ref.watch(inboxFilterProvider);
+    final inbox = ref.watch(inboxProvider(filter));
     final subscriptions = ref.watch(subscriptionsProvider);
     final refresh = ref.watch(feedRefreshProvider);
     final limit = ref.watch(inboxLimitProvider);
-    final filter = ref.watch(inboxFilterProvider);
-    final downloads = ref.watch(downloadsMapProvider);
     final now = ref.watch(clockProvider)();
     final items = inbox.value ?? const <InboxItem>[];
+    _hadData = _hadData || inbox.hasValue;
 
     void retry() => unawaited(ref.read(feedRefreshProvider.notifier).refresh());
     void selectFilter(InboxFilter f) =>
@@ -219,17 +204,23 @@ class _InboxBodyState extends ConsumerState<_InboxBody>
     late final List<Widget> Function(double inset) buildBodySlivers;
 
     if (inbox.hasError && items.isEmpty) {
+      // Under a filter the chips stay, to switch back with.
+      showHeader = filter != InboxFilter.all;
       buildBodySlivers = (inset) => [
         SliverPadding(
           padding: EdgeInsets.symmetric(horizontal: inset),
           sliver: _fill(
             ErrorState(
               error: inbox.error!,
-              onRetry: () => ref.invalidate(inboxProvider),
+              onRetry: () => ref.invalidate(inboxProvider(filter)),
             ),
           ),
         ),
       ];
+    } else if (!inbox.hasValue && _hadData && subscriptions.hasValue) {
+      // A new filter's first query: keep the chips, with no skeleton flash.
+      showHeader = true;
+      buildBodySlivers = (inset) => const [];
     } else if (!inbox.hasValue || !subscriptions.hasValue) {
       _sawSkeleton = true;
       buildBodySlivers = (inset) => [
@@ -255,6 +246,7 @@ class _InboxBodyState extends ConsumerState<_InboxBody>
         ),
       ];
     } else if (items.isEmpty &&
+        filter == InboxFilter.all &&
         refresh.running &&
         refresh.lastRefreshed == null) {
       _sawSkeleton = true;
@@ -264,7 +256,9 @@ class _InboxBodyState extends ConsumerState<_InboxBody>
           sliver: _skeleton,
         ),
       ];
-    } else if (items.isEmpty && refresh.failure != null) {
+    } else if (items.isEmpty &&
+        filter == InboxFilter.all &&
+        refresh.failure != null) {
       _markAnimatedIn(animate: false);
       buildBodySlivers = (inset) => [
         SliverPadding(
@@ -272,25 +266,9 @@ class _InboxBodyState extends ConsumerState<_InboxBody>
           sliver: _fill(ErrorState(error: refresh.failure!, onRetry: retry)),
         ),
       ];
-    } else if (filter == InboxFilter.downloaded &&
-        !downloads.hasValue &&
-        items.isNotEmpty) {
-      showHeader = true;
-      _sawSkeleton = true;
-      buildBodySlivers = (inset) => [
-        SliverPadding(
-          padding: EdgeInsets.symmetric(horizontal: inset),
-          sliver: _skeleton,
-        ),
-      ];
     } else {
       showHeader = true;
-      final filtered = _applyFilter(
-        items,
-        filter,
-        downloads.value ?? const <String, DownloadInfo>{},
-      );
-      if (filtered.isEmpty) {
+      if (items.isEmpty) {
         _markAnimatedIn(animate: false);
         buildBodySlivers = (inset) => [
           SliverPadding(
@@ -307,7 +285,7 @@ class _InboxBodyState extends ConsumerState<_InboxBody>
       } else {
         _markAnimatedIn(animate: _sawSkeleton);
         final sections = groupByDateBucket(
-          filtered,
+          items,
           dateOf: (item) => item.episode.publishedAt,
           now: now,
         );
@@ -319,6 +297,7 @@ class _InboxBodyState extends ConsumerState<_InboxBody>
             final sectionItems = section.items;
             slivers.add(
               SliverPadding(
+                key: ValueKey(section.bucket),
                 padding: EdgeInsets.symmetric(horizontal: inset),
                 sliver: SliverMainAxisGroup(
                   slivers: [
@@ -344,7 +323,7 @@ class _InboxBodyState extends ConsumerState<_InboxBody>
                       itemBuilder: (context, i) {
                         final item = sectionItems[i];
                         final globalIndex = sectionStart + i;
-                        if (globalIndex == filtered.length - 1 &&
+                        if (globalIndex == items.length - 1 &&
                             items.length == limit) {
                           WidgetsBinding.instance.addPostFrameCallback((_) {
                             if (context.mounted &&
@@ -570,8 +549,9 @@ class _StaggeredEntranceState extends State<_StaggeredEntrance> {
 
   @override
   Widget build(BuildContext context) {
-    final curved = _curved;
-    if (curved == null) return widget.child;
+    // Rows that don't animate get the same wrappers: a different tree would
+    // drop the row's state when it moves past the first few.
+    final curved = _curved ?? kAlwaysCompleteAnimation;
     return FadeTransition(
       opacity: curved,
       child: AnimatedBuilder(

@@ -756,9 +756,13 @@ class FakeInboxRepository implements InboxRepository {
   final fresh = <String>{};
   final archived = <String>{};
 
-  List<InboxItem> _read(int limit) => [
+  List<InboxItem> _read(int limit, InboxFilter filter) => [
     for (final i
-        in _items.where((i) => !archived.contains(i.episode.id)).take(limit))
+        in _items
+            .where(
+              (i) => !archived.contains(i.episode.id) && _matches(i, filter),
+            )
+            .take(limit))
       InboxItem(
         EpisodeWithState(i.episode, states[i.episode.id]),
         podcastTitle: i.podcastTitle,
@@ -806,8 +810,40 @@ class FakeInboxRepository implements InboxRepository {
   }
 
   @override
-  Stream<List<InboxItem>> watch({required int limit}) =>
-      currentThen(() => _read(limit), _changes.stream.map((_) => _read(limit)));
+  Stream<List<InboxItem>> watch({
+    required int limit,
+    InboxFilter filter = InboxFilter.all,
+  }) {
+    watchCalls.add((filter, limit));
+    List<InboxItem> read() => _read(limit, filter);
+    return currentThen(
+      read,
+      Stream<void>.multi((out) {
+        final subs = [
+          _changes.stream.listen(out.addSync),
+          ?downloads?._changes.stream.listen(out.addSync),
+        ];
+        out.onCancel = () async {
+          for (final sub in subs) {
+            await sub.cancel();
+          }
+        };
+      }).map((_) => read()),
+    );
+  }
+
+  /// The filter and limit of each [watch] call.
+  final watchCalls = <(InboxFilter, int)>[];
+
+  /// Where the Downloaded filter looks.
+  FakeDownloadRepository? downloads;
+
+  bool _matches(InboxItem i, InboxFilter filter) => switch (filter) {
+    InboxFilter.all => true,
+    InboxFilter.unplayed => !(states[i.episode.id]?.played ?? false),
+    InboxFilter.downloaded =>
+      downloads?.rows[i.episode.id]?.isComplete ?? false,
+  };
 
   @override
   Future<FeedMark> mark(String feedUrl) async =>

@@ -191,6 +191,66 @@ void main() {
     });
   });
 
+  group('Inbox filters beyond the first page', () {
+    const count = kInboxPageSize * 3;
+    // Newest first, all from today.
+    List<Episode> many() => [
+      for (var i = 1; i <= count; i++)
+        _datedEpisode(
+          i,
+          DateTime(2026, 6, 15, 13).subtract(Duration(seconds: i)),
+        ),
+    ];
+
+    testWidgets('a match older than the first page appears, without paging', (
+      tester,
+    ) async {
+      final episodes = many();
+      const old = kInboxPageSize + 50;
+      final inbox = FakeInboxRepository()
+        ..items = [for (final e in episodes) _item(e)];
+      final downloads = FakeDownloadRepository()
+        ..rows[episodes[old - 1].id] = DownloadInfo(
+          episodeId: episodes[old - 1].id,
+          status: DownloadStatus.complete,
+          updatedAt: _now,
+        );
+
+      await _open(tester, inbox: inbox, downloads: downloads);
+      await tester.tap(find.widgetWithText(FilterChip, 'Downloaded'));
+      await settle(tester);
+
+      expect(find.text('Episode $old'), findsOneWidget);
+      expect(find.text('No downloaded episodes'), findsNothing);
+      expect(inbox.watchCalls.where((c) => c.$1 == InboxFilter.downloaded), [
+        (InboxFilter.downloaded, kInboxPageSize),
+      ]);
+    });
+
+    testWidgets('a new filter starts again at the first page', (tester) async {
+      final inbox = FakeInboxRepository()
+        ..items = [for (final e in many()) _item(e)];
+      final container = await pumpApp(
+        tester,
+        initialLocation: '/inbox',
+        inbox: inbox,
+        library: await _following(),
+        overrides: [clockProvider.overrideWithValue(() => _now)],
+      );
+      await settle(tester);
+      container.read(inboxLimitProvider.notifier).more();
+      await settle(tester);
+      expect(inbox.watchCalls.last, (InboxFilter.all, kInboxPageSize * 2));
+
+      for (final label in ['Unplayed', 'All']) {
+        await tester.tap(find.widgetWithText(FilterChip, label));
+        await settle(tester);
+        expect(container.read(inboxLimitProvider), kInboxPageSize);
+        expect(inbox.watchCalls.last.$2, kInboxPageSize);
+      }
+    });
+  });
+
   group('Inbox date grouping and sticky headers', () {
     testWidgets('groups episodes under Today, This week, and Earlier', (
       tester,
@@ -329,7 +389,11 @@ void main() {
         library: await _following(),
         overrides: [
           clockProvider.overrideWithValue(() => _now),
-          inboxProvider.overrideWith((_) => controller.stream),
+          inboxProvider.overrideWith(
+            (_, filter) => filter == InboxFilter.all
+                ? controller.stream
+                : Stream.value(items),
+          ),
         ],
         store: InMemoryKeyValueStore(
           onboardingDone: true,
@@ -346,8 +410,7 @@ void main() {
       // At t = 0, items 1..8 start hidden while items 9..10 appear immediately.
       expect(fadeForEpisode(tester, 'Episode 1').opacity.value, 0.0);
       expect(fadeForEpisode(tester, 'Episode 5').opacity.value, 0.0);
-      expect(find.text('Episode 9'), findsOneWidget);
-      expect(listFadeForEpisode('Episode 9'), findsNothing);
+      expect(fadeForEpisode(tester, 'Episode 9').opacity.value, 1.0);
 
       // Mid-entrance: earlier items are further along than later staggered items.
       await tester.pump(const Duration(milliseconds: 220));
@@ -363,6 +426,7 @@ void main() {
 
       // Switching filters does not replay the entrance animation.
       await tester.tap(find.widgetWithText(FilterChip, 'Unplayed'));
+      await tester.pump();
       await tester.pump();
       expect(fadeForEpisode(tester, 'Episode 1').opacity.value, 1.0);
     });
@@ -385,7 +449,7 @@ void main() {
         library: await _following(),
         overrides: [
           clockProvider.overrideWithValue(() => _now),
-          inboxProvider.overrideWith((_) => controller.stream),
+          inboxProvider.overrideWith((_, _) => controller.stream),
         ],
         store: InMemoryKeyValueStore(
           onboardingDone: true,
@@ -398,9 +462,9 @@ void main() {
       controller.add(items);
       await tester.pump();
 
-      // Appears immediately without a staggered FadeTransition wrapper.
+      // Appears immediately, fully opaque.
       expect(find.text('Episode 1'), findsOneWidget);
-      expect(listFadeForEpisode('Episode 1'), findsNothing);
+      expect(fadeForEpisode(tester, 'Episode 1').opacity.value, 1.0);
     });
   });
 }
