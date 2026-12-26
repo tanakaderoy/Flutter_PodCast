@@ -90,6 +90,19 @@ void main() {
     expect(log, [heavyHaptic]);
   });
 
+  testWidgets('download and cancel from the actions sheet', (tester) async {
+    await openShow(tester);
+    final log = recordHaptics(tester);
+    for (final action in ['Download', 'Cancel download']) {
+      await tester.longPress(find.byType(EpisodeRow));
+      await settle(tester);
+      log.clear();
+      await tester.tap(find.widgetWithText(ListTile, action));
+      await settle(tester);
+      expect(log, [clickHaptic], reason: action);
+    }
+  });
+
   testWidgets('play chip and tabs', (tester) async {
     await openShow(tester);
     final log = recordHaptics(tester);

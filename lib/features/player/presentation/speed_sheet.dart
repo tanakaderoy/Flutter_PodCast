@@ -11,6 +11,7 @@ import 'package:pod_cast_app/core/theme/typography.dart';
 import 'package:pod_cast_app/features/player/presentation/audio_effect_switches.dart';
 import 'package:pod_cast_app/features/player/presentation/speed_providers.dart';
 import 'package:pod_cast_app/features/settings/presentation/format_playback_speed.dart';
+import 'package:pod_cast_app/ui/components/haptic_controls.dart';
 
 /// Opens the playback speed picker: for the show at [feedUrl], with a choice
 /// between its own speed and the default, or for the default alone.
@@ -61,7 +62,6 @@ class _SpeedSheetState extends ConsumerState<_SpeedSheet> {
   }
 
   void _pickScope({required bool own, required double current}) {
-    unawaited(AppHaptics.selectionClick());
     if (own) return _pick(current, own: true);
     setState(() {
       _pickedSpeed = ref.read(playbackSettingsProvider).playbackSpeed;
@@ -110,14 +110,20 @@ class _SpeedSheetState extends ConsumerState<_SpeedSheet> {
                     ),
                   ),
                 ),
-                if ((speed - 1.0).abs() > 0.001)
-                  TextButton(
+                // Keeps its space, so nothing below moves when it appears.
+                Visibility(
+                  maintainSize: true,
+                  maintainAnimation: true,
+                  maintainState: true,
+                  visible: (speed - 1.0).abs() > 0.001,
+                  child: TextButton(
                     onPressed: () {
-                      unawaited(AppHaptics.selectionClick());
+                      unawaited(AppHaptics.tap());
                       _pick(1, own: own);
                     },
                     child: Text(l10n.settingsResetAction),
                   ),
+                ),
               ],
             ),
             const SizedBox(height: Space.md),
@@ -146,7 +152,7 @@ class _SpeedSheetState extends ConsumerState<_SpeedSheet> {
                               kPlaybackSpeedStep)
                           .round(),
                   semanticFormatterCallback: label,
-                  onChangeStart: (_) => unawaited(AppHaptics.selectionClick()),
+                  onChangeStart: (_) => unawaited(AppHaptics.tick()),
                   onChanged: (value) => _pick(value, own: own),
                 ),
               ),
@@ -158,22 +164,20 @@ class _SpeedSheetState extends ConsumerState<_SpeedSheet> {
               alignment: WrapAlignment.center,
               children: [
                 for (final preset in kPlaybackSpeedPresets)
-                  ChoiceChip(
+                  HapticChoiceChip(
                     label: Text(
                       label(preset),
                       style: const TextStyle(fontFeatures: tabular),
                     ),
                     selected: (speed - preset).abs() < 0.001,
-                    onSelected: (_) {
-                      unawaited(AppHaptics.selectionClick());
-                      _pick(preset, own: own);
-                    },
+                    onSelected: (_) => _pick(preset, own: own),
                   ),
               ],
             ),
             if (feedUrl != null) ...[
               const SizedBox(height: Space.xl),
-              SegmentedButton<bool>(
+              HapticSegmentedButton<bool>(
+                showSelectedIcon: false,
                 segments: [
                   ButtonSegment(value: true, label: Text(l10n.speedScopeShow)),
                   ButtonSegment(value: false, label: Text(l10n.speedScopeAll)),
@@ -183,18 +187,35 @@ class _SpeedSheetState extends ConsumerState<_SpeedSheet> {
                     _pickScope(own: selected.single, current: speed),
               ),
               const SizedBox(height: Space.sm),
-              Text(
-                own ? l10n.speedScopeShowHint : l10n.speedScopeAllHint,
-                textAlign: TextAlign.center,
-                style: context.text.bodySmall?.copyWith(
-                  color: context.colors.onSurfaceVariant,
-                ),
+              // Both take up space, so the sheet keeps its height.
+              Stack(
+                alignment: Alignment.topCenter,
+                children: [
+                  for (final show in [true, false])
+                    Visibility(
+                      maintainSize: true,
+                      maintainAnimation: true,
+                      maintainState: true,
+                      visible: own == show,
+                      child: Text(
+                        show ? l10n.speedScopeShowHint : l10n.speedScopeAllHint,
+                        textAlign: TextAlign.center,
+                        style: context.text.bodySmall?.copyWith(
+                          color: context.colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ],
             if (effects) ...[
               const SizedBox(height: Space.md),
-              const SkipSilenceSwitch(contentPadding: EdgeInsets.zero),
-              const VolumeBoostSwitch(contentPadding: EdgeInsets.zero),
+              ListTileTheme.merge(
+                contentPadding: EdgeInsets.zero,
+                child: const Column(
+                  children: [SkipSilenceSwitch(), VolumeBoostSwitch()],
+                ),
+              ),
             ],
             const SizedBox(height: Space.xl),
             FilledButton(

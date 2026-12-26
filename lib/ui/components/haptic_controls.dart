@@ -160,7 +160,8 @@ class HapticFilterChip extends StatelessWidget {
   );
 }
 
-/// A [ChoiceChip]: silent if already [selected].
+/// A [ChoiceChip]: silent if already [selected]. Selecting one only changes
+/// its colors: a checkmark would make it wider and move its neighbours.
 class HapticChoiceChip extends StatelessWidget {
   const HapticChoiceChip({
     super.key,
@@ -175,6 +176,7 @@ class HapticChoiceChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ChoiceChip(
+    showCheckmark: false,
     label: label,
     selected: selected,
     onSelected: (v) {
