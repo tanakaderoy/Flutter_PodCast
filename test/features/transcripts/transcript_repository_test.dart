@@ -109,6 +109,56 @@ void main() {
     expect((await load()).single, isA<Err<Transcript>>());
   });
 
+  test('a saved file is not read again to save it for offline', () async {
+    await load();
+    await dir.list().forEach((f) => (f as File).writeAsStringSync('{'));
+
+    await repo.saveForOffline(_source());
+
+    expect(api.calls, 1);
+  });
+
+  test('a fallback to a lesser file keeps the better copy', () async {
+    const both = TranscriptSource(
+      episodeId: 'e',
+      refs: [
+        TranscriptRef(url: 'https://feeds.test/1.vtt', type: 'text/vtt'),
+        TranscriptRef(url: 'https://feeds.test/1.txt', type: 'text/plain'),
+      ],
+    );
+    await load(both);
+    now = now.add(const Duration(days: 2));
+    api.result = const Ok(
+      Transcript(format: TranscriptFormat.plainText, plainText: 'worse'),
+    );
+
+    final results = await load(both);
+
+    expect(results.single.valueOrNull, _transcript('first'));
+    api.result = const Err(ParseFailure('offline'));
+    expect((await load(both)).single.valueOrNull, _transcript('first'));
+  });
+
+  test('a lesser format replaces one the feed no longer has', () async {
+    await load();
+    const plain = Transcript(
+      format: TranscriptFormat.plainText,
+      plainText: 'only text now',
+    );
+    api.result = const Ok(plain);
+
+    final results = await load(
+      const TranscriptSource(
+        episodeId: 'e',
+        refs: [
+          TranscriptRef(url: 'https://feeds.test/1.txt', type: 'text/plain'),
+        ],
+      ),
+    );
+
+    expect(results.last.valueOrNull, plain);
+  });
+
   test('saving for offline fetches once', () async {
     await repo.saveForOffline(_source());
     await repo.saveForOffline(_source());

@@ -54,6 +54,8 @@ final class FileTranscriptRepository implements TranscriptRepository {
     final fetched = await _fetch(source);
     switch (fetched) {
       case Ok(:final value):
+        // A file that failed for now must not cost the better copy.
+        if (saved != null && _isWorse(value, saved.transcript, source)) return;
         await _write(source, value, now);
         if (value != saved?.transcript) yield fetched;
       case Err():
@@ -63,7 +65,8 @@ final class FileTranscriptRepository implements TranscriptRepository {
 
   @override
   Future<void> saveForOffline(TranscriptSource source) async {
-    if (await _read(source.episodeId) != null) return;
+    // Only that it is there: decoding every saved file at each launch is slow.
+    if (await (await _file(source.episodeId)).exists()) return;
     final fetched = await _fetch(source);
     if (fetched case Ok(:final value)) {
       await _write(source, value, _clock());
@@ -72,6 +75,26 @@ final class FileTranscriptRepository implements TranscriptRepository {
 
   Future<Result<Transcript>> _fetch(TranscriptSource source) =>
       _api.fetchPreferred(source.refs, preferredLanguage: source.language);
+
+  /// Whether [fetched] came from a lower-ranked file than [saved], while the
+  /// feed still offers one like [saved].
+  static bool _isWorse(
+    Transcript fetched,
+    Transcript saved,
+    TranscriptSource source,
+  ) {
+    final ranked = rankTranscriptRefs(
+      source.refs,
+      preferredLanguage: source.language,
+    );
+    int rank(Transcript t) => ranked.indexWhere(
+      (r) =>
+          classifyTranscriptFormat(r.type, url: r.url) == t.format &&
+          (r.language?.trim() ?? '') == (t.language ?? ''),
+    );
+    final kept = rank(saved);
+    return kept >= 0 && rank(fetched) > kept;
+  }
 
   static String _refsKey(TranscriptSource source) =>
       jsonEncode([source.language, for (final r in source.refs) r.url]);

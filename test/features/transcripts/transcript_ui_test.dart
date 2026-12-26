@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
@@ -37,10 +39,15 @@ class _Repository implements TranscriptRepository {
   int calls = 0;
   final saved = <String>[];
 
+  /// Newer copies, as a background refresh delivers them.
+  // ignore: close_sinks, nothing to release in a test.
+  final refreshes = StreamController<Result<Transcript>>.broadcast();
+
   @override
-  Stream<Result<Transcript>> transcript(TranscriptSource source) {
+  Stream<Result<Transcript>> transcript(TranscriptSource source) async* {
     calls++;
-    return Stream.value(result);
+    yield result;
+    yield* refreshes.stream;
   }
 
   @override
@@ -189,6 +196,124 @@ void main() {
     await tester.tap(find.byTooltip('Clear search'));
     await settle(tester);
     expect(find.byTooltip('Next match'), findsNothing);
+  });
+
+  /// [_timed] with [added] new cues before it and corrected last words.
+  Transcript corrected(int added) => Transcript(
+    format: TranscriptFormat.vtt,
+    cues: [
+      for (var i = 0; i < added; i++)
+        TranscriptCue(
+          start: Duration(milliseconds: i),
+          text: 'Added $i',
+        ),
+      ..._timed.cues.take(39),
+      _timed.cues.last.copyWith(text: 'Corrected'),
+    ],
+  );
+
+  for (final added in const [0, 3]) {
+    testWidgets('a refresh adding $added lines leaves the reader in place', (
+      tester,
+    ) async {
+      final repository = _Repository(Ok(_timed));
+      final engine = await _play(tester, repository);
+      await _openTranscript(tester);
+      await tester.drag(find.text('Line number 5'), const Offset(0, -700));
+      await settle(tester);
+      final line = find.text('Line number 14');
+      final before = tester.getTopLeft(line);
+
+      repository.refreshes.add(Ok(corrected(added)));
+      await settle(tester);
+      await settle(tester);
+
+      expect(tester.getTopLeft(line), before);
+      expect(find.text('Back to current'), findsOneWidget);
+      await _moveTo(tester, engine, const Duration(seconds: 15));
+      expect(tester.getTopLeft(line), before);
+    });
+  }
+
+  testWidgets('a refresh during a search does not jump to the match', (
+    tester,
+  ) async {
+    final repository = _Repository(Ok(_timed));
+    await _play(tester, repository);
+    await _openTranscript(tester);
+    await tester.enterText(find.byType(TextField), 'number 2');
+    await settle(tester);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
+    await settle(tester);
+    final line = find.text('Line number 14', findRichText: true);
+    final before = tester.getTopLeft(line);
+
+    repository.refreshes.add(Ok(corrected(0)));
+    await settle(tester);
+    await settle(tester);
+
+    expect(tester.getTopLeft(line), before);
+  });
+
+  testWidgets('next returns to the only match', (tester) async {
+    await _play(tester, _Repository(Ok(_timed)));
+    await _openTranscript(tester);
+    await tester.enterText(find.byType(TextField), 'number 17');
+    await settle(tester);
+    await settle(tester);
+    final match = find.text('Line number 17', findRichText: true);
+    expect(match, findsOneWidget);
+
+    await tester.drag(match, const Offset(0, -3000));
+    await settle(tester);
+    expect(match, findsNothing);
+    await tester.tap(find.byTooltip('Next match'));
+    await settle(tester);
+    await settle(tester);
+
+    expect(match, findsOneWidget);
+  });
+
+  test('splitting a long text without spaces is fast', () {
+    final transcript = Transcript(
+      format: TranscriptFormat.plainText,
+      plainText: 'x' * 2000000,
+    );
+    final watch = Stopwatch()..start();
+
+    final lines = transcriptLines(transcript);
+
+    expect(lines.length, 4000);
+    // Searching back through the whole text each time takes many seconds.
+    expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
+  });
+
+  testWidgets('with Wi-Fi only on, saving waits for Wi-Fi', (tester) async {
+    final downloads = FakeDownloadRepository();
+    final episode = testEpisode('f', 1).copyWith(transcripts: _refs);
+    downloads.entryEpisodes[episode.id] = episode;
+    downloads.rows[episode.id] = DownloadInfo(
+      episodeId: episode.id,
+      status: DownloadStatus.complete,
+      updatedAt: DateTime.utc(2026),
+    );
+    final repository = _Repository(Ok(_timed));
+    final network = FakeNetworkStatus()..unmetered = false;
+    await pumpApp(
+      tester,
+      downloads: downloads,
+      network: network,
+      overrides: [transcriptRepositoryProvider.overrideWithValue(repository)],
+    );
+    await settle(tester);
+    expect(repository.saved, isEmpty);
+
+    network.connect(unmetered: true);
+    await settle(tester);
+    network.connect(unmetered: true);
+    await settle(tester);
+
+    expect(repository.saved, [episode.id]);
   });
 
   testWidgets('static text is shown without follow', (tester) async {

@@ -28,6 +28,9 @@ class _TranscriptScreenState extends ConsumerState<TranscriptScreen> {
   String _query = '';
   int _current = 0;
 
+  /// Counts the times the reader asked to see a match.
+  int _request = 0;
+
   @override
   void dispose() {
     _search.dispose();
@@ -39,18 +42,23 @@ class _TranscriptScreenState extends ConsumerState<TranscriptScreen> {
     _transcript = transcript;
     _lines = transcriptLines(transcript);
     _matches = searchLines(_lines, _query);
-    _current = 0;
+    // A newer copy of the text: stay on the same hit, without scrolling.
+    if (_current >= _matches.length) _current = 0;
   }
 
   void _onQuery(String query) => setState(() {
     _query = query;
     _matches = searchLines(_lines, query);
     _current = 0;
+    _request++;
   });
 
   void _step(int by) {
     if (_matches.isEmpty) return;
-    setState(() => _current = (_current + by) % _matches.length);
+    setState(() {
+      _current = (_current + by) % _matches.length;
+      _request++;
+    });
   }
 
   @override
@@ -86,6 +94,7 @@ class _TranscriptScreenState extends ConsumerState<TranscriptScreen> {
         lines: _lines,
         matches: _matches,
         currentMatch: _current,
+        matchRequest: _request,
       );
     } else {
       body = EmptyState(

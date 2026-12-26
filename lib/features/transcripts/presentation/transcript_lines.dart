@@ -36,7 +36,10 @@ List<TranscriptLine> transcriptLines(Transcript transcript) {
 Iterable<String> _split(String paragraph) sync* {
   var from = 0;
   while (paragraph.length - from > _maxParagraph) {
-    var cut = paragraph.lastIndexOf(' ', from + _maxParagraph);
+    // Only the window is searched: looking back through the whole paragraph
+    // takes quadratic time on text without spaces.
+    final window = paragraph.substring(from, from + _maxParagraph + 1);
+    var cut = from + window.lastIndexOf(' ');
     if (cut <= from) {
       cut = from + _maxParagraph;
       // Not between the halves of a surrogate pair.
@@ -46,6 +49,28 @@ Iterable<String> _split(String paragraph) sync* {
     from = paragraph[cut] == ' ' ? cut + 1 : cut;
   }
   if (from < paragraph.length) yield paragraph.substring(from);
+}
+
+/// The row of [lines] that stands for [line], which was row [index] of an
+/// older copy: the nearest one with the same text, else the one playing then.
+int sameLineIn(List<TranscriptLine> lines, TranscriptLine line, int index) {
+  int? same;
+  for (var i = 0; i < lines.length; i++) {
+    if (lines[i].text == line.text &&
+        (same == null || (i - index).abs() < (same - index).abs())) {
+      same = i;
+    }
+  }
+  if (same != null) return same;
+  final start = line.start;
+  if (start != null) {
+    final playing = lines.lastIndexWhere((l) {
+      final other = l.start;
+      return other != null && other <= start;
+    });
+    if (playing >= 0) return playing;
+  }
+  return index < lines.length ? index : lines.length - 1;
 }
 
 /// Every case-insensitive occurrence of [query] in [lines], in reading order.

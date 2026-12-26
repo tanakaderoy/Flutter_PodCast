@@ -26,6 +26,7 @@ class TranscriptView extends ConsumerStatefulWidget {
     required this.lines,
     this.matches = const [],
     this.currentMatch = 0,
+    this.matchRequest = 0,
   });
 
   final Transcript transcript;
@@ -33,9 +34,12 @@ class TranscriptView extends ConsumerStatefulWidget {
   /// [transcriptLines] of [transcript].
   final List<TranscriptLine> lines;
 
-  /// Search hits to mark; the one at [currentMatch] is scrolled to.
+  /// Search hits to mark, with the one at [currentMatch] standing out.
   final List<TranscriptMatch> matches;
   final int currentMatch;
+
+  /// A new value scrolls to the current hit, also when it is the same one.
+  final int matchRequest;
 
   @override
   ConsumerState<TranscriptView> createState() => _TranscriptViewState();
@@ -74,16 +78,9 @@ class _TranscriptViewState extends ConsumerState<TranscriptView> {
   @override
   void didUpdateWidget(TranscriptView old) {
     super.didUpdateWidget(old);
-    if (old.transcript != widget.transcript) {
-      _anchor = 0;
-      _layout++;
-      _following = true;
-    }
+    if (!identical(old.transcript, widget.transcript)) _keepPlace(old.lines);
     final match = _match;
-    final oldMatch = old.currentMatch < old.matches.length
-        ? old.matches[old.currentMatch]
-        : null;
-    if (match != null && match != oldMatch) {
+    if (match != null && widget.matchRequest != old.matchRequest) {
       // Playback must not pull the list away from what was searched for.
       _following = false;
       _scrollTo(
@@ -91,6 +88,30 @@ class _TranscriptViewState extends ConsumerState<TranscriptView> {
         alignment: match.start / widget.lines[match.line].text.length,
       );
     }
+  }
+
+  /// Keeps the reader where they are when a newer copy of the text replaces
+  /// [oldLines]: the list is laid out again from the line at the top, at the
+  /// same height.
+  void _keepPlace(List<TranscriptLine> oldLines) {
+    if (!_controller.hasClients) return;
+    final viewport = context.findRenderObject();
+    int? top;
+    var height = 0.0;
+    for (final MapEntry(key: index, value: row) in _rows.entries) {
+      final box = row.findRenderObject();
+      if (box is! RenderBox || !box.hasSize || index >= oldLines.length) {
+        continue;
+      }
+      final y = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
+      if (y + box.size.height > 0 && (top == null || index < top)) {
+        top = index;
+        height = y;
+      }
+    }
+    if (top == null) return;
+    _anchor = sameLineIn(widget.lines, oldLines[top], top);
+    _controller.position.correctPixels(-height);
   }
 
   @override
