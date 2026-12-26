@@ -3,7 +3,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
@@ -21,6 +23,7 @@ import 'package:pod_cast_app/features/podcast/presentation/share_button.dart';
 import 'package:pod_cast_app/features/queue/presentation/queue_button.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
+import 'package:podcast_core/podcast_core.dart';
 
 /// Height of the bar holding the collapse button.
 const _topBarHeight = kToolbarHeight;
@@ -200,6 +203,91 @@ class _Artwork extends StatelessWidget {
   }
 }
 
+/// The episode title and show name. Tapping either closes the player and
+/// opens the show.
+class _ShowLink extends StatelessWidget {
+  const _ShowLink({
+    required this.now,
+    required this.titleMaxLines,
+    this.subtitleMaxLines,
+  });
+
+  final NowPlaying now;
+  final int titleMaxLines;
+  final int? subtitleMaxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        onTapHint: context.l10n.playerOpenShowHint,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(Radii.md),
+          onTap: () => _openShow(context, now.episode.feedUrl),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minWidth: double.infinity,
+              minHeight: Sizes.minTouch,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    now.title,
+                    textAlign: TextAlign.center,
+                    maxLines: titleMaxLines,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.text.titleLarge,
+                  ),
+                ),
+                if (now.subtitle.isNotEmpty) ...[
+                  const SizedBox(height: Space.xs),
+                  Text(
+                    now.subtitle,
+                    textAlign: TextAlign.center,
+                    maxLines: subtitleMaxLines,
+                    overflow: subtitleMaxLines == null
+                        ? null
+                        : TextOverflow.ellipsis,
+                    style: context.text.bodyMedium?.copyWith(
+                      color: context.colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Collapses the panel and shows [feedUrl]'s podcast screen on the current
+/// tab, so back returns to the page that was under the player. Nothing is
+/// pushed if that show is already on top.
+void _openShow(BuildContext context, String feedUrl) {
+  PlayerPanelScope.maybeOf(context)?.handle.collapse();
+  final router = GoRouter.of(context);
+  final config = router.routerDelegate.currentConfiguration;
+  // A pushed page's location is not in `config.uri`.
+  final top = config.last;
+  final uri = top is ImperativeRouteMatch ? top.matches.uri : config.uri;
+  final tab = '/${uri.pathSegments.firstOrNull}';
+  final base = shellDestinations.any((d) => d.path == tab) ? tab : Routes.home;
+  final shown =
+      uri.path == '$base${Routes.podcastPath}' &&
+      SafeUrl.canonicalFeedUrl(uri.queryParameters['feedUrl'] ?? '') ==
+          SafeUrl.canonicalFeedUrl(feedUrl);
+  if (!shown) {
+    unawaited(router.push(Routes.podcast(feedUrl, base: base)));
+  }
+}
+
 /// Keeps drags that start on [child] from collapsing the panel.
 class _BlockPanelDrag extends StatelessWidget {
   const _BlockPanelDrag({required this.child});
@@ -244,26 +332,7 @@ class _PortraitBody extends StatelessWidget {
         children: [
           _Artwork(now: now, size: _portraitArtSize(body), show: showArtwork),
           const SizedBox(height: Space.xl),
-          Semantics(
-            header: true,
-            child: Text(
-              now.title,
-              textAlign: TextAlign.center,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: context.text.titleLarge,
-            ),
-          ),
-          if (now.subtitle.isNotEmpty) ...[
-            const SizedBox(height: Space.xs),
-            Text(
-              now.subtitle,
-              textAlign: TextAlign.center,
-              style: context.text.bodyMedium?.copyWith(
-                color: context.colors.onSurfaceVariant,
-              ),
-            ),
-          ],
+          _ShowLink(now: now, titleMaxLines: 3),
           const SizedBox(height: Space.xl),
           const _ScrubberOrError(),
           const SizedBox(height: Space.lg),
@@ -320,28 +389,7 @@ class _LandscapeBody extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      now.title,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.text.titleLarge,
-                    ),
-                  ),
-                  if (now.subtitle.isNotEmpty) ...[
-                    const SizedBox(height: Space.xs),
-                    Text(
-                      now.subtitle,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.text.bodyMedium?.copyWith(
-                        color: context.colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+                  _ShowLink(now: now, titleMaxLines: 2, subtitleMaxLines: 1),
                   SizedBox(height: veryShort ? Space.xs : Space.md),
                   const _ScrubberOrError(),
                   SizedBox(height: veryShort ? Space.xs : Space.sm),
