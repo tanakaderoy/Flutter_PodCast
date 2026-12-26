@@ -21,6 +21,7 @@ import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/features/queue/presentation/queue_snackbar.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 import 'package:pod_cast_app/ui/components/error_state.dart';
+import 'package:pod_cast_app/ui/components/haptic_controls.dart';
 import 'package:pod_cast_app/ui/components/skeleton.dart';
 import 'package:podcast_core/podcast_core.dart';
 
@@ -33,7 +34,6 @@ class InboxScreen extends ConsumerWidget {
     final accessible = MediaQuery.accessibleNavigationOf(context);
     final bottomOffset = AppSnackBarScope.readBottomOffset(context);
     final l10n = context.l10n;
-    unawaited(AppHaptics.lightImpact());
     final summary = await ref.read(feedRefreshProvider.notifier).refresh();
     if (summary.newEpisodes.isEmpty) return;
     showAppSnackBar(
@@ -50,7 +50,7 @@ class InboxScreen extends ConsumerWidget {
       branch: 2,
       title: context.l10n.inboxTitle,
       actions: const [_MarkAllSeenButton()],
-      body: (context, controller) => RefreshIndicator(
+      body: (context, controller) => HapticRefreshIndicator(
         onRefresh: () => _pull(context, ref),
         child: _InboxBody(controller: controller),
       ),
@@ -424,12 +424,11 @@ class _InboxFilterBar extends StatelessWidget {
           for (final filter in InboxFilter.values) ...[
             if (filter != InboxFilter.values.first)
               const SizedBox(width: Space.sm),
-            FilterChip(
+            HapticFilterChip(
               label: Text(labelFor(filter)),
               selected: filter == selected,
               onSelected: (_) {
                 if (filter == selected) return;
-                unawaited(AppHaptics.selectionClick());
                 onSelected(filter);
               },
             ),

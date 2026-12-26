@@ -146,7 +146,7 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
     // Syncs signed-in users' libraries for as long as the app runs.
     ref.watch(syncRepositoryProvider);
     // Keeps AppHaptics.enabled synced with stored preference.
-    ref.watch(appBehaviorSettingsProvider);
+    final behavior = ref.watch(appBehaviorSettingsProvider);
     // Saves the transcripts of downloaded episodes for offline reading.
     ref.watch(transcriptPrefetchProvider);
     final appearance = ref.watch(appearanceProvider);
@@ -190,12 +190,17 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
       // above the router (which would rebuild it).
       builder: (context, child) {
         final media = MediaQuery.of(context);
-        return MediaQuery(
-          data: media.copyWith(
-            disableAnimations:
-                media.disableAnimations || appearance.reduceAnimations,
+        return TooltipTheme(
+          // A long press on a tooltip vibrates unless switched off here.
+          data: TooltipTheme.of(context)
+              .copyWith(enableFeedback: behavior.hapticFeedback),
+          child: MediaQuery(
+            data: media.copyWith(
+              disableAnimations:
+                  media.disableAnimations || appearance.reduceAnimations,
+            ),
+            child: child ?? const SizedBox.shrink(),
           ),
-          child: child ?? const SizedBox.shrink(),
         );
       },
       routerConfig: router,

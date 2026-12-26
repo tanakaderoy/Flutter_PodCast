@@ -444,7 +444,7 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
     final expand = velocity.abs() >= _flingVelocity
         ? velocity < 0
         : _t.value > 0.5;
-    if (expand && _t.value < 1) unawaited(AppHaptics.lightImpact());
+    if (expand && _t.value < 1) unawaited(AppHaptics.tap());
     _animateTo(expand, velocity: -velocity / _travel, fromDrag: true);
   }
 
