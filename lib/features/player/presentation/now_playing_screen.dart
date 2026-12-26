@@ -12,6 +12,10 @@ import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/theme/typography.dart';
 import 'package:pod_cast_app/core/utils/format_duration.dart';
+import 'package:pod_cast_app/features/chapters/presentation/chapter_artwork.dart';
+import 'package:pod_cast_app/features/chapters/presentation/chapter_bar.dart';
+import 'package:pod_cast_app/features/chapters/presentation/chapter_providers.dart';
+import 'package:pod_cast_app/features/chapters/presentation/chapter_ticks.dart';
 import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/presentation/now_playing_notes.dart';
 import 'package:pod_cast_app/features/player/presentation/play_pause_button.dart';
@@ -21,7 +25,6 @@ import 'package:pod_cast_app/features/player/presentation/player_providers.dart'
 import 'package:pod_cast_app/features/player/presentation/skip_icon.dart';
 import 'package:pod_cast_app/features/podcast/presentation/share_button.dart';
 import 'package:pod_cast_app/features/queue/presentation/queue_button.dart';
-import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 import 'package:podcast_core/podcast_core.dart';
 
@@ -31,11 +34,41 @@ const _topBarHeight = kToolbarHeight;
 bool _useLandscape(Size body) =>
     body.height < 480 || (body.width > body.height && body.height < 520);
 
-double _portraitArtSize(Size body) {
+/// Gaps tighten on short portrait windows that also hold the chapter bar.
+bool _tightPortrait(Size body) => body.height < 560;
+
+/// With a [chapterBar], the artwork also shrinks as far as it takes to keep
+/// the play button in the window (down to 120dp).
+double _portraitArtSize(
+  Size body, {
+  required bool chapterBar,
+  required TextScaler textScaler,
+}) {
   final upper = math.max(0.0, body.height * 0.45);
   final lower = math.min(120.0, upper);
-  return (body.width - Space.xxl * 2).clamp(lower, upper);
+  final art = (body.width - Space.xxl * 2).clamp(lower, upper);
+  if (!chapterBar) return art;
+  final tight = _tightPortrait(body);
+  final gap = tight ? Space.md : Space.xl;
+  final belowArt =
+      gap +
+      Sizes.minTouch + // Chapter bar.
+      Space.sm +
+      textScaler.scale(80) + // Two title lines and the show name.
+      gap +
+      68 + // Scrubber and clocks.
+      (tight ? Space.md : Space.lg) +
+      Sizes.playButtonLarge;
+  return math.min(
+    art,
+    math.max(math.min(120.0, art), body.height - Space.xl - belowArt),
+  );
 }
+
+/// Heights under which the landscape column tightens for the chapter bar, and
+/// under which the bar moves below the transport controls.
+const _tightLandscapeHeight = 340.0;
+const _barBelowHeight = 272.0;
 
 bool _veryShort(Size body) => body.height < 260;
 
@@ -58,6 +91,8 @@ Rect nowPlayingArtworkRect(
   EdgeInsets padding,
   TextDirection direction, {
   double scrollOffset = 0,
+  bool chapterBar = false,
+  TextScaler textScaler = TextScaler.noScaling,
 }) {
   final body = Size(
     math.max(0, size.width - padding.horizontal),
@@ -73,7 +108,11 @@ Rect nowPlayingArtworkRect(
         : size.width - padding.right - p - art;
     return Rect.fromLTWH(x, y, art, art);
   }
-  final art = _portraitArtSize(body);
+  final art = _portraitArtSize(
+    body,
+    chapterBar: chapterBar,
+    textScaler: textScaler,
+  );
   return Rect.fromLTWH(
     padding.left + (body.width - art) / 2,
     top + Space.xl - scrollOffset,
@@ -98,6 +137,7 @@ class NowPlayingScreen extends ConsumerWidget {
     final controller = ref.read(playerControllerProvider.notifier);
     final panel = PlayerPanelScope.maybeOf(context);
     final showArtwork = panel?.expanded ?? true;
+    final chapterBar = ref.watch(chapterBarVisibleProvider);
     return Material(
       type: MaterialType.transparency,
       child: _DragDownToCollapse(
@@ -152,6 +192,7 @@ class NowPlayingScreen extends ConsumerWidget {
                                   playback: playback,
                                   controller: controller,
                                   showArtwork: showArtwork,
+                                  chapterBar: chapterBar,
                                 )
                               : _PortraitBody(
                                   body: body,
@@ -160,6 +201,7 @@ class NowPlayingScreen extends ConsumerWidget {
                                   controller: controller,
                                   showArtwork: showArtwork,
                                   scrollController: scrollController,
+                                  chapterBar: chapterBar,
                                 );
                         },
                       ),
@@ -192,7 +234,7 @@ class _Artwork extends StatelessWidget {
       maintainAnimation: true,
       maintainState: true,
       child: RepaintBoundary(
-        child: ArtworkImage(
+        child: ChapterArtwork(
           url: now.artworkUrl,
           size: size,
           radius: Radii.xl,
@@ -313,6 +355,7 @@ class _PortraitBody extends StatelessWidget {
     required this.playback,
     required this.controller,
     required this.showArtwork,
+    required this.chapterBar,
     this.scrollController,
   });
 
@@ -322,20 +365,32 @@ class _PortraitBody extends StatelessWidget {
   final PlayerController controller;
   final bool showArtwork;
   final ScrollController? scrollController;
+  final bool chapterBar;
 
   @override
   Widget build(BuildContext context) {
+    final tight = chapterBar && _tightPortrait(body);
+    final gap = tight ? Space.md : Space.xl;
     return SingleChildScrollView(
       controller: scrollController,
       padding: const EdgeInsets.all(Space.xl),
       child: Column(
         children: [
-          _Artwork(now: now, size: _portraitArtSize(body), show: showArtwork),
-          const SizedBox(height: Space.xl),
-          _ShowLink(now: now, titleMaxLines: 3),
-          const SizedBox(height: Space.xl),
+          _Artwork(
+            now: now,
+            size: _portraitArtSize(
+              body,
+              chapterBar: chapterBar,
+              textScaler: MediaQuery.textScalerOf(context),
+            ),
+            show: showArtwork,
+          ),
+          SizedBox(height: gap),
+          const ChapterBar(padding: EdgeInsets.only(bottom: Space.sm)),
+          _ShowLink(now: now, titleMaxLines: chapterBar ? 2 : 3),
+          SizedBox(height: gap),
           const _ScrubberOrError(),
-          const SizedBox(height: Space.lg),
+          SizedBox(height: tight ? Space.md : Space.lg),
           _TransportRow(
             playback: playback,
             controller: controller,
@@ -366,6 +421,7 @@ class _LandscapeBody extends StatelessWidget {
     required this.playback,
     required this.controller,
     required this.showArtwork,
+    required this.chapterBar,
   });
 
   final Size body;
@@ -373,11 +429,14 @@ class _LandscapeBody extends StatelessWidget {
   final PlaybackSettings playback;
   final PlayerController controller;
   final bool showArtwork;
+  final bool chapterBar;
 
   @override
   Widget build(BuildContext context) {
     final veryShort = _veryShort(body);
-    final playSize = veryShort ? 64.0 : Sizes.playButtonLarge;
+    final tight = chapterBar && body.height < _tightLandscapeHeight;
+    final barBelow = chapterBar && body.height < _barBelowHeight;
+    final playSize = veryShort || tight ? 64.0 : Sizes.playButtonLarge;
     return Padding(
       padding: EdgeInsets.all(_landscapePadding(body)),
       child: Row(
@@ -389,10 +448,15 @@ class _LandscapeBody extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _ShowLink(now: now, titleMaxLines: 2, subtitleMaxLines: 1),
-                  SizedBox(height: veryShort ? Space.xs : Space.md),
+                  if (!barBelow) const ChapterBar(),
+                  _ShowLink(
+                    now: now,
+                    titleMaxLines: tight ? 1 : 2,
+                    subtitleMaxLines: 1,
+                  ),
+                  SizedBox(height: veryShort || tight ? Space.xs : Space.md),
                   const _ScrubberOrError(),
-                  SizedBox(height: veryShort ? Space.xs : Space.sm),
+                  SizedBox(height: veryShort || tight ? Space.xs : Space.sm),
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     child: _TransportRow(
@@ -402,6 +466,7 @@ class _LandscapeBody extends StatelessWidget {
                       gap: veryShort ? Space.md : Space.xl,
                     ),
                   ),
+                  if (barBelow) const ChapterBar(),
                   SizedBox(height: veryShort ? 0 : Space.sm),
                   const UpNextButton(),
                   SizedBox(
@@ -517,6 +582,9 @@ class _ScrubberState extends ConsumerState<_Scrubber> {
 
   double? _dragValue;
 
+  /// The chapter under the thumb while dragging, to tick when it changes.
+  Chapter? _dragChapter;
+
   Duration _clampDuration(Duration value, Duration max) {
     if (value < Duration.zero) return Duration.zero;
     if (value > max) return max;
@@ -545,6 +613,8 @@ class _ScrubberState extends ConsumerState<_Scrubber> {
         ? Duration.zero
         : duration - shown;
     final enabled = totalMs > 0 && duration != null;
+    final chapters = ref.watch(nowPlayingChapterListProvider);
+    final sliderTheme = SliderTheme.of(context);
     final labelStyle = context.text.labelMedium?.copyWith(
       fontFeatures: tabular,
       color: context.colors.onSurfaceVariant,
@@ -599,28 +669,58 @@ class _ScrubberState extends ConsumerState<_Scrubber> {
                     )
                   : null,
               child: ExcludeSemantics(
-                child: Slider(
-                  value: totalMs <= 0 ? 0 : clampedMs,
-                  max: totalMs <= 0 ? 1 : totalMs,
-                  onChangeStart: totalMs <= 0
-                      ? null
-                      : (v) {
-                          unawaited(AppHaptics.selectionClick());
-                          setState(() => _dragValue = v);
-                        },
-                  onChanged: totalMs <= 0
-                      ? null
-                      : (v) => setState(() => _dragValue = v),
-                  onChangeEnd: totalMs <= 0
-                      ? null
-                      : (v) {
-                          setState(() => _dragValue = null);
-                          unawaited(
-                            ref
-                                .read(playerControllerProvider.notifier)
-                                .seekTo(Duration(milliseconds: v.round())),
-                          );
-                        },
+                child: SliderTheme(
+                  data: chapters == null || totalMs <= 0
+                      ? sliderTheme
+                      : sliderTheme.copyWith(
+                          trackShape: ChapterTickTrackShape(
+                            base:
+                                sliderTheme.trackShape ??
+                                const RoundedRectSliderTrackShape(),
+                            fractions: [
+                              for (final c in chapters.tocChapters)
+                                c.start.inMilliseconds / totalMs,
+                            ],
+                            color: context.colors.surface,
+                          ),
+                        ),
+                  child: Slider(
+                    value: totalMs <= 0 ? 0 : clampedMs,
+                    max: totalMs <= 0 ? 1 : totalMs,
+                    onChangeStart: totalMs <= 0
+                        ? null
+                        : (v) {
+                            unawaited(AppHaptics.selectionClick());
+                            _dragChapter = chapters?.chapterAt(
+                              Duration(milliseconds: v.round()),
+                              tocOnly: true,
+                            );
+                            setState(() => _dragValue = v);
+                          },
+                    onChanged: totalMs <= 0
+                        ? null
+                        : (v) {
+                            final chapter = chapters?.chapterAt(
+                              Duration(milliseconds: v.round()),
+                              tocOnly: true,
+                            );
+                            if (chapter != _dragChapter) {
+                              _dragChapter = chapter;
+                              unawaited(AppHaptics.selectionClick());
+                            }
+                            setState(() => _dragValue = v);
+                          },
+                    onChangeEnd: totalMs <= 0
+                        ? null
+                        : (v) {
+                            setState(() => _dragValue = null);
+                            unawaited(
+                              ref
+                                  .read(playerControllerProvider.notifier)
+                                  .seekTo(Duration(milliseconds: v.round())),
+                            );
+                          },
+                  ),
                 ),
               ),
             ),
