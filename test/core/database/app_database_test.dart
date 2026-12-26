@@ -91,6 +91,45 @@ void main() {
     });
   }
 
+  test('a database that went from 5 back to 4 opens at 5 again', () async {
+    sqfliteFfiInit();
+    final dir = await Directory.systemTemp.createTemp('podcast_db');
+    addTearDown(() => dir.delete(recursive: true));
+    Future<Database> open(int version) => AppDatabase.open(
+      factory: databaseFactoryFfiNoIsolate,
+      path: '${dir.path}/podcasts.db',
+      version: version,
+    );
+    final base = {'uid': 'u', 'kind': 0, 'record_id': 'r', 'updated_at': 1};
+    final cursor = {
+      'uid': 'u',
+      'kind': 0,
+      'pulled_at': 1,
+      'reached_at': 2,
+      'verify_from': null,
+    };
+
+    final v5 = await open(5);
+    await v5.insert('sync_base', base);
+    await v5.insert('sync_cursors', cursor);
+    await v5.close();
+
+    final v4 = await open(4);
+    expect(await v4.getVersion(), 4);
+    await v4.insert('podcasts', {
+      'feed_url': 'https://a.test/f',
+      'title': 'Followed on v4',
+    });
+    await v4.close();
+
+    final again = await open(5);
+    addTearDown(again.close);
+    expect(await again.getVersion(), 5);
+    expect(await again.query('podcasts'), hasLength(1));
+    expect(await again.query('sync_base'), [base]);
+    expect(await again.query('sync_cursors'), [cursor]);
+  });
+
   test(
     'upgrading a v1 database keeps downloads and adds the indexes',
     () async {

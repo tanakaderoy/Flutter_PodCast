@@ -133,9 +133,10 @@ CREATE TABLE IF NOT EXISTS episode_chapters (
     statements: [
       // Cloud sync (#19): per account and kind, the version (`updated_at`) of
       // each record last seen in the cloud, and up to when changes were read
-      // (see `PullCursor`).
+      // (see `PullCursor`). IF NOT EXISTS: a database that went back to a v4
+      // build still has these tables when it is upgraded again.
       '''
-CREATE TABLE sync_base (
+CREATE TABLE IF NOT EXISTS sync_base (
   uid TEXT NOT NULL,
   kind INTEGER NOT NULL,
   record_id TEXT NOT NULL,
@@ -144,7 +145,7 @@ CREATE TABLE sync_base (
 ) WITHOUT ROWID
 ''',
       '''
-CREATE TABLE sync_cursors (
+CREATE TABLE IF NOT EXISTS sync_cursors (
   uid TEXT NOT NULL,
   kind INTEGER NOT NULL,
   pulled_at INTEGER NOT NULL,
