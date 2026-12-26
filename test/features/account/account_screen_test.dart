@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/features/account/data/auth_providers.dart';
@@ -96,9 +97,9 @@ void main() {
     expect(find.text('Sync failed. Will try again'), findsOneWidget);
   });
 
-  testWidgets('deleting cloud data asks first, then signs out', (tester) async {
+  testWidgets('deleting cloud data asks first', (tester) async {
     final sync = FakeSyncRepository();
-    final auth = await pumpAccount(
+    await pumpAccount(
       tester,
       user: const AppUser(uid: 'u1'),
       sync: sync,
@@ -109,7 +110,6 @@ void main() {
     await tester.tap(find.text('Delete'));
     await settle(tester);
     expect(sync.deletes, 1);
-    expect(auth.signOuts, 1);
     expect(find.text('Cloud data deleted'), findsOneWidget);
   });
 
@@ -127,6 +127,51 @@ void main() {
     await settle(tester);
     expect(auth.signOuts, 0);
     expect(find.textContaining("Couldn't delete"), findsOneWidget);
+  });
+
+  group('signing in with another account', () {
+    Future<(FakeAuthRepository, FakeSyncRepository)> pumpSwitch(
+      WidgetTester tester,
+    ) async {
+      final sync = FakeSyncRepository(
+        const SyncStatus(SyncPhase.confirmAccount),
+      );
+      final auth = await pumpAccount(
+        tester,
+        user: const AppUser(uid: 'u2', email: 'b@example.com'),
+        sync: sync,
+      );
+      expect(find.text('Combine with this account?'), findsOneWidget);
+      expect(find.textContaining('combined with b@example.com'), findsOne);
+      return (auth, sync);
+    }
+
+    testWidgets('continues once confirmed', (tester) async {
+      final (auth, sync) = await pumpSwitch(tester);
+      await tester.tap(find.text('Combine'));
+      await settle(tester);
+      expect(sync.confirmations, 1);
+      expect(auth.signOuts, 0);
+      expect(find.text('Combine with this account?'), findsNothing);
+    });
+
+    testWidgets('is asked again if the screen below goes away', (tester) async {
+      final (auth, sync) = await pumpSwitch(tester);
+      final context = tester.element(find.text('Combine with this account?'));
+      GoRouter.of(context).go(Routes.inbox);
+      await settle(tester);
+      await settle(tester);
+      expect(find.text('Combine with this account?'), findsOneWidget);
+      expect(sync.confirmations + auth.signOuts, 0);
+    });
+
+    testWidgets('signs out when declined', (tester) async {
+      final (auth, sync) = await pumpSwitch(tester);
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+      expect(sync.confirmations, 0);
+      expect(auth.signOuts, 1);
+    });
   });
 
   testWidgets('sign-in error shows a snackbar', (tester) async {

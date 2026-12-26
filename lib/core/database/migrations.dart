@@ -119,7 +119,8 @@ CREATE TABLE downloads (
     toVersion: 5,
     statements: [
       // Cloud sync (#19): per account and kind, the version (`updated_at`) of
-      // each record last seen in the cloud, and up to when changes were read.
+      // each record last seen in the cloud, and up to when changes were read
+      // (see `PullCursor`).
       '''
 CREATE TABLE sync_base (
   uid TEXT NOT NULL,
@@ -134,6 +135,8 @@ CREATE TABLE sync_cursors (
   uid TEXT NOT NULL,
   kind INTEGER NOT NULL,
   pulled_at INTEGER NOT NULL,
+  reached_at INTEGER NOT NULL,
+  verify_from INTEGER,
   PRIMARY KEY (uid, kind)
 ) WITHOUT ROWID
 ''',

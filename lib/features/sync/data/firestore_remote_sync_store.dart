@@ -17,10 +17,6 @@ final class FirestoreRemoteSyncStore implements RemoteSyncStore {
   /// `updatedAt`, so one uploaded late by an offline device is not missed.
   static const _syncedAt = 'syncedAt';
 
-  /// Writes can become visible slightly out of order, so reading starts a
-  /// little before the cursor. Merging a record twice changes nothing.
-  static const _overlapMs = 120000;
-
   static const _pageSize = 200;
   static const _deleteBatch = 400;
   static const _timeout = Duration(seconds: 30);
@@ -37,9 +33,7 @@ final class FirestoreRemoteSyncStore implements RemoteSyncStore {
     final query = _records(uid, kind).orderBy(_syncedAt);
     return cursor == null
         ? query
-        : query.startAt([
-            Timestamp.fromMillisecondsSinceEpoch(cursor - _overlapMs),
-          ]);
+        : query.startAt([Timestamp.fromMillisecondsSinceEpoch(cursor)]);
   }
 
   @override

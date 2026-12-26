@@ -23,14 +23,22 @@ const _show = Podcast(feedUrl: _feed, title: 'Show');
 
 /// Tests run in fake time ([WidgetTester.pump]).
 class _App {
-  _App(this.tester, this.db);
+  _App(this.tester, this.db, this.cloud, this.values);
 
   static Future<_App> start(
     WidgetTester tester, {
     String? uid = 'u1',
     bool offline = false,
+    KeyValueStore? store,
+    Database? db,
+    FakeRemoteSyncStore? cloud,
   }) async {
-    final app = _App(tester, await openSeparateTestDatabase());
+    final app = _App(
+      tester,
+      db ?? await openSeparateTestDatabase(),
+      cloud ?? FakeRemoteSyncStore(),
+      store ?? InMemoryKeyValueStore(),
+    );
     app.cloud.offline = offline;
     app.sync;
     app.statuses = [];
@@ -42,10 +50,12 @@ class _App {
 
   final WidgetTester tester;
   final Database db;
-  final cloud = FakeRemoteSyncStore();
+  final FakeRemoteSyncStore cloud;
+  final KeyValueStore values;
+  int signOuts = 0;
   final bus = TableChangeBus();
   final users = StreamController<String?>();
-  final prefs = AppPreferences(InMemoryKeyValueStore());
+  late final prefs = AppPreferences(values);
   late List<SyncStatus> statuses;
   late StreamSubscription<void> _statusSub;
 
@@ -56,6 +66,10 @@ class _App {
     prefs: prefs,
     bus: bus,
     uids: users.stream,
+    signOut: () async {
+      signOuts++;
+      users.add(null);
+    },
     clock: clock,
   );
 
@@ -79,11 +93,16 @@ class _App {
   int get progressPushes =>
       cloud.pushes.where((ids) => ids.contains('e')).length;
 
-  Future<void> close() async {
+  /// Ends the app but keeps its database.
+  Future<void> kill() async {
     unawaited(_statusSub.cancel());
     unawaited(sync.dispose());
     unawaited(users.close());
     await wait(Duration.zero);
+  }
+
+  Future<void> close() async {
+    await kill();
     await db.close();
   }
 }
@@ -221,17 +240,181 @@ void main() {
     final deletion = app.sync.deleteCloudData();
     await app.wait(Duration.zero);
     expect((await deletion).isOk, isTrue);
+    expect(app.signOuts, 1);
+    expect(app.prefs.syncDeletingAccount, isNull);
     await app.listen(50);
     await app.wait(const Duration(minutes: 1));
     expect(app.cloud.subscription('u1', _feed), isNull);
     expect(app.cloud.progress('u1', 'e'), isNull);
     expect(await app.library.subscriptions(), hasLength(1));
 
-    app.users
-      ..add(null)
-      ..add('u1');
+    app.users.add('u1');
     await app.wait(settle);
     expect(app.cloud.subscription('u1', _feed), isNotNull);
     await app.close();
+  });
+
+  testWidgets('a deletion the app was closed during is finished, not undone', (
+    t,
+  ) async {
+    final app = await _App.start(t);
+    await app.library.subscribe(_show);
+    await app.wait(settle);
+    await app.prefs.setSyncDeletingAccount('u1');
+    await app.kill();
+
+    // Offline at first: nothing goes up meanwhile either.
+    final again = await _App.start(
+      t,
+      offline: true,
+      store: app.values,
+      db: app.db,
+      cloud: app.cloud,
+    );
+    await again.library.subscribe(
+      const Podcast(feedUrl: 'https://feeds.test/b.xml', title: 'B'),
+    );
+    await again.wait(settle);
+    expect(again.statuses.last.phase, SyncPhase.error);
+    again.cloud.offline = false;
+    final pushes = again.cloud.pushes.length;
+    await again.wait(const Duration(minutes: 1));
+    expect(again.cloud.pushes, hasLength(pushes));
+    expect(again.cloud.subscription('u1', _feed), isNull);
+    expect(again.signOuts, 1);
+    expect(again.statuses.last, SyncStatus.disabled);
+    expect(await again.library.subscriptions(), hasLength(2));
+    await again.close();
+  });
+
+  testWidgets('a failed deletion keeps the backup going', (t) async {
+    final app = await _App.start(t);
+    await app.library.subscribe(_show);
+    await app.wait(settle);
+    app.cloud.offline = true;
+    final deletion = app.sync.deleteCloudData();
+    await app.wait(Duration.zero);
+    expect((await deletion).isOk, isFalse);
+    expect(app.signOuts, 0);
+    app.cloud.offline = false;
+    await app.listen(50);
+    await app.wait(const Duration(minutes: 1));
+    expect(app.cloud.progress('u1', 'e'), isNotNull);
+    await app.close();
+  });
+
+  testWidgets('a change that cannot be merged is read again', (t) async {
+    final app = await _App.start(t);
+    await app.db.execute('ALTER TABLE podcasts RENAME TO hidden');
+    app.cloud.put(
+      'u1',
+      const SubscriptionRecord(
+        feedUrl: _feed,
+        title: 'Show',
+        subscribed: true,
+        updatedAt: 5,
+      ),
+    );
+    await app.wait(Duration.zero);
+    expect(app.statuses.last.phase, SyncPhase.error);
+    expect(app.cloud.watchers, 0);
+
+    await app.db.execute('ALTER TABLE hidden RENAME TO podcasts');
+    await app.wait(const Duration(minutes: 1));
+    expect(await app.library.subscriptions(), hasLength(1));
+    expect(app.cloud.watchers, 2);
+    await app.close();
+  });
+
+  group('another account', () {
+    const other = SubscriptionRecord(
+      feedUrl: 'https://feeds.test/other.xml',
+      title: 'Other',
+      subscribed: true,
+      updatedAt: 5,
+    );
+
+    /// Synced with u1, then signed in as u2.
+    Future<_App> switched(WidgetTester t) async {
+      final app = await _App.start(t);
+      await app.library.subscribe(_show);
+      await app.wait(settle);
+      app.cloud.put('u2', other);
+      app.users
+        ..add(null)
+        ..add('u2');
+      await app.wait(settle);
+      return app;
+    }
+
+    testWidgets('nothing is sent or merged before it is confirmed', (t) async {
+      final app = await switched(t);
+      expect(app.statuses.last.phase, SyncPhase.confirmAccount);
+      app.sync
+        ..scheduleSync()
+        ..setForeground(false)
+        ..setForeground(true);
+      unawaited(app.sync.syncNow());
+      await app.listen(50);
+      await app.wait(const Duration(minutes: 2));
+      expect(app.cloud.subscription('u2', _feed), isNull);
+      expect(app.cloud.progress('u2', 'e'), isNull);
+      expect(await app.library.subscriptions(), hasLength(1));
+
+      // Declined: back to the first account without a question.
+      app.users
+        ..add(null)
+        ..add('u1');
+      await app.wait(settle);
+      expect(app.statuses.last.phase, SyncPhase.idle);
+      expect(app.cloud.progress('u1', 'e'), isNotNull);
+      expect(app.cloud.subscription('u1', other.feedUrl), isNull);
+      await app.close();
+    });
+
+    testWidgets('is still asked about after a restart', (t) async {
+      final app = await switched(t);
+      await app.kill();
+      final again = await _App.start(
+        t,
+        uid: 'u2',
+        store: app.values,
+        db: app.db,
+        cloud: app.cloud,
+      );
+      expect(again.statuses.last.phase, SyncPhase.confirmAccount);
+      expect(again.cloud.subscription('u2', _feed), isNull);
+      await again.close();
+    });
+
+    testWidgets('confirmed, both libraries are combined', (t) async {
+      final app = await switched(t);
+      unawaited(app.sync.confirmAccount());
+      await app.wait(settle);
+      expect(await app.library.subscriptions(), hasLength(2));
+      expect(app.cloud.subscription('u2', _feed)!.subscribed, isTrue);
+      expect(app.prefs.syncAccount, 'u2');
+      await app.close();
+    });
+
+    testWidgets('unfollowing for one never unfollows in the other', (t) async {
+      final app = await switched(t);
+      unawaited(app.sync.confirmAccount());
+      await app.wait(settle);
+      await app.library.unsubscribe(_feed);
+      await app.wait(settle);
+      expect(app.cloud.subscription('u2', _feed)!.subscribed, isFalse);
+
+      app.users
+        ..add(null)
+        ..add('u1');
+      await app.wait(settle);
+      expect(app.cloud.subscription('u1', _feed)!.subscribed, isTrue);
+      unawaited(app.sync.confirmAccount());
+      await app.wait(settle);
+      expect(app.cloud.subscription('u1', _feed)!.subscribed, isTrue);
+      expect(await app.library.subscriptions(), hasLength(2));
+      await app.close();
+    });
   });
 }

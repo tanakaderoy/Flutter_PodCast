@@ -1,6 +1,7 @@
 import 'package:pod_cast_app/core/utils/concurrency.dart';
 import 'package:pod_cast_app/features/sync/data/sqflite_sync_store.dart';
 import 'package:pod_cast_app/features/sync/domain/remote_sync_store.dart';
+import 'package:pod_cast_app/features/sync/domain/sync_merge.dart';
 import 'package:pod_cast_app/features/sync/domain/sync_records.dart';
 
 /// Called with the records a merge changed on this device.
@@ -30,15 +31,44 @@ final class SyncEngine {
       if (known > 0 && await _remote.count(uid, kind) < known) {
         await _local.forget(uid, kind);
       }
-      final cursor = await _local.cursor(uid, kind);
-      await for (final page in _remote.fetch(uid, kind, cursor: cursor)) {
-        if (!(active?.call() ?? true)) return;
-        await mergePage(uid, kind, page);
-      }
+      if (!await _pull(uid, kind, active)) return;
     }
     for (final kind in SyncKind.values) {
       if (!(active?.call() ?? true)) return;
       await push(uid, kind);
+    }
+  }
+
+  /// Merges what is new in the cloud. False if stopped halfway.
+  Future<bool> _pull(String uid, SyncKind kind, bool Function()? active) async {
+    var cursor = await _local.cursor(uid, kind);
+    final now = _local.now;
+    if (cursor != null && now < cursor.reachedAt) {
+      await _local.restartWait(uid, kind);
+      cursor = await _local.cursor(uid, kind);
+    }
+    final verify = cursor != null && PullPolicy.isVerifyDue(cursor, now: now);
+    final pages = _remote.fetch(
+      uid,
+      kind,
+      cursor: verify ? cursor.verifyFrom : cursor?.pulledAt,
+    );
+    await for (final page in pages) {
+      if (!(active?.call() ?? true)) return false;
+      await mergePage(uid, kind, page);
+    }
+    // While a second read is still to come, its start stays as it is.
+    if (cursor?.verifyFrom == null || verify) {
+      await _local.pulledAll(uid, kind, before: cursor?.pulledAt);
+    }
+    return true;
+  }
+
+  /// Forgets what this device knows about the cloud data of [uid], so the next
+  /// sync meets every record for the first time.
+  Future<void> forget(String uid) async {
+    for (final kind in SyncKind.values) {
+      await _local.forget(uid, kind);
     }
   }
 
@@ -90,13 +120,15 @@ final class SyncEngine {
 
   /// Cloud changes as they happen, after [sync].
   Stream<RemotePage> watch(String uid, SyncKind kind) async* {
-    yield* _remote.watch(uid, kind, cursor: await _local.cursor(uid, kind));
+    yield* _remote.watch(
+      uid,
+      kind,
+      cursor: (await _local.cursor(uid, kind))?.pulledAt,
+    );
   }
 
   Future<void> deleteCloud(String uid) async {
     await _remote.deleteAll(uid);
-    for (final kind in SyncKind.values) {
-      await _local.forget(uid, kind);
-    }
+    await forget(uid);
   }
 }

@@ -21,6 +21,7 @@ final class CloudSyncRepository implements SyncRepository {
     required this._prefs,
     required TableChangeBus bus,
     required Stream<String?> uids,
+    required this._signOut,
     this._foreground = true,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now {
@@ -39,6 +40,7 @@ final class CloudSyncRepository implements SyncRepository {
 
   final SyncEngine _engine;
   final AppPreferences _prefs;
+  final Future<void> Function() _signOut;
   final DateTime Function() _clock;
   final _subs = <StreamSubscription<void>>[];
   final _live = <StreamSubscription<void>>[];
@@ -55,8 +57,15 @@ final class CloudSyncRepository implements SyncRepository {
   /// The cloud has been merged since signing in or starting the app.
   bool _merged = false;
 
-  /// The cloud data was deleted: nothing may go up until the next sign-in.
+  /// The cloud data is being deleted, or was: nothing may go up until the next
+  /// sign-in.
   bool _suspended = false;
+
+  /// Waiting for [confirmAccount].
+  bool _confirming = false;
+
+  /// Counts [_stopWatching]; what an ended listener delivered is dropped.
+  int _watchRun = 0;
   bool _foreground;
   bool _playing = false;
   bool _disposed = false;
@@ -87,7 +96,11 @@ final class CloudSyncRepository implements SyncRepository {
   }
 
   bool _isActive(int session) =>
-      !_disposed && !_suspended && session == _session && _uid != null;
+      !_disposed &&
+      !_suspended &&
+      !_confirming &&
+      session == _session &&
+      _uid != null;
 
   void _setUser(String? uid) {
     _session++;
@@ -95,12 +108,29 @@ final class CloudSyncRepository implements SyncRepository {
     _uid = uid;
     _merged = false;
     _suspended = false;
+    _confirming = false;
     _failures = 0;
     _notBefore = null;
     _lastProgressPush = null;
     _syncing = null;
+    final deleting = _prefs.syncDeletingAccount;
+    if (deleting != null && deleting != uid) {
+      unawaited(_prefs.setSyncDeletingAccount(null));
+    }
     if (uid == null) {
       _publish(SyncStatus.disabled);
+      return;
+    }
+    if (deleting == uid) {
+      // The app closed before the deletion was done.
+      _suspended = true;
+      _publish(const SyncStatus(SyncPhase.idle));
+      if (_foreground) unawaited(_finishDeletion());
+      return;
+    }
+    if ((_prefs.syncAccount ?? uid) != uid) {
+      _confirming = true;
+      _publish(const SyncStatus(SyncPhase.confirmAccount));
       return;
     }
     _publish(
@@ -109,12 +139,34 @@ final class CloudSyncRepository implements SyncRepository {
     if (_foreground) unawaited(syncNow());
   }
 
+  @override
+  Future<void> confirmAccount() async {
+    final uid = _uid;
+    final session = _session;
+    if (uid == null || !_confirming) return;
+    // What this device knew of the account is out of date: changes made since
+    // for another account must not unfollow its shows.
+    await _enqueue(() async {
+      try {
+        await _engine.forget(uid);
+        await _prefs.setSyncAccount(uid);
+        if (session == _session) _confirming = false;
+      } on Object catch (e, s) {
+        _log.warning('Switching accounts failed', e, s);
+      }
+    });
+    if (_isActive(session)) {
+      _publish(const SyncStatus(SyncPhase.idle));
+      unawaited(syncNow());
+    }
+  }
+
   /// The app came on screen, or left it.
   void setForeground(bool value) {
     if (_foreground == value) return;
     _foreground = value;
     if (value) {
-      unawaited(syncNow());
+      unawaited(_suspended ? _finishDeletion() : syncNow());
       return;
     }
     _stopWatching();
@@ -197,6 +249,7 @@ final class CloudSyncRepository implements SyncRepository {
     run =
         _run(session, (uid) async {
           _publishSyncing();
+          await _prefs.setSyncAccount(uid);
           await _engine.sync(uid, active: () => _isActive(session));
           if (!_isActive(session)) return false;
           _merged = true;
@@ -265,6 +318,7 @@ final class CloudSyncRepository implements SyncRepository {
   /// Follows cloud changes while the app is on screen.
   void _watch(String uid, int session) {
     if (!_foreground || _live.isNotEmpty) return;
+    final watchRun = _watchRun;
     for (final kind in SyncKind.values) {
       _live.add(
         _engine
@@ -274,7 +328,15 @@ final class CloudSyncRepository implements SyncRepository {
                 if (page.records.isEmpty) return;
                 unawaited(
                   _run(session, (uid) async {
-                    await _engine.mergePage(uid, kind, page);
+                    if (watchRun != _watchRun) return false;
+                    try {
+                      await _engine.mergePage(uid, kind, page);
+                    } on Object {
+                      // A later page would move the cursor past this one. The
+                      // next sync reads it again.
+                      _stopWatching();
+                      rethrow;
+                    }
                     return true;
                   }),
                 );
@@ -290,6 +352,7 @@ final class CloudSyncRepository implements SyncRepository {
   }
 
   void _stopWatching() {
+    _watchRun++;
     for (final sub in _live) {
       unawaited(sub.cancel());
     }
@@ -312,17 +375,54 @@ final class CloudSyncRepository implements SyncRepository {
     if (uid == null) return const Err(UnexpectedFailure('signed out'));
     _suspended = true;
     _stop();
-    late Result<void> result;
-    await _enqueue(() async {
-      result = await guardAsync(() => _engine.deleteCloud(uid));
-    });
-    if (result case Err(:final failure) when session == _session) {
-      _log.warning('Deleting cloud data failed: ${failure.runtimeType}');
+    await _prefs.setSyncDeletingAccount(uid);
+    final result = await _delete(uid);
+    if (result is Err && session == _session) {
       // Still signed in, so whatever is left stays a working backup.
+      await _prefs.setSyncDeletingAccount(null);
       _suspended = false;
       _merged = false;
       _syncing = null;
       if (_foreground) unawaited(syncNow());
+    }
+    return result;
+  }
+
+  /// Goes on with a deletion the app was closed during. Nothing is uploaded
+  /// before it is done.
+  Future<void> _finishDeletion() async {
+    final uid = _uid;
+    final session = _session;
+    if (uid == null) return;
+    _retry?.cancel();
+    final result = await _delete(uid);
+    if (_disposed || session != _session || !_suspended) return;
+    if (result case Err(:final failure)) {
+      _publish(SyncStatus(SyncPhase.error, failure: failure));
+      if (!_foreground) return;
+      _retry = Timer(
+        PushPolicy.retryDelay(++_failures),
+        () => unawaited(_finishDeletion()),
+      );
+    }
+  }
+
+  Future<Result<void>> _delete(String uid) async {
+    late Result<void> result;
+    await _enqueue(() async {
+      result = await guardAsync(() => _engine.deleteCloud(uid));
+    });
+    if (result case Err(:final failure)) {
+      _log.warning('Deleting cloud data failed: ${failure.runtimeType}');
+      return result;
+    }
+    // Staying signed in would upload this device's library again.
+    if (_uid == uid) {
+      try {
+        await _signOut();
+      } on Object catch (e) {
+        _log.warning('Signing out failed: ${e.runtimeType}');
+      }
     }
     return result;
   }

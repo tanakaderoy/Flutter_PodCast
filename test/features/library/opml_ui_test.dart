@@ -57,6 +57,9 @@ class _CountingSyncRepository implements SyncRepository {
   Future<void> syncNow() async {}
 
   @override
+  Future<void> confirmAccount() async {}
+
+  @override
   Future<Result<void>> deleteCloudData() async => const Ok(null);
 
   @override

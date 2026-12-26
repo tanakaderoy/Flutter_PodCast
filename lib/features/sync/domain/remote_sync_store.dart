@@ -15,7 +15,8 @@ final class RemotePage {
 ///
 /// Methods throw a `Failure`: `NetworkFailure` when offline.
 abstract interface class RemoteSyncStore {
-  /// Records written since [cursor] (all if null), oldest write first.
+  /// Records written at server time [cursor] (epoch ms) or later, all if null;
+  /// oldest write first.
   Stream<RemotePage> fetch(String uid, SyncKind kind, {int? cursor});
 
   /// Like [fetch], then every later write as it happens.

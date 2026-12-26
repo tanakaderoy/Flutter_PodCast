@@ -32,6 +32,11 @@ class SyncStatusLine extends ConsumerWidget {
         colors.error,
         l10n.syncStatusFailed,
       ),
+      SyncPhase.confirmAccount => (
+        Icons.cloud_off_rounded,
+        muted,
+        l10n.syncStatusWaiting,
+      ),
       SyncPhase.idle || SyncPhase.disabled => (
         Icons.cloud_done_rounded,
         colors.tertiary,

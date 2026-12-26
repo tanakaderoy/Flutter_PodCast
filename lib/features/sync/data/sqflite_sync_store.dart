@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:pod_cast_app/core/database/table_change_bus.dart';
 import 'package:pod_cast_app/features/sync/domain/sync_merge.dart';
@@ -17,6 +19,10 @@ final class SqfliteSyncStore {
   final TableChangeBus _bus;
   final DateTime Function() _clock;
 
+  static final _overlap = PullPolicy.overlap.inMilliseconds;
+
+  /// This device's time, which cursors are aged by.
+  int get now => _now;
   int get _now => _clock().millisecondsSinceEpoch;
 
   /// Everything of [kind] not yet in the cloud as it is here.
@@ -28,7 +34,9 @@ final class SqfliteSyncStore {
         'LEFT JOIN sync_base b '
         'ON b.uid = ? AND b.kind = ? AND b.record_id = t.${kind._key} '
         'WHERE ${kind._syncable} '
-        'AND (b.updated_at IS NULL OR b.updated_at != ${kind._time})',
+        'AND (b.updated_at IS NULL OR b.updated_at != ${kind._time}) '
+        // An unfollow of a show the cloud never had is of no use there.
+        'AND NOT (b.updated_at IS NULL AND ${kind._isTombstone})',
         [uid, kind.index],
       );
       return ([for (final r in rows) kind._read(r)], stamped);
@@ -102,10 +110,14 @@ final class SqfliteSyncStore {
       }
       if (cursor != null) {
         await txn.rawInsert(
-          'INSERT INTO sync_cursors (uid, kind, pulled_at) VALUES (?, ?, ?) '
-          'ON CONFLICT(uid, kind) DO UPDATE '
-          'SET pulled_at = MAX(pulled_at, excluded.pulled_at)',
-          [uid, kind.index, cursor],
+          'INSERT INTO sync_cursors '
+          '(uid, kind, pulled_at, reached_at, verify_from) '
+          'VALUES (?, ?, ?, ?, ?) '
+          'ON CONFLICT(uid, kind) DO UPDATE SET '
+          'pulled_at = excluded.pulled_at, reached_at = excluded.reached_at, '
+          'verify_from = COALESCE(verify_from, excluded.verify_from) '
+          'WHERE excluded.pulled_at > pulled_at',
+          [uid, kind.index, cursor, _now, cursor - _overlap],
         );
       }
       return (applied, changed || applied.isNotEmpty);
@@ -114,16 +126,50 @@ final class SqfliteSyncStore {
     return applied;
   }
 
-  /// Server time up to which cloud changes were merged; null before the first
-  /// merge.
-  Future<int?> cursor(String uid, SyncKind kind) async {
+  /// Up to when cloud changes were merged; null before the first merge.
+  Future<PullCursor?> cursor(String uid, SyncKind kind) async {
     final rows = await _db.query(
       'sync_cursors',
       where: 'uid = ? AND kind = ?',
       whereArgs: [uid, kind.index],
     );
-    return rows.isEmpty ? null : rows.first['pulled_at'] as int?;
+    if (rows.isEmpty) return null;
+    final r = rows.first;
+    return PullCursor(
+      pulledAt: r['pulled_at']! as int,
+      reachedAt: r['reached_at']! as int,
+      verifyFrom: r['verify_from'] as int?,
+    );
   }
+
+  /// Records that everything from [before] (all if null) was read to the end,
+  /// with nothing missing up to [before]. Only what is newer is read again.
+  Future<void> pulledAll(String uid, SyncKind kind, {int? before}) async {
+    final cursor = await this.cursor(uid, kind);
+    if (cursor == null) return;
+    final from = cursor.pulledAt - _overlap;
+    await _db.update(
+      'sync_cursors',
+      {
+        'verify_from': cursor.pulledAt == before
+            ? null
+            : before == null
+            ? from
+            : math.max(from, before),
+      },
+      where: 'uid = ? AND kind = ?',
+      whereArgs: [uid, kind.index],
+    );
+  }
+
+  /// Starts the wait before the second read anew, after the clock was set
+  /// back.
+  Future<void> restartWait(String uid, SyncKind kind) => _db.update(
+    'sync_cursors',
+    {'reached_at': _now},
+    where: 'uid = ? AND kind = ?',
+    whereArgs: [uid, kind.index],
+  );
 
   /// How many records are known to be in the cloud.
   Future<int> knownCount(String uid, SyncKind kind) async {
@@ -296,6 +342,11 @@ extension on SyncKind {
     SyncKind.subscription =>
       'COALESCE(t.subscription_updated_at, t.subscribed_at, 0)',
     SyncKind.progress => 't.updated_at',
+  };
+
+  String get _isTombstone => switch (this) {
+    SyncKind.subscription => 't.subscribed = 0',
+    SyncKind.progress => '0',
   };
 
   /// Shows that were only looked at are not synced.

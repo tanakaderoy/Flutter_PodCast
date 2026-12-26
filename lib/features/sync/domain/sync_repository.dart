@@ -1,7 +1,16 @@
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:podcast_core/podcast_core.dart';
 
-enum SyncPhase { disabled, idle, syncing, error }
+enum SyncPhase {
+  disabled,
+
+  /// Signed in with another account than this device's library was last synced
+  /// with. Nothing is sent or merged until [SyncRepository.confirmAccount].
+  confirmAccount,
+  idle,
+  syncing,
+  error,
+}
 
 /// Sync state for the Account screen.
 @immutable
@@ -39,7 +48,10 @@ abstract interface class SyncRepository {
   /// Uploads soon, after a local change.
   void scheduleSync();
 
-  /// Deletes the account's cloud data and stops syncing until the next
-  /// sign-in. Local data is kept.
+  /// Combines this device's library with the account's, after
+  /// [SyncPhase.confirmAccount]. To decline, sign out.
+  Future<void> confirmAccount();
+
+  /// Deletes the account's cloud data, then signs out. Local data is kept.
   Future<Result<void>> deleteCloudData();
 }

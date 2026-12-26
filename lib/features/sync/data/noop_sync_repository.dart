@@ -15,6 +15,9 @@ final class NoopSyncRepository implements SyncRepository {
   void scheduleSync() {}
 
   @override
+  Future<void> confirmAccount() async {}
+
+  @override
   Future<Result<void>> deleteCloudData() async =>
       const Err(UnexpectedFailure('sync unavailable'));
 }

@@ -138,7 +138,6 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   }
 
   Future<void> _deleteCloudData() async {
-    final auth = ref.read(authRepositoryProvider);
     final sync = ref.read(syncRepositoryProvider);
     final messenger = ScaffoldMessenger.of(context);
     final accessible = MediaQuery.accessibleNavigationOf(context);
@@ -151,8 +150,6 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     );
     if (!confirmed) return;
     final deleted = await sync.deleteCloudData();
-    // Staying signed in would upload this device's library again.
-    if (deleted.isOk) await auth.signOut();
     showAppSnackBar(
       messenger,
       deleted.isOk

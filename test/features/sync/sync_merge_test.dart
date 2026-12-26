@@ -53,6 +53,35 @@ void main() {
       );
     });
 
+    SubscriptionRecord show(int at, {required bool subscribed}) =>
+        SubscriptionRecord(
+          feedUrl: 'f',
+          title: 'Show',
+          subscribed: subscribed,
+          updatedAt: at,
+        );
+
+    test('a followed show beats an unfollow from before the first merge', () {
+      final unfollowed = show(9, subscribed: false);
+      final followed = show(1, subscribed: true);
+      expect(
+        resolve(unfollowed, followed, first: true),
+        MergeOutcome.takeRemote,
+      );
+      expect(resolve(unfollowed, followed), MergeOutcome.keepLocal);
+    });
+
+    test('an unfollow already in the cloud beats an older follow', () {
+      expect(
+        resolve(
+          show(1, subscribed: true),
+          show(9, subscribed: false),
+          first: true,
+        ),
+        MergeOutcome.takeRemote,
+      );
+    });
+
     test('later, marking unplayed does replace progress', () {
       expect(
         resolve(progress(0, 9), progress(0, 1, played: true)),

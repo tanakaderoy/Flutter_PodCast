@@ -382,6 +382,7 @@ class FakeSyncRepository implements SyncRepository {
   Result<void> deleteResult = const Ok(null);
   int syncs = 0;
   int deletes = 0;
+  int confirmations = 0;
 
   set current(SyncStatus value) {
     _status = value;
@@ -397,6 +398,12 @@ class FakeSyncRepository implements SyncRepository {
 
   @override
   void scheduleSync() {}
+
+  @override
+  Future<void> confirmAccount() async {
+    confirmations++;
+    current = const SyncStatus(SyncPhase.idle);
+  }
 
   @override
   Future<Result<void>> deleteCloudData() async {

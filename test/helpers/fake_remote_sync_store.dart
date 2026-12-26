@@ -10,7 +10,7 @@ class FakeRemoteSyncStore implements RemoteSyncStore {
   final _changes = StreamController<(String, SyncKind, SyncRecord)>.broadcast(
     sync: true,
   );
-  int _serverTime = 1;
+  int _serverTime = 1000000;
   bool offline = false;
 
   /// Thrown by every call when set.
@@ -22,6 +22,9 @@ class FakeRemoteSyncStore implements RemoteSyncStore {
   /// Ids of each upload, in order.
   final pushes = <List<String>>[];
   int fetches = 0;
+
+  /// Documents read, which is what Firestore bills.
+  int reads = 0;
 
   /// Requests of any kind.
   int calls = 0;
@@ -40,14 +43,16 @@ class FakeRemoteSyncStore implements RemoteSyncStore {
       doc(uid, SyncKind.subscription, id) as SubscriptionRecord?;
 
   /// Stores [record] as if another device wrote it.
-  void put(String uid, SyncRecord record) {
+  ///
+  /// [at] is the server time, for a write that became visible late.
+  void put(String uid, SyncRecord record, {int? at}) {
     final kind = switch (record) {
       SubscriptionRecord() => SyncKind.subscription,
       ProgressRecord() => SyncKind.progress,
     };
     // Through JSON, as the real store does.
     final stored = SyncRecord.fromJson(kind, record.toJson())!;
-    _of(uid, kind)[record.id] = (stored, _serverTime++);
+    _of(uid, kind)[record.id] = (stored, at ?? _serverTime++);
     _changes.add((uid, kind, stored));
   }
 
@@ -61,6 +66,7 @@ class FakeRemoteSyncStore implements RemoteSyncStore {
     final rows =
         _of(uid, kind).values.where((r) => r.$2 >= (cursor ?? 0)).toList()
           ..sort((a, b) => a.$2.compareTo(b.$2));
+    reads += rows.length;
     return RemotePage([
       for (final r in rows) r.$1,
     ], cursor: rows.isEmpty ? null : rows.last.$2);

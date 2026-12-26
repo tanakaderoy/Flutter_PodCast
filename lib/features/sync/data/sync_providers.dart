@@ -40,6 +40,7 @@ final syncRepositoryProvider = Provider<SyncRepository>((ref) {
         .watch(authRepositoryProvider)
         .authStateChanges()
         .map((user) => user?.uid),
+    signOut: ref.watch(authRepositoryProvider).signOut,
     foreground:
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
     clock: clock,

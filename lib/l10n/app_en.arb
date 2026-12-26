@@ -239,6 +239,27 @@
   "@accountSignOutMessage": {
     "description": "Body of the sign-out confirmation."
   },
+  "accountSwitchTitle": "Combine with this account?",
+  "@accountSwitchTitle": {
+    "description": "Title of the dialog shown when signing in with another account than before."
+  },
+  "accountSwitchMessage": "This device's library was last synced with a different account. If you continue, its subscriptions and progress are combined with this account and backed up there.\n\nCancel signs you out and changes nothing.",
+  "@accountSwitchMessage": {
+    "description": "Body of the account switch dialog."
+  },
+  "accountSwitchMessageWithEmail": "This device's library was last synced with a different account. If you continue, its subscriptions and progress are combined with {email} and backed up there.\n\nCancel signs you out and changes nothing.",
+  "@accountSwitchMessageWithEmail": {
+    "description": "Body of the account switch dialog when the new account's email is known.",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSwitchConfirm": "Combine",
+  "@accountSwitchConfirm": {
+    "description": "Button that combines this device's library with the new account."
+  },
   "accountDeleteCloud": "Delete cloud data",
   "@accountDeleteCloud": {
     "description": "Button that deletes the user's cloud backup."

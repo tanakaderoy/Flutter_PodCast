@@ -23,11 +23,21 @@ abstract final class SyncMerge {
   /// The first time a record meets its cloud version ([firstMeeting]), a blank
   /// one never replaces real progress: opening an episode for a moment before
   /// signing in must not reset it everywhere.
+  /// Likewise, a show unfollowed here before its cloud version was ever seen
+  /// stays followed. An unfollow already in the cloud still counts, or old
+  /// devices would bring shows back.
   static MergeOutcome resolve({
     required SyncRecord local,
     required SyncRecord remote,
     required bool firstMeeting,
   }) {
+    if (firstMeeting &&
+        local is SubscriptionRecord &&
+        remote is SubscriptionRecord &&
+        !local.subscribed &&
+        remote.subscribed) {
+      return MergeOutcome.takeRemote;
+    }
     if (firstMeeting && local.isBlank != remote.isBlank) {
       if (local.isBlank) return MergeOutcome.takeRemote;
       return local.updatedAt > remote.updatedAt
@@ -43,6 +53,38 @@ abstract final class SyncMerge {
   /// later than [seen], even if the device that wrote it has a fast clock.
   static int stamp({required int now, required int seen}) =>
       math.max(now, seen + 1);
+}
+
+/// Up to when cloud changes were read. Times ending in "At" are this device's.
+final class PullCursor {
+  const PullCursor({
+    required this.pulledAt,
+    required this.reachedAt,
+    this.verifyFrom,
+  });
+
+  /// Server time of the newest change read.
+  final int pulledAt;
+
+  /// When [pulledAt] was reached.
+  final int reachedAt;
+
+  /// Server time from which changes still have to be read once more, or null
+  /// if nothing up to [pulledAt] can be missing.
+  final int? verifyFrom;
+}
+
+/// Which cloud changes to read.
+///
+/// Writes can become visible slightly out of order, so the last stretch before
+/// the cursor is read a second time: once, after [overlap] has passed. Reading
+/// it on every start would cost as many reads as the last bulk upload.
+abstract final class PullPolicy {
+  static const overlap = Duration(minutes: 2);
+
+  static bool isVerifyDue(PullCursor cursor, {required int now}) =>
+      cursor.verifyFrom != null &&
+      now - cursor.reachedAt >= overlap.inMilliseconds;
 }
 
 /// When local changes are uploaded.

@@ -171,10 +171,44 @@ void main() {
     test('an older follow signing in later stays unfollowed', () async {
       await b.follow(at: 50);
       await a.follow(at: 100);
+      await a.sync(at: 200);
       await a.unfollow(at: 300);
       await a.sync(at: 300);
       await b.sync(at: 400);
       expect(await b.follows(), isEmpty);
+    });
+
+    test(
+      'while signed out does not remove the show from the account',
+      () async {
+        await a.follow(at: 100);
+        await a.sync(at: 100);
+        await b.follow(at: 50);
+        await b.unfollow(at: 900);
+        await b.sync(at: 1000);
+        await a.sync(at: 1100);
+        expect(await a.follows(), [_feed]);
+        expect(await b.follows(), [_feed]);
+        expect(cloud.subscription(_uid, _feed)!.subscribed, isTrue);
+      },
+    );
+
+    test('before the first sign-in is not uploaded', () async {
+      await b.follow(at: 50);
+      await b.unfollow(at: 900);
+      await b.sync(at: 1000);
+      expect(cloud.subscription(_uid, _feed), isNull);
+      await a.follow(at: 100);
+      await a.sync(at: 1100);
+      expect(await a.follows(), [_feed]);
+    });
+
+    test('while signed out, after a sync, still counts', () async {
+      await a.follow(at: 100);
+      await a.sync(at: 100);
+      await a.unfollow(at: 500);
+      await a.sync(at: 600);
+      expect(cloud.subscription(_uid, _feed)!.subscribed, isFalse);
     });
 
     test('following again later wins', () async {
@@ -192,6 +226,7 @@ void main() {
 
     test('of a show unknown here adds nothing', () async {
       await a.follow(at: 100);
+      await a.sync(at: 100);
       await a.unfollow(at: 200);
       await a.sync(at: 200);
       await b.sync(at: 300);
@@ -319,6 +354,75 @@ void main() {
     expect(cloud.pushes.map((p) => p.length), everyElement(lessThan(26)));
     await b.sync();
     expect(await b.follows(), hasLength(60));
+  });
+
+  group('reads', () {
+    const minute = 60000;
+
+    test(
+      'a large upload is read back at most twice, not on every start',
+      () async {
+        for (var i = 0; i < 100; i++) {
+          await a.follow(at: 100 + i, feed: 'https://feeds.test/$i.xml');
+        }
+        await a.sync(at: 1000);
+        // What the listener or the next start delivers.
+        await a.sync(at: 2000);
+        expect(cloud.reads, 100);
+
+        // Coming back several times within the first minutes.
+        for (var i = 1; i <= 10; i++) {
+          await a.sync(at: 2000 + i * 1000);
+        }
+        expect(cloud.reads, lessThan(100 + 11));
+
+        for (var i = 0; i < 50; i++) {
+          await a.sync(at: 5 * minute + i * 60 * minute);
+        }
+        // One more full read, then the newest document each time.
+        expect(cloud.reads, lessThan(200 + 65));
+      },
+    );
+
+    test('a write that became visible late is still found', () async {
+      cloud.put(
+        _uid,
+        const SubscriptionRecord(
+          feedUrl: 'https://feeds.test/x.xml',
+          title: 'X',
+          subscribed: true,
+          updatedAt: 50,
+        ),
+        at: 500000,
+      );
+      await a.sync(at: 1000);
+      cloud.put(
+        _uid,
+        const SubscriptionRecord(
+          feedUrl: _feed,
+          title: 'Show',
+          subscribed: true,
+          updatedAt: 60,
+        ),
+        at: 499000,
+      );
+      await a.sync(at: 2000);
+      expect(await a.follows(), hasLength(1));
+      await a.sync(at: 1000 + 2 * minute);
+      expect(await a.follows(), hasLength(2));
+    });
+
+    test('a clock set back only delays the second read', () async {
+      await a.follow(at: 100);
+      await a.sync(at: 100 * minute);
+      await a.sync(at: 101 * minute);
+      await a.sync(at: 5 * minute);
+      await a.sync(at: 8 * minute);
+      expect(
+        (await a.store.cursor(_uid, SyncKind.subscription))!.verifyFrom,
+        isNull,
+      );
+    });
   });
 
   test('after the backup was deleted, a device backs up again', () async {
