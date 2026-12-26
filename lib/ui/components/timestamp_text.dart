@@ -3,11 +3,12 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
+import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/utils/format_duration.dart';
 import 'package:podcast_core/podcast_core.dart';
 
-/// Selectable rich text whose timestamps ("12:34") and web links are
-/// highlighted and tappable.
+/// Selectable rich text whose formatting (bold, italic, headings, lists),
+/// timestamps ("12:34") and web links are styled and tappable.
 ///
 /// Links are shown only when [onLink] is set. [links] are the link ranges
 /// (HTML anchors included, see `RichNotes`); when null, bare URLs in [text]
@@ -23,6 +24,7 @@ class TimestampText extends StatefulWidget {
     this.style,
     this.maxPosition,
     this.links,
+    this.formats = const [],
     this.onLink,
   });
 
@@ -31,6 +33,7 @@ class TimestampText extends StatefulWidget {
   final Duration? maxPosition;
   final void Function(Duration position) onTimestamp;
   final List<LinkMatch>? links;
+  final List<FormatSpan> formats;
   final void Function(Uri uri)? onLink;
 
   @override
@@ -51,6 +54,7 @@ class _TimestampTextState extends State<TimestampText> {
         old.maxPosition != widget.maxPosition ||
         old.style != widget.style ||
         !listEquals(old.links, widget.links) ||
+        !listEquals(old.formats, widget.formats) ||
         (old.onLink == null) != (widget.onLink == null)) {
       _span = null;
     }
@@ -105,52 +109,145 @@ class _TimestampTextState extends State<TimestampText> {
       matches.add(m);
     }
     final base = widget.style ?? DefaultTextStyle.of(context).style;
-    final link = base.copyWith(
-      color: context.colors.primary,
-      fontWeight: FontWeight.w500,
-    );
+    final textTheme = context.text;
+    final primary = context.colors.primary;
     final l10n = context.l10n;
-    // One entry per tappable range, in text order.
-    final ranges = <({int start, int end, VoidCallback onTap, String label})>[
-      for (final m in matches)
-        (
-          start: m.start,
-          end: m.end,
-          onTap: () => widget.onTimestamp(m.position),
-          label: l10n.timestampSemantics(formatClock(m.position)),
-        ),
-      for (final l in links)
-        (
-          start: l.start,
-          end: l.end,
-          onTap: () => widget.onLink?.call(l.uri),
-          label: l10n.linkSemantics(l.uri.host),
-        ),
-    ]..sort((a, b) => a.start.compareTo(b.start));
+    final length = widget.text.length;
+
+    final interactive =
+        <
+          ({
+            int start,
+            int end,
+            bool isTimestamp,
+            TapGestureRecognizer recognizer,
+            String label,
+          })
+        >[
+          for (final m in matches)
+            (
+              start: m.start,
+              end: m.end,
+              isTimestamp: true,
+              recognizer: _newRecognizer(() => widget.onTimestamp(m.position)),
+              label: l10n.timestampSemantics(formatClock(m.position)),
+            ),
+          for (final l in sortedLinks)
+            (
+              start: l.start,
+              end: l.end,
+              isTimestamp: false,
+              recognizer: _newRecognizer(() => widget.onLink?.call(l.uri)),
+              label: l10n.linkSemantics(l.uri.host),
+            ),
+        ];
+
+    final bounds = <int>{
+      0,
+      length,
+      for (final i in interactive) ...[
+        i.start.clamp(0, length),
+        i.end.clamp(0, length),
+      ],
+      for (final f in widget.formats) ...[
+        f.start.clamp(0, length),
+        f.end.clamp(0, length),
+      ],
+    }.toList()..sort();
+
     final spans = <InlineSpan>[];
-    var cursor = 0;
-    for (final r in ranges) {
-      if (r.start < cursor || r.end > widget.text.length) continue;
-      if (r.start > cursor) {
-        spans.add(TextSpan(text: widget.text.substring(cursor, r.start)));
+    for (var b = 0; b + 1 < bounds.length; b++) {
+      final start = bounds[b];
+      final end = bounds[b + 1];
+      if (start >= end) continue;
+
+      var style = base;
+      var bold = false;
+      var italic = false;
+      NoteFormatKind? heading;
+      for (final f in widget.formats) {
+        if (f.start <= start && f.end >= end) {
+          switch (f.kind) {
+            case NoteFormatKind.bold:
+              bold = true;
+            case NoteFormatKind.italic:
+              italic = true;
+            case NoteFormatKind.h1:
+              heading = NoteFormatKind.h1;
+            case NoteFormatKind.h2:
+              heading ??= NoteFormatKind.h2;
+            case NoteFormatKind.h3:
+              heading ??= NoteFormatKind.h3;
+          }
+        }
       }
-      final recognizer = TapGestureRecognizer()..onTap = r.onTap;
-      _recognizers.add(recognizer);
-      spans.add(
-        TextSpan(
-          text: widget.text.substring(r.start, r.end),
-          style: link,
-          recognizer: recognizer,
-          semanticsLabel: r.label,
-          mouseCursor: SystemMouseCursors.click,
-        ),
-      );
-      cursor = r.end;
-    }
-    if (cursor < widget.text.length) {
-      spans.add(TextSpan(text: widget.text.substring(cursor)));
+      if (heading != null) {
+        final hStyle = switch (heading) {
+          NoteFormatKind.h1 => textTheme.titleLarge,
+          NoteFormatKind.h2 => textTheme.titleMedium,
+          _ => textTheme.titleSmall,
+        };
+        if (hStyle != null) {
+          style = style.merge(hStyle).copyWith(fontWeight: FontWeight.w700);
+        }
+      }
+      if (bold) style = style.copyWith(fontWeight: FontWeight.w700);
+      if (italic) style = style.copyWith(fontStyle: FontStyle.italic);
+
+      final hit = interactive
+          .where((r) => r.start <= start && r.end >= end)
+          .firstOrNull;
+      if (hit != null) {
+        if (hit.isTimestamp && hit.start == start) {
+          spans.add(
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Padding(
+                padding: const EdgeInsets.only(right: Space.xxs),
+                child: ExcludeSemantics(
+                  child: Icon(
+                    Icons.play_circle_outline_rounded,
+                    size: 16,
+                    color: primary,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+        final linkStyle = style.copyWith(
+          color: primary,
+          fontWeight: hit.isTimestamp
+              ? FontWeight.w600
+              : (bold ? FontWeight.w700 : FontWeight.w500),
+          decoration: hit.isTimestamp ? null : TextDecoration.underline,
+          decorationColor: hit.isTimestamp ? null : primary,
+        );
+        spans.add(
+          TextSpan(
+            text: widget.text.substring(start, end),
+            style: linkStyle,
+            recognizer: hit.recognizer,
+            semanticsLabel: hit.label,
+            mouseCursor: SystemMouseCursors.click,
+          ),
+        );
+      } else {
+        spans.add(
+          TextSpan(
+            text: widget.text.substring(start, end),
+            style: style == base ? null : style,
+          ),
+        );
+      }
     }
     return TextSpan(style: base, children: spans);
+  }
+
+  TapGestureRecognizer _newRecognizer(VoidCallback onTap) {
+    final recognizer = TapGestureRecognizer()..onTap = onTap;
+    _recognizers.add(recognizer);
+    return recognizer;
   }
 
   @override

@@ -119,6 +119,13 @@ abstract interface class InboxRepository {
     String? exceptId,
   });
 
+  /// Marks played every unplayed episode of [feedUrl], except [exceptId].
+  /// Returns what [undoMarks] needs, by episode id, for each one it changed.
+  Future<Map<String, MarkUndo>> markAllPlayed(
+    String feedUrl, {
+    String? exceptId,
+  });
+
   /// Puts back what each mark replaced. A state written since the mark (by
   /// listening, say) is newer and is left alone.
   Future<void> undoMarks(Map<String, MarkUndo> marks);

@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pod_cast_app/core/network/connectivity_provider.dart';
 import 'package:pod_cast_app/core/network/http_providers.dart';
+import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/features/discover/data/charts_repository.dart';
 import 'package:podcast_core/podcast_core.dart';
 
@@ -13,6 +15,15 @@ final chartsProvider = FutureProvider.family<Charts, int?>((
 ) async {
   final repository = ref.watch(chartsRepositoryProvider);
   final result = await repository.load(genreId: genreId);
+  if (result case Ok(:final value)) {
+    if (value.stale) {
+      ref.read(isOfflineProvider.notifier).markOffline();
+    } else {
+      ref.read(isOfflineProvider.notifier).markOnline();
+    }
+  } else if (result case Err(:final failure)) {
+    ref.read(isOfflineProvider.notifier).reportFailure(failure);
+  }
   return result.getOrThrow();
 });
 
@@ -75,12 +86,72 @@ Future<Result<PodcastSearchResult>> resolveItunesId(
   };
 }
 
-/// Search state: the term the results belong to, plus the results.
+/// Search target on the Search results page (DESIGN_SYSTEM 8.6 / 11.3).
+enum SearchMode { podcasts, episodes }
+
+/// Recent search history (max 10, newest first) persisted in preferences.
+final recentSearchesProvider =
+    NotifierProvider<RecentSearchesController, List<String>>(
+      RecentSearchesController.new,
+    );
+
+class RecentSearchesController extends Notifier<List<String>> {
+  @override
+  List<String> build() => ref.watch(appPreferencesProvider).recentSearches;
+
+  Future<void> add(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return;
+    final next = [
+      trimmed,
+      for (final existing in state)
+        if (existing != trimmed) existing,
+    ].take(AppPreferences.maxRecentSearches).toList();
+    state = next;
+    await ref.read(appPreferencesProvider).setRecentSearches(next);
+  }
+
+  Future<void> remove(String query) async {
+    final next = [
+      for (final existing in state)
+        if (existing != query) existing,
+    ];
+    state = next;
+    await ref.read(appPreferencesProvider).setRecentSearches(next);
+  }
+
+  Future<void> clear() async {
+    state = const [];
+    await ref.read(appPreferencesProvider).setRecentSearches(const []);
+  }
+}
+
+/// Search state: the term the results belong to, the active mode, plus the
+/// podcast and episode results.
 final class SearchState {
-  const SearchState({this.term = '', this.results = const AsyncData([])});
+  const SearchState({
+    this.term = '',
+    this.mode = SearchMode.podcasts,
+    this.results = const AsyncData([]),
+    this.episodeResults = const AsyncData([]),
+  });
 
   final String term;
+  final SearchMode mode;
   final AsyncValue<List<PodcastSearchResult>> results;
+  final AsyncValue<List<EpisodeSearchResult>> episodeResults;
+
+  SearchState copyWith({
+    String? term,
+    SearchMode? mode,
+    AsyncValue<List<PodcastSearchResult>>? results,
+    AsyncValue<List<EpisodeSearchResult>>? episodeResults,
+  }) => SearchState(
+    term: term ?? this.term,
+    mode: mode ?? this.mode,
+    results: results ?? this.results,
+    episodeResults: episodeResults ?? this.episodeResults,
+  );
 }
 
 final searchControllerProvider =
@@ -91,6 +162,7 @@ class SearchController extends Notifier<SearchState> {
   static const debounce = Duration(milliseconds: 350);
 
   Timer? _timer;
+  String _episodeTerm = '';
 
   @override
   SearchState build() {
@@ -98,16 +170,35 @@ class SearchController extends Notifier<SearchState> {
     return const SearchState();
   }
 
+  void setMode(SearchMode mode) {
+    if (state.mode == mode) return;
+    state = state.copyWith(mode: mode);
+    if (mode == SearchMode.episodes &&
+        state.term.isNotEmpty &&
+        (_episodeTerm != state.term || state.episodeResults.hasError)) {
+      state = state.copyWith(episodeResults: const AsyncLoading());
+      unawaited(_runEpisodes(state.term));
+    }
+  }
+
   /// Schedules a search after [debounce]; an empty term clears results.
   void onQueryChanged(String term) {
     _timer?.cancel();
     final trimmed = term.trim();
     if (trimmed.isEmpty) {
-      state = const SearchState();
+      _episodeTerm = '';
+      state = SearchState(mode: state.mode);
       return;
     }
-    state = SearchState(term: trimmed, results: const AsyncLoading());
-    _timer = Timer(debounce, () => unawaited(_run(trimmed)));
+    state = SearchState(
+      term: trimmed,
+      mode: state.mode,
+      results: const AsyncLoading(),
+      episodeResults: state.mode == SearchMode.episodes
+          ? const AsyncLoading()
+          : const AsyncData([]),
+    );
+    _timer = Timer(debounce, () => unawaited(_runForMode(trimmed)));
   }
 
   /// Searches immediately (keyboard submit, retry).
@@ -115,19 +206,45 @@ class SearchController extends Notifier<SearchState> {
     _timer?.cancel();
     final trimmed = term.trim();
     if (trimmed.isEmpty) {
-      state = const SearchState();
+      _episodeTerm = '';
+      state = SearchState(mode: state.mode);
       return Future.value();
     }
-    state = SearchState(term: trimmed, results: const AsyncLoading());
-    return _run(trimmed);
+    state = SearchState(
+      term: trimmed,
+      mode: state.mode,
+      results: state.mode == SearchMode.podcasts
+          ? const AsyncLoading()
+          : state.results,
+      episodeResults: state.mode == SearchMode.episodes
+          ? const AsyncLoading()
+          : state.episodeResults,
+    );
+    return _runForMode(trimmed);
   }
+
+  Future<void> _runForMode(String term) =>
+      state.mode == SearchMode.episodes ? _runEpisodes(term) : _run(term);
 
   Future<void> _run(String term) async {
     final result = await ref.read(itunesApiProvider).search(term);
     if (!ref.mounted || state.term != term) return; // stale
-    state = SearchState(
-      term: term,
+    ref.read(isOfflineProvider.notifier).reportResult(result);
+    state = state.copyWith(
       results: switch (result) {
+        Ok(:final value) => AsyncData(value),
+        Err(:final failure) => AsyncError(failure, StackTrace.current),
+      },
+    );
+  }
+
+  Future<void> _runEpisodes(String term) async {
+    _episodeTerm = term;
+    final result = await ref.read(itunesApiProvider).searchEpisodes(term);
+    if (!ref.mounted || state.term != term) return; // stale
+    ref.read(isOfflineProvider.notifier).reportResult(result);
+    state = state.copyWith(
+      episodeResults: switch (result) {
         Ok(:final value) => AsyncData(value),
         Err(:final failure) => AsyncError(failure, StackTrace.current),
       },

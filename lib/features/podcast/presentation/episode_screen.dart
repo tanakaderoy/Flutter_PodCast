@@ -77,99 +77,107 @@ class _EpisodeBody extends ConsumerWidget {
       if (e.publishedAt case final d?) context.formatDate(d),
       if (e.duration case final d?) formatMinutes(context.l10n, d),
     ].join(' · ');
-    return ListView(
-      padding: const EdgeInsets.all(Space.lg),
-      children: [
-        Row(
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: Sizes.maxContentWidth),
+        child: ListView(
+          padding: const EdgeInsets.all(Space.lg),
           children: [
-            ArtworkImage(
-              url: e.artworkUrl ?? podcast?.artworkUrl,
-              size: Sizes.artRow + Space.xl,
-            ),
-            if (podcast?.title case final pt? when pt.isNotEmpty) ...[
-              const SizedBox(width: Space.lg),
-              Expanded(
-                child: Text(
-                  pt,
-                  style: context.text.titleSmall?.copyWith(
-                    color: context.colors.onSurfaceVariant,
+            Row(
+              children: [
+                ArtworkImage(
+                  url: e.artworkUrl ?? podcast?.artworkUrl,
+                  size: Sizes.artRow + Space.xl,
+                ),
+                if (podcast?.title case final pt? when pt.isNotEmpty) ...[
+                  const SizedBox(width: Space.lg),
+                  Expanded(
+                    child: Text(
+                      pt,
+                      style: context.text.titleSmall?.copyWith(
+                        color: context.colors.onSurfaceVariant,
+                      ),
+                    ),
                   ),
+                ],
+              ],
+            ),
+            const SizedBox(height: Space.lg),
+            Semantics(
+              header: true,
+              child: Text(e.title, style: context.text.headlineSmall),
+            ),
+            if (meta.isNotEmpty) ...[
+              const SizedBox(height: Space.xs),
+              Text(
+                meta,
+                style: context.text.labelLarge?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+            const SizedBox(height: Space.lg),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.icon(
+                onPressed: () =>
+                    togglePlayback(context, ref, e.id, openPlayer: true),
+                icon: status == EpisodePlayStatus.loading
+                    ? const EpisodeLoadingIcon()
+                    : Icon(
+                        status == EpisodePlayStatus.playing
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                      ),
+                label: Text(switch (status) {
+                  EpisodePlayStatus.loading =>
+                    context.l10n.episodeStatusLoading,
+                  EpisodePlayStatus.playing => context.l10n.episodePause,
+                  _ => context.l10n.episodePlay,
+                }),
+              ),
+            ),
+            const SizedBox(height: Space.md),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: DownloadButton(episode: e, labeled: true),
+            ),
+            // Not for the loaded episode: the player writes its progress.
+            if (!isLoaded) _PlayedButton(episode: e),
+            if (notes.text.isNotEmpty) ...[
+              const SizedBox(height: Space.xl),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: Sizes.minTouch),
+                child: TimestampText(
+                  text: notes.text,
+                  links: notes.links,
+                  formats: notes.formats,
+                  onLink: (uri) =>
+                      unawaited(ref.read(linkOpenerProvider)(context, uri)),
+                  style: context.text.bodyLarge,
+                  maxPosition: loadedDuration ?? e.duration,
+                  onTimestamp: (position) {
+                    unawaited(AppHaptics.selectionClick());
+                    unawaited(playAtPosition(context, ref, e.id, position));
+                  },
+                ),
+              ),
+            ],
+            if (e.link case final link?) ...[
+              const SizedBox(height: Space.lg),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => openExternalLink(context, link),
+                  icon: const Icon(Icons.open_in_new_rounded),
+                  label: Text(context.l10n.episodePage),
                 ),
               ),
             ],
           ],
         ),
-        const SizedBox(height: Space.lg),
-        Semantics(
-          header: true,
-          child: Text(e.title, style: context.text.headlineSmall),
-        ),
-        if (meta.isNotEmpty) ...[
-          const SizedBox(height: Space.xs),
-          Text(
-            meta,
-            style: context.text.labelLarge?.copyWith(
-              color: context.colors.onSurfaceVariant,
-            ),
-          ),
-        ],
-        const SizedBox(height: Space.lg),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FilledButton.icon(
-            onPressed: () =>
-                togglePlayback(context, ref, e.id, openPlayer: true),
-            icon: status == EpisodePlayStatus.loading
-                ? const EpisodeLoadingIcon()
-                : Icon(
-                    status == EpisodePlayStatus.playing
-                        ? Icons.pause_rounded
-                        : Icons.play_arrow_rounded,
-                  ),
-            label: Text(switch (status) {
-              EpisodePlayStatus.loading => context.l10n.episodeStatusLoading,
-              EpisodePlayStatus.playing => context.l10n.episodePause,
-              _ => context.l10n.episodePlay,
-            }),
-          ),
-        ),
-        const SizedBox(height: Space.md),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: DownloadButton(episode: e, labeled: true),
-        ),
-        // Not for the loaded episode: the player writes its progress.
-        if (!isLoaded) _PlayedButton(episode: e),
-        if (notes.text.isNotEmpty) ...[
-          const SizedBox(height: Space.xl),
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: Sizes.minTouch),
-            child: TimestampText(
-              text: notes.text,
-              links: notes.links,
-              onLink: (uri) =>
-                  unawaited(ref.read(linkOpenerProvider)(context, uri)),
-              style: context.text.bodyLarge,
-              maxPosition: loadedDuration ?? e.duration,
-              onTimestamp: (position) {
-                unawaited(AppHaptics.selectionClick());
-                unawaited(playAtPosition(context, ref, e.id, position));
-              },
-            ),
-          ),
-        ],
-        if (e.link case final link?) ...[
-          const SizedBox(height: Space.lg),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => openExternalLink(context, link),
-              icon: const Icon(Icons.open_in_new_rounded),
-              label: Text(context.l10n.episodePage),
-            ),
-          ),
-        ],
-      ],
+      ),
     );
   }
 }

@@ -16,6 +16,7 @@ export 'src/itunes/storefront.dart';
 export 'src/models/chapter.dart';
 export 'src/models/chart_entry.dart';
 export 'src/models/episode.dart';
+export 'src/models/episode_search_result.dart';
 export 'src/models/podcast.dart';
 export 'src/models/podcast_search_result.dart';
 export 'src/models/transcript.dart';

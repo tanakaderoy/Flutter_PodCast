@@ -277,6 +277,47 @@ WHERE e.feed_url = ? AND e.published_at < ? AND e.id != ?
     return previous;
   }
 
+  @override
+  Future<Map<String, MarkUndo>> markAllPlayed(
+    String feedUrl, {
+    String? exceptId,
+  }) async {
+    final key = SafeUrl.canonicalFeedUrl(feedUrl);
+    final previous = await _db.transaction((txn) async {
+      final rows = await txn.rawQuery(
+        '''
+SELECT e.id, e.feed_url, e.duration_ms,
+       s.position_ms AS s_position_ms, s.duration_ms AS s_duration_ms,
+       s.played AS s_played, s.last_played_at AS s_last_played_at,
+       s.updated_at AS s_updated_at
+FROM episodes e
+LEFT JOIN episode_state s ON s.episode_id = e.id
+WHERE e.feed_url = ? AND e.id != ?
+  AND IFNULL(s.played, 0) = 0
+''',
+        [key, exceptId ?? ''],
+      );
+      final marks = <String, MarkUndo>{};
+      for (final r in rows) {
+        final id = r['id']! as String;
+        final state = PodcastMappers.joinedState(r);
+        final ms = r['duration_ms'] as int?;
+        final written = _marked(
+          id,
+          key,
+          state,
+          ms == null ? null : Duration(milliseconds: ms),
+          true,
+        );
+        await _putState(txn, written);
+        marks[id] = (previous: state, written: written);
+      }
+      return marks;
+    });
+    if (previous.isNotEmpty) _bus.notify({'episode_state'});
+    return previous;
+  }
+
   EpisodeState _marked(
     String id,
     String feedUrl,

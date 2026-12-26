@@ -57,6 +57,7 @@ class EpisodeRow extends StatelessWidget {
     required this.title,
     required this.onTap,
     required this.onPlay,
+    this.onLongPress,
     this.description,
     this.publishedAt,
     this.duration,
@@ -85,6 +86,7 @@ class EpisodeRow extends StatelessWidget {
   final String? artworkUrl;
   final VoidCallback onTap;
   final VoidCallback onPlay;
+  final VoidCallback? onLongPress;
 
   /// Extra control at the end of the row (e.g. download); keeps its own
   /// semantics and touch target.
@@ -171,6 +173,7 @@ class EpisodeRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(Radii.md),
         child: InkWell(
           onTap: onTap,
+          onLongPress: onLongPress,
           borderRadius: BorderRadius.circular(Radii.md),
           child: Padding(
             padding: const EdgeInsets.symmetric(
