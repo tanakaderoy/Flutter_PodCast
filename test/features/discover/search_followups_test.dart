@@ -4,6 +4,7 @@ import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
 import 'package:pod_cast_app/features/discover/presentation/discover_providers.dart'
     hide SearchController;
+import 'package:pod_cast_app/features/downloads/presentation/download_button.dart';
 import 'package:pod_cast_app/features/podcast/presentation/episode_screen.dart';
 import 'package:pod_cast_app/features/podcast/presentation/podcast_screen.dart';
 import 'package:pod_cast_app/ui/components/episode_row.dart';
@@ -150,7 +151,14 @@ void main() {
           'riverpod': Ok([epResult]),
         },
       );
-      final c = await pumpApp(tester, itunes: api);
+      final downloads = FakeDownloadRepository();
+      final c = await pumpApp(
+        tester,
+        itunes: api,
+        downloads: downloads,
+        downloadEngine: FakeDownloadEngine(),
+        downloadFiles: FakeDownloadFiles(),
+      );
       routerOf(c).go('/search?q=riverpod');
       await settle(tester);
 
@@ -163,6 +171,11 @@ void main() {
       expect(api.episodeSearches, ['riverpod']);
       expect(find.byType(EpisodeRow), findsOneWidget);
       expect(find.text('Matched Episode'), findsOneWidget);
+
+      // A download the user asks for is theirs: keep-latest never removes it.
+      await tester.tap(find.byType(DownloadButton));
+      await settle(tester);
+      expect(downloads.rows.values.single.automatic, isFalse);
 
       // Tapping episode ensures it in repository and opens EpisodeScreen.
       await tester.tap(find.text('Matched Episode'));

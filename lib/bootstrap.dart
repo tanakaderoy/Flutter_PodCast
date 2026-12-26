@@ -53,6 +53,7 @@ Future<void> bootstrap() async {
   final bus = TableChangeBus();
   final appPrefs = AppPreferences(SharedPrefsKeyValueStore(prefs));
   AppHaptics.enabled = appPrefs.hapticFeedback;
+  await appPrefs.ensureAutoDeleteSince(DateTime.now());
   final downloads = DownloadManager(
     repo: SqfliteDownloadRepository(db, bus),
     engine: BackgroundDownloadEngine(),

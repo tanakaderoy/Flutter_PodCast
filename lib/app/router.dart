@@ -17,7 +17,9 @@ import 'package:pod_cast_app/features/player/presentation/player_panel_controlle
 import 'package:pod_cast_app/features/podcast/presentation/episode_screen.dart';
 import 'package:pod_cast_app/features/podcast/presentation/podcast_screen.dart';
 import 'package:pod_cast_app/features/queue/presentation/queue_screen.dart';
+import 'package:pod_cast_app/features/settings/presentation/auto_download_settings_screen.dart';
 import 'package:pod_cast_app/features/settings/presentation/settings_screen.dart';
+import 'package:pod_cast_app/features/settings/presentation/storage_breakdown_screen.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 /// Route paths and builders.
@@ -29,6 +31,8 @@ abstract final class Routes {
   static const library = '/library';
   static const settings = '/settings';
   static const account = '/settings/account';
+  static const autoDownloadSettings = '/settings/auto-download';
+  static const storageSettings = '/settings/storage';
   static const podcastPath = '/podcast';
   static const episodePath = '/episode';
   static const player = '/player';
@@ -248,6 +252,16 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: 'account',
             parentNavigatorKey: rootNavigatorKey,
             builder: (context, state) => const AccountScreen(),
+          ),
+          GoRoute(
+            path: 'auto-download',
+            parentNavigatorKey: rootNavigatorKey,
+            builder: (context, state) => const AutoDownloadSettingsScreen(),
+          ),
+          GoRoute(
+            path: 'storage',
+            parentNavigatorKey: rootNavigatorKey,
+            builder: (context, state) => const StorageBreakdownScreen(),
           ),
         ],
       ),

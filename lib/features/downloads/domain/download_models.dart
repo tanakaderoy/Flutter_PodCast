@@ -39,6 +39,7 @@ final class DownloadInfo {
     this.bytesTotal,
     this.bytesDone = 0,
     this.error,
+    this.automatic = false,
   });
 
   final String episodeId;
@@ -55,6 +56,9 @@ final class DownloadInfo {
   final int bytesDone;
   final DownloadErrorKind? error;
   final DateTime updatedAt;
+
+  /// Started by auto-download; false once the user asks for it too.
+  final bool automatic;
 
   /// Queued, running or paused: a task exists or can be resumed.
   bool get isActive =>
@@ -80,6 +84,7 @@ final class DownloadInfo {
     DownloadErrorKind? error,
     bool clearError = false,
     DateTime? updatedAt,
+    bool? automatic,
   }) => DownloadInfo(
     episodeId: episodeId,
     taskId: taskId ?? this.taskId,
@@ -89,6 +94,7 @@ final class DownloadInfo {
     bytesDone: bytesDone ?? this.bytesDone,
     error: clearError ? null : (error ?? this.error),
     updatedAt: updatedAt ?? this.updatedAt,
+    automatic: automatic ?? this.automatic,
   );
 
   @override
@@ -101,7 +107,8 @@ final class DownloadInfo {
       other.bytesTotal == bytesTotal &&
       other.bytesDone == bytesDone &&
       other.error == error &&
-      other.updatedAt == updatedAt;
+      other.updatedAt == updatedAt &&
+      other.automatic == automatic;
 
   @override
   int get hashCode => Object.hash(
@@ -113,6 +120,7 @@ final class DownloadInfo {
     bytesDone,
     error,
     updatedAt,
+    automatic,
   );
 
   @override
@@ -158,4 +166,35 @@ final class DownloadUsage {
 
   @override
   int get hashCode => Object.hash(count, bytes, playedCount);
+}
+
+/// Complete downloads aggregated per podcast for storage breakdown.
+@immutable
+final class PodcastStorageUsage {
+  const PodcastStorageUsage({
+    required this.feedUrl,
+    required this.title,
+    this.artworkUrl,
+    required this.episodeCount,
+    required this.bytes,
+  });
+
+  final String feedUrl;
+  final String title;
+  final String? artworkUrl;
+  final int episodeCount;
+  final int bytes;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PodcastStorageUsage &&
+      other.feedUrl == feedUrl &&
+      other.title == title &&
+      other.artworkUrl == artworkUrl &&
+      other.episodeCount == episodeCount &&
+      other.bytes == bytes;
+
+  @override
+  int get hashCode =>
+      Object.hash(feedUrl, title, artworkUrl, episodeCount, bytes);
 }

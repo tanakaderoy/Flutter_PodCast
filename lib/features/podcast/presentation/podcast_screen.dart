@@ -15,6 +15,7 @@ import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
 import 'package:pod_cast_app/features/downloads/presentation/download_button.dart';
+import 'package:pod_cast_app/features/downloads/presentation/podcast_download_settings_sheet.dart';
 import 'package:pod_cast_app/features/inbox/presentation/played_actions.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
@@ -372,6 +373,14 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                             .share('${showModel.title}\n$url', subject: title),
                       );
                     },
+                  ),
+                if (podcast != null)
+                  IconButton(
+                    tooltip: l10n.podcastSettingsTitle,
+                    icon: const Icon(Icons.tune_rounded),
+                    onPressed: () => unawaited(
+                      showPodcastDownloadSettingsSheet(context, podcast),
+                    ),
                   ),
                 PopupMenuButton<_PodcastMenuAction>(
                   tooltip: l10n.queueOptions,

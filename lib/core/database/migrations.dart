@@ -18,7 +18,7 @@ final class Migration {
 }
 
 /// Latest schema version.
-const kSchemaVersion = 5;
+const kSchemaVersion = 6;
 
 const migrations = <Migration>[
   Migration(
@@ -156,4 +156,75 @@ CREATE TABLE IF NOT EXISTS sync_cursors (
 ''',
     ],
   ),
+  Migration(
+    toVersion: 6,
+    // Every statement is safe to run twice: a database that went back to a v5
+    // build still has these when it is upgraded again.
+    statements: [
+      // Per-podcast auto-download and retention settings (#13).
+      // auto_download: NULL = global default, 0 = off, 1 = on.
+      // keep_latest: NULL = global default, 0 = all, >0 = keep latest N.
+      '''
+CREATE TABLE IF NOT EXISTS podcast_settings (
+  feed_url TEXT PRIMARY KEY REFERENCES podcasts(feed_url) ON DELETE CASCADE,
+  auto_download INTEGER,
+  keep_latest INTEGER
+)
+''',
+      // When an episode went from not played to played, for auto-delete:
+      // played_at is when it was played (the state's `updated_at`), noticed_at
+      // is when this device stored it, which is later for a synced play.
+      // Later changes of a played state (progress, sync) do not move them.
+      '''
+CREATE TABLE IF NOT EXISTS played_marks (
+  episode_id TEXT PRIMARY KEY,
+  played_at INTEGER NOT NULL,
+  noticed_at INTEGER NOT NULL
+)
+''',
+      // BEFORE INSERT, so the row that INSERT OR REPLACE is about to replace
+      // can still be seen.
+      '''
+CREATE TRIGGER IF NOT EXISTS episode_state_played_insert
+BEFORE INSERT ON episode_state
+WHEN NEW.played = 1 AND NOT EXISTS (
+  SELECT 1 FROM episode_state
+  WHERE episode_id = NEW.episode_id AND played = 1
+)
+BEGIN
+  DELETE FROM played_marks WHERE episode_id = NEW.episode_id;
+  INSERT INTO played_marks (episode_id, played_at, noticed_at) VALUES (
+    NEW.episode_id,
+    NEW.updated_at,
+    CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)
+  );
+END
+''',
+      '''
+CREATE TRIGGER IF NOT EXISTS episode_state_played_update
+BEFORE UPDATE OF played ON episode_state
+WHEN NEW.played = 1 AND OLD.played != 1
+BEGIN
+  DELETE FROM played_marks WHERE episode_id = NEW.episode_id;
+  INSERT INTO played_marks (episode_id, played_at, noticed_at) VALUES (
+    NEW.episode_id,
+    NEW.updated_at,
+    CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)
+  );
+END
+''',
+    ],
+    run: _addDownloadOrigin,
+  ),
 ];
+
+/// Whether a download was started by auto-download (1) or by the user (0, also
+/// every download made before version 6). "Keep latest N" only removes the
+/// former.
+Future<void> _addDownloadOrigin(Transaction txn) async {
+  final columns = await txn.rawQuery('PRAGMA table_info(downloads)');
+  if (columns.any((c) => c['name'] == 'automatic')) return;
+  await txn.execute(
+    'ALTER TABLE downloads ADD COLUMN automatic INTEGER NOT NULL DEFAULT 0',
+  );
+}

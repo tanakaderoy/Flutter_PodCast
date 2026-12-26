@@ -34,6 +34,7 @@ Future<ProviderContainer> pumpApp(
   FakeProgressStore? progress,
   FakeLibraryRepository? library,
   FakeDownloadRepository? downloads,
+  FakePodcastSettingsRepository? podcastSettings,
   FakeDownloadEngine? downloadEngine,
   FakeDownloadFiles? downloadFiles,
   FakeQueueRepository? queue,
@@ -78,6 +79,9 @@ Future<ProviderContainer> pumpApp(
         continueListening ?? FakeContinueListeningRepository(),
       ),
       downloadRepositoryProvider.overrideWithValue(downloadRepository),
+      podcastSettingsRepositoryProvider.overrideWithValue(
+        podcastSettings ?? FakePodcastSettingsRepository(),
+      ),
       downloadEngineProvider.overrideWithValue(
         downloadEngine ?? FakeDownloadEngine(),
       ),
