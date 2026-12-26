@@ -17,10 +17,10 @@ void main() {
     expect(p.downloadWifiOnly, isTrue);
     expect(p.reduceAnimations, isFalse);
     expect(p.hapticFeedback, isTrue);
-    expect(p.lastPushedAt('u'), 0);
+    expect(p.lastSyncedAt('u'), isNull);
   });
 
-  test('round trips and per-uid cursors', () async {
+  test('round trips and per-uid sync time', () async {
     final store = InMemoryKeyValueStore();
     final p = AppPreferences(store);
     await p.setThemeMode(ThemeMode.dark);
@@ -31,8 +31,7 @@ void main() {
     await p.setDownloadWifiOnly(false);
     await p.setReduceAnimations(true);
     await p.setHapticFeedback(false);
-    await p.setLastPushedAt('a', 5);
-    await p.setLastPulledAt('a', 6);
+    await p.setLastSyncedAt('a', DateTime(2026, 3));
     expect(p.themeMode, ThemeMode.dark);
     expect(p.useWallpaperColors, isTrue);
     expect(p.skipBackSeconds, 15);
@@ -44,10 +43,8 @@ void main() {
     expect(store.getBool('download_wifi_only'), isFalse);
     expect(store.getBool('reduce_animations'), isTrue);
     expect(store.getBool('haptic_feedback'), isFalse);
-    expect(p.lastPushedAt('a'), 5);
-    expect(p.lastPushedAt('b'), 0);
-    await p.clearSyncCursors('a');
-    expect(p.lastPulledAt('a'), 0);
+    expect(p.lastSyncedAt('a'), DateTime(2026, 3));
+    expect(p.lastSyncedAt('b'), isNull);
   });
 
   test('duration formatting', () {

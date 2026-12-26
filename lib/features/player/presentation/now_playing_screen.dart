@@ -25,6 +25,7 @@ import 'package:pod_cast_app/features/player/presentation/player_providers.dart'
 import 'package:pod_cast_app/features/player/presentation/skip_icon.dart';
 import 'package:pod_cast_app/features/podcast/presentation/share_button.dart';
 import 'package:pod_cast_app/features/queue/presentation/queue_button.dart';
+import 'package:pod_cast_app/features/transcripts/presentation/transcript_button.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 import 'package:podcast_core/podcast_core.dart';
 
@@ -166,6 +167,7 @@ class NowPlayingScreen extends ConsumerWidget {
                       ),
                     ),
                     const Spacer(),
+                    const TranscriptButton(),
                     if (now != null)
                       ShareButton(
                         episode: now.episode,

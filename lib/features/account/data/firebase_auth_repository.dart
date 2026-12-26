@@ -5,7 +5,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:logging/logging.dart';
 import 'package:pod_cast_app/core/config/firebase_config.dart';
-import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/features/account/domain/auth_repository.dart';
 import 'package:podcast_core/podcast_core.dart';
 
@@ -14,14 +13,10 @@ final _log = Logger('auth');
 /// Google sign-in through Firebase Auth. The Google ID token is handed
 /// straight to Firebase and never persisted by the app.
 final class FirebaseAuthRepository implements AuthRepository {
-  FirebaseAuthRepository(
-    this._prefs, {
-    FirebaseAuth? auth,
-    GoogleSignIn? google,
-  }) : _auth = auth ?? FirebaseAuth.instance,
-       _google = google ?? GoogleSignIn.instance;
+  FirebaseAuthRepository({FirebaseAuth? auth, GoogleSignIn? google})
+    : _auth = auth ?? FirebaseAuth.instance,
+      _google = google ?? GoogleSignIn.instance;
 
-  final AppPreferences _prefs;
   final FirebaseAuth _auth;
   final GoogleSignIn _google;
   Future<void>? _initialized;
@@ -85,7 +80,6 @@ final class FirebaseAuthRepository implements AuthRepository {
 
   @override
   Future<void> signOut() async {
-    final uid = _auth.currentUser?.uid;
     try {
       await _auth.signOut();
     } finally {
@@ -95,7 +89,6 @@ final class FirebaseAuthRepository implements AuthRepository {
       } on Object catch (e) {
         _log.warning('Google sign-out failed: ${e.runtimeType}');
       }
-      if (uid != null) await _prefs.clearSyncCursors(uid);
     }
   }
 }

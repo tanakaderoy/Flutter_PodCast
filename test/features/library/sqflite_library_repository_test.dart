@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pod_cast_app/core/database/table_change_bus.dart';
+import 'package:pod_cast_app/features/inbox/data/sqflite_inbox_repository.dart';
 import 'package:pod_cast_app/features/library/data/sqflite_library_repository.dart';
 import 'package:pod_cast_app/features/library/domain/library_repository.dart';
 import 'package:pod_cast_app/features/player/data/sqflite_progress_store.dart';
@@ -420,7 +421,7 @@ void main() {
       },
     );
 
-    test('watchHistory returns played episodes newest first and clearHistory clears them', () async {
+    test('watchHistory returns listened episodes newest first and clearHistory clears them', () async {
       await repo.subscribe(a);
       await db.insert('episodes', {
         'id': 'e1',
@@ -467,6 +468,90 @@ void main() {
 
       await repo.clearHistory();
       expect(await repo.watchHistory().first, isEmpty);
+    });
+
+    Future<void> addEpisode(String id, {int inboxState = 0}) =>
+        db.insert('episodes', {
+          'id': id,
+          'feed_url': a.feedUrl,
+          'title': id,
+          'audio_url': 'https://audio/$id',
+          'first_seen_at': 0,
+          'inbox_state': inboxState,
+        });
+
+    Future<Map<String, Object?>> row(
+      String table,
+      String key,
+      String id,
+    ) async =>
+        (await db.query(table, where: '$key = ?', whereArgs: [id])).single;
+
+    test('watchHistory leaves out episodes only marked as played', () async {
+      await repo.subscribe(a);
+      await addEpisode('marked');
+      await SqfliteInboxRepository(db, bus, clock: () => now).markPlayed(
+        Episode(
+          id: 'marked',
+          feedUrl: a.feedUrl,
+          title: 'marked',
+          audioUrl: 'https://audio/marked',
+        ),
+      );
+
+      expect(await repo.watchHistory().first, isEmpty);
+    });
+
+    test('clearHistory keeps played state and position', () async {
+      await repo.subscribe(a);
+      await addEpisode('done', inboxState: 1);
+      await addEpisode('half', inboxState: 1);
+      await addEpisode('loaded', inboxState: 1);
+      await addEpisode('untouched', inboxState: 1);
+      final at = DateTime.utc(2026, 1, 2);
+      final store = SqfliteProgressStore(db, bus);
+      for (final id in ['done', 'half', 'loaded']) {
+        await store.save(
+          EpisodeState(
+            episodeId: id,
+            feedUrl: a.feedUrl,
+            position: id == 'done' ? Duration.zero : const Duration(minutes: 5),
+            played: id == 'done',
+            lastPlayedAt: at,
+            updatedAt: at,
+          ),
+        );
+      }
+      final inbox = SqfliteInboxRepository(db, bus, clock: () => now);
+      final newCounts = <int>[];
+      final sub = inbox.watchNewCount().listen(newCounts.add);
+      await pumpEventQueue();
+
+      await repo.clearHistory(exceptEpisodeId: 'loaded');
+      await pumpEventQueue();
+
+      final done = await row('episode_state', 'episode_id', 'done');
+      expect(done['played'], 1);
+      expect(done['last_played_at'], isNull);
+      expect(done['updated_at'], at.millisecondsSinceEpoch + 1);
+      final half = await row('episode_state', 'episode_id', 'half');
+      expect(half['played'], 0);
+      expect(half['position_ms'], 5 * 60000);
+      expect(half['last_played_at'], isNull);
+      final loaded = await row('episode_state', 'episode_id', 'loaded');
+      expect(loaded['last_played_at'], at.millisecondsSinceEpoch);
+      expect(loaded['updated_at'], at.millisecondsSinceEpoch);
+      // Cleared episodes do not turn new again; the others are left alone.
+      for (final (id, state) in [
+        ('done', 0),
+        ('half', 0),
+        ('loaded', 1),
+        ('untouched', 1),
+      ]) {
+        expect((await row('episodes', 'id', id))['inbox_state'], state);
+      }
+      expect(newCounts.last, 1);
+      await sub.cancel();
     });
   });
 }

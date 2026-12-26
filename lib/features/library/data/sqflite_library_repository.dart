@@ -191,8 +191,8 @@ SELECT e.id, e.feed_url, e.guid, e.title, e.description, e.audio_url,
 FROM episode_state s
 JOIN episodes e ON e.id = s.episode_id
 LEFT JOIN podcasts p ON p.feed_url = e.feed_url
-WHERE s.last_played_at IS NOT NULL OR s.played = 1
-ORDER BY COALESCE(s.last_played_at, s.updated_at) DESC, e.id ASC
+WHERE s.last_played_at IS NOT NULL
+ORDER BY s.last_played_at DESC, e.id ASC
 LIMIT ?
 ''',
           [limit],
@@ -208,7 +208,7 @@ LIMIT ?
               artworkUrl:
                   r['artwork_url'] as String? ?? r['p_artwork_url'] as String?,
               playedAt: DateTime.fromMillisecondsSinceEpoch(
-                (r['s_last_played_at'] ?? r['s_updated_at'])! as int,
+                r['s_last_played_at']! as int,
                 isUtc: true,
               ),
             ),
@@ -218,14 +218,28 @@ LIMIT ?
 
   @override
   Future<void> clearHistory({String? exceptEpisodeId}) async {
+    final cleared = [
+      'last_played_at IS NOT NULL',
+      if (exceptEpisodeId != null) 'episode_id != ?',
+    ].join(' AND ');
+    final args = [?exceptEpisodeId];
     await _db.transaction((txn) async {
-      await txn.update(
-        'episode_state',
-        {'last_played_at': null, 'played': 0},
-        where: exceptEpisodeId == null ? null : 'episode_id != ?',
-        whereArgs: exceptEpisodeId == null ? null : [exceptEpisodeId],
+      // An episode with no last play counts as new in the Inbox, so the new
+      // ones (inbox_state 1) become seen (0) before the times are removed.
+      await txn.rawUpdate(
+        'UPDATE episodes SET inbox_state = 0 WHERE inbox_state = 1 AND id IN '
+        '(SELECT episode_id FROM episode_state WHERE $cleared)',
+        args,
+      );
+      // One past the old version rather than now: the change is uploaded, but
+      // newer listening on another device still wins.
+      await txn.rawUpdate(
+        'UPDATE episode_state '
+        'SET last_played_at = NULL, updated_at = updated_at + 1 '
+        'WHERE $cleared',
+        args,
       );
     });
-    _bus.notify({'episode_state'});
+    _bus.notify({'episode_state', 'episodes'});
   }
 }
