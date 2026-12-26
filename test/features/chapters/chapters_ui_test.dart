@@ -4,6 +4,8 @@ import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/features/chapters/data/chapters_providers.dart';
 import 'package:pod_cast_app/features/chapters/domain/chapters_repository.dart';
 import 'package:pod_cast_app/features/chapters/presentation/chapter_providers.dart';
+import 'package:pod_cast_app/features/player/presentation/now_playing_screen.dart';
+import 'package:pod_cast_app/features/player/presentation/play_pause_button.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 import '../../helpers/fakes.dart';
@@ -25,9 +27,9 @@ class _Repository implements ChaptersRepository {
   int calls = 0;
 
   @override
-  Future<Result<ChapterList>> chapters(String episodeId, String url) async {
+  Stream<Result<ChapterList>> chapters(String episodeId, String url) {
     calls++;
-    return result;
+    return Stream.value(result);
   }
 }
 
@@ -157,10 +159,60 @@ void main() {
     expect(find.text('Chapters'), findsNothing);
   });
 
-  testWidgets('fits a short landscape window', (tester) async {
-    await _open(tester, _Repository(Ok(_list)), size: const Size(740, 360));
+  testWidgets('a chapter past the end of the audio cannot be jumped to', (
+    tester,
+  ) async {
+    final engine = await _open(
+      tester,
+      _Repository(
+        Ok(
+          ChapterList(
+            chapters: const [
+              Chapter(start: Duration.zero, title: 'Intro'),
+              Chapter(start: Duration(minutes: 45), title: 'Beyond'),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(_button(tester, 'Next chapter').onPressed, isNull);
 
-    expect(tester.takeException(), isNull);
-    expect(find.byTooltip('Next chapter'), findsOneWidget);
+    await tester.tap(find.byTooltip('Show chapters'));
+    await settle(tester);
+    await tester.tap(find.text('Beyond'), warnIfMissed: false);
+
+    expect(engine.calls.where((c) => c.startsWith('seek')), isEmpty);
   });
+
+  // Window size, then the system insets at top and bottom.
+  for (final (size, top, bottom) in const [
+    (Size(360, 640), 0.0, 0.0),
+    (Size(360, 640), 24.0, 48.0),
+    (Size(640, 360), 0.0, 0.0),
+    (Size(640, 360), 24.0, 0.0),
+    (Size(800, 360), 24.0, 0.0),
+    (Size(580, 340), 24.0, 0.0),
+    (Size(915, 412), 24.0, 0.0),
+  ]) {
+    testWidgets('play stays in a $size window, insets $top and $bottom', (
+      tester,
+    ) async {
+      tester.view.padding = FakeViewPadding(top: top, bottom: bottom);
+      tester.view.viewPadding = FakeViewPadding(top: top, bottom: bottom);
+      await _open(tester, _Repository(Ok(_list)), size: size);
+
+      expect(tester.takeException(), isNull);
+      expect(find.byTooltip('Next chapter'), findsOneWidget);
+      final play = tester.getRect(
+        find.descendant(
+          of: find.byType(NowPlayingScreen),
+          matching: find.byType(PlayPauseButton),
+        ),
+      );
+      expect(play.top, greaterThanOrEqualTo(top));
+      expect(play.bottom, lessThanOrEqualTo(size.height - bottom));
+      expect(play.left, greaterThanOrEqualTo(0));
+      expect(play.right, lessThanOrEqualTo(size.width));
+    });
+  }
 }

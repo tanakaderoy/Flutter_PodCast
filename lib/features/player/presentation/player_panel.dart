@@ -12,6 +12,7 @@ import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
 import 'package:pod_cast_app/features/chapters/presentation/chapter_artwork.dart';
+import 'package:pod_cast_app/features/chapters/presentation/chapter_providers.dart';
 import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/presentation/mini_player.dart';
 import 'package:pod_cast_app/features/player/presentation/now_playing_screen.dart';
@@ -84,6 +85,9 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
   /// swiped back (DESIGN_SYSTEM 9.3.5).
   late final AnimationController _back = AnimationController(vsync: this);
   final _scroll = ScrollController(keepScrollOffset: false);
+
+  /// Whether Now Playing has a chapter bar, which changes its artwork size.
+  bool _chapterBar = false;
 
   /// Parents of the Now Playing and mini-player focus trees, used to move
   /// focus between them when the panel settles.
@@ -477,6 +481,7 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
     // Space the content leaves free for the docked mini-player.
     final slot = collapsedHeight + Space.sm + (bar != null ? 0 : safeBottom);
     final covered = _expanded;
+    _chapterBar = ref.watch(chapterBarVisibleProvider);
 
     final scaffold = Scaffold(
       body: Row(
@@ -640,6 +645,8 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
         padding,
         direction,
         scrollOffset: _scroll.hasClients ? _scroll.offset : 0,
+        chapterBar: _chapterBar,
+        textScaler: MediaQuery.textScalerOf(context),
       ).shift(Offset(-rect.left, 0));
       final art = Rect.lerp(miniArt, fullArt, e)!;
       final artRadius = lerpDouble(Radii.sm, Radii.xl, e)!;

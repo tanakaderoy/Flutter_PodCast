@@ -23,7 +23,7 @@ typedef ChapterSource = ({String episodeId, String url});
 
 /// A failure is a value here, so it is not retried behind the user's back;
 /// invalidate to try again.
-final chaptersProvider = FutureProvider.autoDispose
+final chaptersProvider = StreamProvider.autoDispose
     .family<Result<ChapterList>, ChapterSource>(
       (ref, source) => ref
           .watch(chaptersRepositoryProvider)

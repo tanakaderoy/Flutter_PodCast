@@ -35,10 +35,7 @@ class ChapterBar extends ConsumerWidget {
         case Err():
           child = _Failed(source: source);
         case Ok(:final value):
-          if (value.tocChapters.isEmpty &&
-              !value.chapters.any((c) => c.title.isNotEmpty)) {
-            return const SizedBox.shrink();
-          }
+          if (!hasChapterContent(value)) return const SizedBox.shrink();
           child = _Controls(list: value);
       }
     }
@@ -107,7 +104,10 @@ class _Controls extends ConsumerWidget {
       Duration.zero;
 
   void _seek(WidgetRef ref, Chapter? chapter) {
-    if (chapter == null) return;
+    if (chapter == null ||
+        !startsWithin(chapter, ref.read(playingDurationProvider))) {
+      return;
+    }
     unawaited(AppHaptics.selectionClick());
     unawaited(
       ref.read(playerControllerProvider.notifier).seekTo(chapter.start),

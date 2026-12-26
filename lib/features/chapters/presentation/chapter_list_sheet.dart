@@ -40,9 +40,7 @@ class ChapterListSheet extends ConsumerWidget {
         ref.watch(nowPlayingChapterListProvider)?.tocChapters ??
         const <Chapter>[];
     final current = ref.watch(currentChapterProvider.select((c) => c?.listed));
-    final total =
-        ref.watch(playerSnapshotProvider.select((s) => s.value?.duration)) ??
-        ref.watch(nowPlayingProvider).value?.episode.duration;
+    final total = ref.watch(playingDurationProvider);
     final hasArt = chapters.any((c) => c.imageUrl != null);
     return SafeArea(
       top: false,
@@ -87,6 +85,7 @@ class ChapterListSheet extends ConsumerWidget {
                         : null,
                     selected: chapter == current,
                     showArt: hasArt,
+                    enabled: startsWithin(chapter, total),
                   );
                 },
               ),
@@ -105,6 +104,7 @@ class _ChapterRow extends ConsumerWidget {
     required this.length,
     required this.selected,
     required this.showArt,
+    required this.enabled,
   });
 
   final Chapter chapter;
@@ -112,6 +112,9 @@ class _ChapterRow extends ConsumerWidget {
   final Duration? length;
   final bool selected;
   final bool showArt;
+
+  /// Off for a chapter that starts after the audio ends.
+  final bool enabled;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -132,6 +135,7 @@ class _ChapterRow extends ConsumerWidget {
       child: Material(
         type: MaterialType.transparency,
         child: ListTile(
+          enabled: enabled,
           selected: selected,
           selectedColor: colors.onSecondaryContainer,
           leading: showArt

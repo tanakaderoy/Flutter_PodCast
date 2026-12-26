@@ -20,20 +20,21 @@ final class SqfliteChaptersRepository implements ChaptersRepository {
   final DateTime Function() _clock;
 
   @override
-  Future<Result<ChapterList>> chapters(String episodeId, String url) async {
+  Stream<Result<ChapterList>> chapters(String episodeId, String url) async* {
     final saved = await _read(episodeId, url);
     final now = _clock();
     if (saved != null) {
+      yield Ok(saved.list);
       final age = now.difference(saved.fetchedAt);
-      if (!age.isNegative && age < maxAge) return Ok(saved.list);
+      if (!age.isNegative && age < maxAge) return;
     }
     final fetched = await _api.fetch(url);
     switch (fetched) {
       case Ok(:final value):
         await _write(episodeId, url, value, now);
-        return fetched;
+        yield fetched;
       case Err():
-        return saved == null ? fetched : Ok(saved.list);
+        if (saved == null) yield fetched;
     }
   }
 

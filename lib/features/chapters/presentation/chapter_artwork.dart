@@ -42,17 +42,20 @@ class ChapterArtwork extends ConsumerWidget {
               borderRadius: BorderRadius.circular(radius ?? Radii.md),
               child: AnimatedSwitcher(
                 duration: context.motion(Durations.medium2),
+                // Keyed by presence only: from one chapter image to the next,
+                // the old one stays up until the new one has loaded.
                 child: chapterUrl == null
                     ? const SizedBox.shrink()
-                    : CachedNetworkImage(
-                        key: ValueKey(chapterUrl),
-                        imageUrl: chapterUrl,
+                    : Image(
+                        image: ResizeImage(
+                          CachedNetworkImageProvider(chapterUrl),
+                          width: px,
+                        ),
                         width: size,
                         height: size,
                         fit: BoxFit.cover,
-                        memCacheWidth: px,
-                        placeholder: (_, _) => const SizedBox.shrink(),
-                        errorWidget: (_, _, _) => const SizedBox.shrink(),
+                        gaplessPlayback: true,
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
                       ),
               ),
             ),

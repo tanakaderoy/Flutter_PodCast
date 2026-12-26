@@ -119,7 +119,7 @@ CREATE TABLE downloads (
     statements: [
       // Chapters (#16): the parsed chapter file, as a JSON list.
       '''
-CREATE TABLE episode_chapters (
+CREATE TABLE IF NOT EXISTS episode_chapters (
   episode_id TEXT PRIMARY KEY REFERENCES episodes(id) ON DELETE CASCADE,
   url TEXT NOT NULL,
   chapters TEXT NOT NULL,

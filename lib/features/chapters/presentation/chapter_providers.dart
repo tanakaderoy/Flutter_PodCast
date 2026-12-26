@@ -27,6 +27,32 @@ final nowPlayingChapterListProvider = Provider.autoDispose<ChapterList?>((ref) {
   };
 });
 
+/// Whether the chapter bar takes space on Now Playing: while loading, after a
+/// failure, and for a file with something to show.
+final chapterBarVisibleProvider = Provider.autoDispose<bool>((ref) {
+  final source = ref.watch(nowPlayingChapterSourceProvider);
+  if (source == null) return false;
+  return switch (ref.watch(chaptersProvider(source)).value) {
+    Ok(:final value) => hasChapterContent(value),
+    _ => true,
+  };
+});
+
+bool hasChapterContent(ChapterList list) =>
+    list.tocChapters.isNotEmpty || list.chapters.any((c) => c.title.isNotEmpty);
+
+/// Length of the loaded audio, if known.
+final playingDurationProvider = Provider.autoDispose<Duration?>(
+  (ref) =>
+      ref.watch(playerSnapshotProvider.select((s) => s.value?.duration)) ??
+      ref.watch(nowPlayingProvider.select((n) => n.value?.episode.duration)),
+);
+
+/// Whether [chapter] can be jumped to in audio of length [total]. Seeking to
+/// the end or past it would finish the episode.
+bool startsWithin(Chapter chapter, Duration? total) =>
+    total == null || chapter.start < total - const Duration(seconds: 1);
+
 /// What the player shows for the current position.
 typedef CurrentChapter = ({
   /// Title of the active chapter, silent (`toc: false`) ones included.
@@ -39,7 +65,11 @@ typedef CurrentChapter = ({
   bool hasNext,
 });
 
-CurrentChapter chapterStateAt(ChapterList list, Duration position) {
+CurrentChapter chapterStateAt(
+  ChapterList list,
+  Duration position, {
+  Duration? total,
+}) {
   final active = list.chapterAt(position);
   final listed = list.chapterAt(position, tocOnly: true);
   final title = active?.title ?? '';
@@ -53,7 +83,10 @@ CurrentChapter chapterStateAt(ChapterList list, Duration position) {
     imageUrl: active?.imageUrl ?? listed?.imageUrl,
     listed: listed,
     hasPrevious: list.previousChapter(position) != null,
-    hasNext: list.nextChapter(position) != null,
+    hasNext: switch (list.nextChapter(position)) {
+      null => false,
+      final next => startsWithin(next, total),
+    },
   );
 }
 
@@ -65,5 +98,9 @@ final currentChapterProvider = Provider.autoDispose<CurrentChapter?>((ref) {
       ref.watch(positionProvider).value ??
       ref.watch(playerSnapshotProvider.select((s) => s.value?.position)) ??
       Duration.zero;
-  return chapterStateAt(list, position);
+  return chapterStateAt(
+    list,
+    position,
+    total: ref.watch(playingDurationProvider),
+  );
 });

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pod_cast_app/core/database/app_database.dart';
 import 'package:pod_cast_app/features/chapters/data/sqflite_chapters_repository.dart';
@@ -25,9 +27,13 @@ class _Api implements ChaptersApi {
   );
   int calls = 0;
 
+  /// Holds the answer back until completed.
+  Completer<void>? gate;
+
   @override
   Future<Result<ChapterList>> fetch(String url) async {
     calls++;
+    await gate?.future;
     return result;
   }
 }
@@ -59,7 +65,7 @@ void main() {
   tearDown(() => db.close());
 
   Future<ChapterList> load([String url = _url]) async =>
-      (await repo.chapters('e', url)).getOrThrow();
+      (await repo.chapters('e', url).last).getOrThrow();
 
   test('a fetched file is saved and read back without a request', () async {
     final first = await load();
@@ -86,11 +92,32 @@ void main() {
     expect(await load(), first);
   });
 
+  test('an old copy shows before the slow fetch of a new one ends', () async {
+    final first = await load();
+    now = now.add(const Duration(days: 2));
+    api
+      ..result = Ok(ChapterList(chapters: const []))
+      ..gate = Completer<void>();
+
+    final seen = <ChapterList>[];
+    final done = repo
+        .chapters('e', _url)
+        .forEach((r) => seen.add(r.getOrThrow()));
+    while (api.calls < 2) {
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    expect(seen, [first]);
+    api.gate!.complete();
+    await done;
+    expect(seen.last.chapters, isEmpty);
+  });
+
   test('a copy from another address is not used', () async {
     await load();
     api.result = const Err(ParseFailure('offline'));
 
-    final result = await repo.chapters('e', 'https://feeds.test/2.json');
+    final result = await repo.chapters('e', 'https://feeds.test/2.json').last;
 
     expect(result, isA<Err<ChapterList>>());
     expect(api.calls, 2);
@@ -98,7 +125,7 @@ void main() {
 
   test('a failure is not saved', () async {
     api.result = const Err(ParseFailure('offline'));
-    await repo.chapters('e', _url);
+    await repo.chapters('e', _url).drain<void>();
 
     expect(await db.query('episode_chapters'), isEmpty);
   });
@@ -108,6 +135,14 @@ void main() {
     await db.delete('episodes');
 
     expect(await db.query('episode_chapters'), isEmpty);
+  });
+
+  test('the chapter table migration can run again', () async {
+    await load();
+
+    await AppDatabase.migrate(db, 3, 4);
+
+    expect(await db.query('episode_chapters'), hasLength(1));
   });
 
   test('upgrading from version 3 adds the chapter table', () async {
