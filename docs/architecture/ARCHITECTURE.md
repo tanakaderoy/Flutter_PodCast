@@ -245,6 +245,7 @@ CREATE TABLE sync_base (                -- version of each record last seen in t
 ) WITHOUT ROWID;
 CREATE TABLE sync_cursors (             -- server time up to which cloud changes were merged
   uid TEXT NOT NULL, kind INTEGER NOT NULL, pulled_at INTEGER NOT NULL,
+  reached_at INTEGER NOT NULL, verify_from INTEGER,
   PRIMARY KEY (uid, kind)
 ) WITHOUT ROWID;
 CREATE TABLE queue_entries (
@@ -524,12 +525,16 @@ Layers in `features/sync`: `CloudSyncRepository` (when to sync) → `SyncEngine`
 1. **What is pending:** `sync_base` holds, per account, the `updated_at` of each record as last seen in the cloud. A
    local record with a different `updated_at` (or no entry) is pending. This is the outbox: it needs no hooks in the
    code that writes, and survives restarts and long offline periods.
-2. **Pull first:** read documents with `syncedAt` after the cursor (`sync_cursors`, with 2 minutes of overlap) and
-   merge each: the newer `updatedAt` wins, the cloud on a tie. The remote time is stored as is, so nothing is echoed.
-   Records, `sync_base` and the cursor change in one transaction. Newly followed shows are then fetched from RSS.
+2. **Pull first:** read documents with `syncedAt` from the cursor (`sync_cursors`) on and merge each: the newer
+   `updatedAt` wins, the cloud on a tie. The remote time is stored as is, so nothing is echoed. Records, `sync_base` and
+   the cursor change in one transaction. Newly followed shows are then fetched from RSS. Writes can become visible
+   slightly out of order, so the last 2 minutes before the cursor are read once more, on the first sync at least
+   2 minutes later. Reading them every time would cost a whole bulk upload on each start.
 3. **Then push** pending records in transactions of 25 that skip any document already newer in the cloud; those are
    merged instead.
-4. **First merge of a record:** a blank one (unplayed, under 5 s) never replaces real progress, whichever is newer.
+4. **First merge of a record**, whichever version is newer: a blank one (unplayed, under 5 s) never replaces real
+   progress, and an unfollow made here never replaces a followed show in the cloud. An unfollow already in the cloud
+   still wins over an older follow.
 5. **Changes carrying an older time:** undoing a mark restores the old row, and device clocks differ. A local change to
    a record already seen in the cloud is stamped later than the version it replaces.
 6. **Triggers:** sign-in, app start and resume (pull + push); Firestore listeners while the app is on screen; local
@@ -537,10 +542,13 @@ Layers in `features/sync`: `CloudSyncRepository` (when to sync) → `SyncEngine`
    failure it tries again after 10 s, backing off to once a minute, while on screen.
 7. **Player:** a paused episode moves to a newer synced position, and is not saved again until it is listened to.
    Otherwise closing the app would make an old position the newest.
-8. **Sign-out** stops syncing and keeps local data, `sync_base` included. **Delete cloud data** deletes both
-   collections, then signs out. Another device still signed in notices on its next sync that documents are missing and
+8. **Another account:** the app remembers which account the library was last synced with. After signing in with a
+   different one, nothing is sent or merged until the user agrees to combine the two; declining signs out. On agreeing,
+   `sync_base` and the cursors of that account are cleared, so rule 4 applies to every record.
+9. **Sign-out** stops syncing and keeps local data, `sync_base` included. **Delete cloud data** deletes both
+   collections, then signs out; if the app closes halfway, it finishes on the next start before anything else. Another device still signed in notices on its next sync that documents are missing and
    backs up its own library again.
-9. Sync runs only on the main isolate.
+10. Sync runs only on the main isolate.
 
 Clock skew is accepted: with changes made on two devices that have not seen each other's, a fast clock wins.
 

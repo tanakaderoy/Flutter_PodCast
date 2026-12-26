@@ -960,7 +960,7 @@ Sign-in is optional; everything works signed out (data stays local).
   Tapping the card opens the Account page: the same header, "Sync now", "Sign out" (`OutlinedButton`, a confirm dialog says local downloads are kept), "Delete cloud data" (`TextButton` error color, with a confirm dialog; also signs out).
 - The app bar avatar shows the user's photo (32dp) with a 10dp status dot at the bottom-right only for "Sync failed" (`error`).
 - The Library prompt is described in 11.9. The Welcome screen is described in 11.1.
-- Signing in always merges this device's library with the account, without asking: nothing is lost on either side.
+- Signing in always merges this device's library with the account, without asking. Only if the library was last synced with another account does a dialog ask first: Combine / Cancel (signs out).
 
 ## 12. Theme implementation (Dart)
 
