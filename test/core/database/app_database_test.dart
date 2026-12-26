@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pod_cast_app/core/database/app_database.dart';
 import 'package:pod_cast_app/core/database/table_change_bus.dart';
@@ -27,9 +29,105 @@ void main() {
         'episodes_pub',
         'downloads_task',
         'downloads_status',
+        'episode_chapters',
+        'sync_base',
+        'sync_cursors',
       ]),
     );
-    expect(await db.getVersion(), 3);
+    expect(await db.getVersion(), 5);
+  });
+
+  for (final from in [3, 4]) {
+    test('upgrading a v$from database to 5 adds what is missing and keeps '
+        'data', () async {
+      sqfliteFfiInit();
+      final dir = await Directory.systemTemp.createTemp('podcast_db');
+      addTearDown(() => dir.delete(recursive: true));
+      final path = '${dir.path}/podcasts.db';
+      final factory = databaseFactoryFfiNoIsolate;
+      final old = await AppDatabase.open(
+        factory: factory,
+        path: path,
+        version: from,
+      );
+      await old.insert('podcasts', {
+        'feed_url': 'https://a.test/f',
+        'title': 'Show',
+        'subscribed': 1,
+      });
+      await old.insert('episodes', {
+        'id': 'e',
+        'feed_url': 'https://a.test/f',
+        'title': 'Episode',
+        'audio_url': 'https://a.test/e.mp3',
+        'first_seen_at': 0,
+      });
+      await old.insert('episode_state', {
+        'episode_id': 'e',
+        'feed_url': 'https://a.test/f',
+        'position_ms': 60000,
+        'updated_at': 1,
+      });
+      final chapters = {
+        'episode_id': 'e',
+        'url': 'https://a.test/c.json',
+        'chapters': '[]',
+        'fetched_at': 1,
+      };
+      if (from == 4) await old.insert('episode_chapters', chapters);
+      await old.close();
+
+      final db = await AppDatabase.open(factory: factory, path: path);
+      addTearDown(db.close);
+      expect(await db.getVersion(), 5);
+      expect((await db.query('podcasts')).single['subscribed'], 1);
+      expect((await db.query('episode_state')).single['position_ms'], 60000);
+      expect(
+        await db.query('episode_chapters'),
+        from == 4 ? [chapters] : isEmpty,
+      );
+      expect(await db.query('sync_base'), isEmpty);
+      expect(await db.query('sync_cursors'), isEmpty);
+    });
+  }
+
+  test('a database that went from 5 back to 4 opens at 5 again', () async {
+    sqfliteFfiInit();
+    final dir = await Directory.systemTemp.createTemp('podcast_db');
+    addTearDown(() => dir.delete(recursive: true));
+    Future<Database> open(int version) => AppDatabase.open(
+      factory: databaseFactoryFfiNoIsolate,
+      path: '${dir.path}/podcasts.db',
+      version: version,
+    );
+    final base = {'uid': 'u', 'kind': 0, 'record_id': 'r', 'updated_at': 1};
+    final cursor = {
+      'uid': 'u',
+      'kind': 0,
+      'pulled_at': 1,
+      'reached_at': 2,
+      'verify_from': null,
+    };
+
+    final v5 = await open(5);
+    await v5.insert('sync_base', base);
+    await v5.insert('sync_cursors', cursor);
+    await v5.close();
+
+    final v4 = await open(4);
+    expect(await v4.getVersion(), 4);
+    await v4.insert('podcasts', {
+      'feed_url': 'https://a.test/f',
+      'title': 'Followed on v4',
+    });
+    await v4.close();
+
+    final again = await open(5);
+    addTearDown(again.close);
+    expect(await again.getVersion(), 5);
+    expect(await again.query('podcasts'), hasLength(1));
+    expect(await again.query('sync_base'), [base]);
+    expect(await again.query('sync_cursors'), [cursor]);
   });
 
   test(

@@ -6,7 +6,22 @@ const {
   assertSucceeds,
   assertFails,
 } = require('@firebase/rules-unit-testing');
-const { doc, getDoc, setDoc, deleteDoc, getDocs, collection } = require('firebase/firestore');
+const {
+  collection,
+  deleteDoc,
+  doc,
+  getCountFromServer,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  startAt,
+  Timestamp,
+} = require('firebase/firestore');
 
 let env;
 
@@ -58,6 +73,25 @@ for (const sub of ['subscriptions', 'progress']) {
     await assertFails(setDoc(doc(db, `users/alice/${sub}/x`), { updatedAt: 1 }));
   });
 }
+
+// What the app's cloud sync does (ARCHITECTURE 9.4).
+test('owner can sync: count, read changes in order, write in a transaction', async () => {
+  const db = alice();
+  for (const sub of ['subscriptions', 'progress']) {
+    const records = collection(db, `users/alice/${sub}`);
+    await assertSucceeds(
+      runTransaction(db, async (txn) => {
+        const ref = doc(records, 'new');
+        await txn.get(ref);
+        txn.set(ref, { updatedAt: 1, syncedAt: serverTimestamp() });
+      }),
+    );
+    await assertSucceeds(getCountFromServer(records));
+    await assertSucceeds(
+      getDocs(query(records, orderBy('syncedAt'), startAt(Timestamp.fromMillis(0)), limit(200))),
+    );
+  }
+});
 
 test('owner cannot write unknown paths under their own user', async () => {
   const db = alice();

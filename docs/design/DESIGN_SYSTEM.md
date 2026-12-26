@@ -950,17 +950,17 @@ A `ListView` of grouped sections. Each group has a header (`titleSmall` primary)
 
 ### 11.11 Account and sign-in
 Sign-in is optional; everything works signed out (data stays local).
-- **Signed out**, Settings account card: `account_circle` 48dp · "Sign in to sync" `titleMedium` · "Back up subscriptions, progress and queue" `bodyMedium` · `FilledButton` "[G] Continue with Google".
+- **Signed out**, Settings account card: `account_circle` 48dp · "Sign in to sync" `titleMedium` · "Back up subscriptions and progress" `bodyMedium` · `FilledButton` "[G] Continue with Google".
 - **Signed in**: 48dp `CircleAvatar` (Google photo, or the initial on `primaryContainer`) · display name `titleMedium` · email `bodyMedium` · sync status line (`labelMedium`):
   - `cloud_done` tertiary "Synced 2 min ago"
   - `sync` (rotating) onSurfaceVariant "Syncing…"
   - `cloud_off` onSurfaceVariant "Offline. Will sync when connected"
-  - `error` error "Sync failed. Retry" (tappable)
+  - `error` error "Sync failed. Will try again"
   
-  Tapping the card opens the Account page: the same header, "Sync now", "Sign out" (`OutlinedButton`, a confirm dialog says local downloads are kept), "Delete account data" (`TextButton` error color, two-step confirm).
+  Tapping the card opens the Account page: the same header, "Sync now", "Sign out" (`OutlinedButton`, a confirm dialog says local downloads are kept), "Delete cloud data" (`TextButton` error color, with a confirm dialog; also signs out).
 - The app bar avatar shows the user's photo (32dp) with a 10dp status dot at the bottom-right only for "Sync failed" (`error`).
 - The Library prompt is described in 11.9. The Welcome screen is described in 11.1.
-- Signing in with existing local data shows a dialog: "Merge this device's library with your account?" Merge (default) / Use account only.
+- Signing in always merges this device's library with the account, without asking. Only if the library was last synced with another account does a dialog ask first: Combine / Cancel (signs out).
 
 ## 12. Theme implementation (Dart)
 
