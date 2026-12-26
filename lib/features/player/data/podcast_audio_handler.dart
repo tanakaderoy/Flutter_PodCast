@@ -16,6 +16,9 @@ import 'package:podcast_core/podcast_core.dart';
 /// Returns a local file for a downloaded episode (#8); foundation: none.
 typedef LocalFileResolver = Future<String?> Function(String episodeId);
 
+/// Returns the playback speed for a show.
+typedef SpeedResolver = Future<double> Function(String feedUrl);
+
 /// An episode paused at a position without its audio in the player.
 typedef _Held = ({NowPlaying now, Duration position, Duration? duration});
 
@@ -35,8 +38,10 @@ class PodcastAudioHandler extends BaseAudioHandler
     this._localFiles,
     this._queue,
     bool Function()? continuousPlayback,
+    this._speedFor,
     DateTime Function()? clock,
     AudioPlayer? player,
+    this._loudness,
   }) : _store = progressStore,
        _continuousPlayback = continuousPlayback ?? (() => true),
        _clock = clock ?? DateTime.now,
@@ -86,8 +91,19 @@ class PodcastAudioHandler extends BaseAudioHandler
   /// Whether the next queued episode starts when one ends.
   final bool Function() _continuousPlayback;
   List<QueuedEpisode> _queued = const [];
+
+  /// Applied to every episode that is loaded, so that a change of show gets
+  /// the right speed in the background too.
+  final SpeedResolver? _speedFor;
   final DateTime Function() _clock;
   final AudioPlayer _player;
+
+  /// Volume boost, part of [_player]'s pipeline. Null where the platform has
+  /// no audio effects.
+  final AndroidLoudnessEnhancer? _loudness;
+
+  /// How much louder volume boost is, in decibels.
+  static const volumeBoostGain = 8.0;
   final _subs = <StreamSubscription<Object?>>[];
 
   final _snapshots = StreamController<PlayerSnapshot>.broadcast();
@@ -123,6 +139,9 @@ class PodcastAudioHandler extends BaseAudioHandler
   /// end of an episode is being handled.
   int _pauses = 0;
   int _seeks = 0;
+
+  /// Counts speed changes, so that a slow lookup never undoes a newer one.
+  int _speedChanges = 0;
 
   /// The request being loaded; older loads that finish late are ignored.
   int _activeLoad = 0;
@@ -200,6 +219,7 @@ class PodcastAudioHandler extends BaseAudioHandler
     _current = NowPlaying(episode: episode, podcast: podcast);
     _lastPosition = position;
     _heldDuration = duration ?? episode.duration;
+    unawaited(_applySpeed());
     _publishEpisode();
     _publish();
   }
@@ -258,6 +278,7 @@ class PodcastAudioHandler extends BaseAudioHandler
     // Playback starts again only once the new source is ready.
     if (_player.playing) unawaited(_quietly(_player.pause));
     _publish();
+    final speed = _applySpeed();
     await saving;
 
     try {
@@ -266,6 +287,7 @@ class PodcastAudioHandler extends BaseAudioHandler
       if (superseding) await _quietly(_player.stop);
       if (request != _activeLoad) return;
       await _setSource(request, local, streamUri, start);
+      await speed;
     } on Object catch (e) {
       if (request != _activeLoad) return;
       _log.warning('Could not load episode audio', e);
@@ -278,6 +300,7 @@ class PodcastAudioHandler extends BaseAudioHandler
         _current = fallback?.now;
         _lastPosition = fallback?.position ?? Duration.zero;
         _heldDuration = fallback?.duration;
+        unawaited(_applySpeed());
         _publishEpisode();
       }
       _publish();
@@ -443,15 +466,41 @@ class PodcastAudioHandler extends BaseAudioHandler
   void refreshControls() => _onEvent(null);
 
   @override
-  Future<void> setSpeed(double speed) => _player.setSpeed(speed);
+  Future<void> setSpeed(double speed) {
+    _speedChanges++;
+    return _player.setSpeed(speed);
+  }
+
+  /// Sets the speed for the show of [_current].
+  Future<void> _applySpeed() async {
+    final resolve = _speedFor;
+    final now = _current;
+    if (resolve == null || now == null) return;
+    final change = ++_speedChanges;
+    await _quietly(() async {
+      final speed = await resolve(now.episode.feedUrl);
+      if (change != _speedChanges || speed == _player.speed) return;
+      await _player.setSpeed(speed);
+    });
+  }
 
   @override
-  Future<void> setSkipSilence(bool enabled) =>
-      _player.setSkipSilenceEnabled(enabled);
+  bool get supportsAudioEffects => _loudness != null;
+
+  @override
+  Future<void> setSkipSilence(bool enabled) async {
+    if (!supportsAudioEffects) return;
+    await _quietly(() => _player.setSkipSilenceEnabled(enabled));
+  }
 
   @override
   Future<void> setVolumeBoost(bool enabled) async {
-    // Needs an AndroidLoudnessEnhancer pipeline; arrives with #10.
+    final loudness = _loudness;
+    if (loudness == null) return;
+    await _quietly(() async {
+      await loudness.setTargetGain(enabled ? volumeBoostGain : 0);
+      await loudness.setEnabled(enabled);
+    });
   }
 
   @override

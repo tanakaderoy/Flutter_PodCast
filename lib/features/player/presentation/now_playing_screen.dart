@@ -24,6 +24,7 @@ import 'package:pod_cast_app/features/player/presentation/playback_error.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/skip_icon.dart';
+import 'package:pod_cast_app/features/player/presentation/speed_button.dart';
 import 'package:pod_cast_app/features/podcast/presentation/share_button.dart';
 import 'package:pod_cast_app/features/queue/presentation/queue_button.dart';
 import 'package:pod_cast_app/features/transcripts/presentation/transcript_button.dart';
@@ -456,7 +457,7 @@ class _PortraitBody extends StatelessWidget {
             gap: Space.xl,
           ),
           const SizedBox(height: Space.md),
-          const UpNextButton(),
+          const _SecondaryRow(),
           SizedBox(
             width: double.infinity,
             child: _BlockPanelDrag(
@@ -526,7 +527,7 @@ class _LandscapeBody extends StatelessWidget {
                   ),
                   if (barBelow) const ChapterBar(),
                   SizedBox(height: veryShort ? 0 : Space.sm),
-                  const UpNextButton(),
+                  const _SecondaryRow(),
                   SizedBox(
                     width: double.infinity,
                     child: _BlockPanelDrag(
@@ -646,12 +647,8 @@ class _TabletopBodyState extends ConsumerState<_TabletopBody> {
                   ),
                 ),
                 const SizedBox(height: Space.md),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: Space.sm,
+                _SecondaryRow(
                   children: [
-                    const UpNextButton(),
                     if (hasTranscript)
                       IconButton(
                         tooltip: context.l10n.transcriptTitle,
@@ -719,6 +716,21 @@ class _TabletopBodyState extends ConsumerState<_TabletopBody> {
             ),
     );
   }
+}
+
+/// Speed, Up next and what else [children] adds, below the transport controls.
+class _SecondaryRow extends StatelessWidget {
+  const _SecondaryRow({this.children = const []});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.center,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: Space.sm,
+    children: [const SpeedButton(), const UpNextButton(), ...children],
+  );
 }
 
 class _TransportRow extends StatelessWidget {

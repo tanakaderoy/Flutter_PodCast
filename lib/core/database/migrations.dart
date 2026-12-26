@@ -18,7 +18,7 @@ final class Migration {
 }
 
 /// Latest schema version.
-const kSchemaVersion = 6;
+const kSchemaVersion = 7;
 
 const migrations = <Migration>[
   Migration(
@@ -215,6 +215,20 @@ END
 ''',
     ],
     run: _addDownloadOrigin,
+  ),
+  Migration(
+    toVersion: 7,
+    statements: [
+      // Shows with their own playback speed (#10); the others use the default.
+      // Not a column of podcast_settings, whose rows are replaced as a whole.
+      // IF NOT EXISTS: a database that went back to a v6 build still has it.
+      '''
+CREATE TABLE IF NOT EXISTS podcast_speeds (
+  feed_url TEXT PRIMARY KEY REFERENCES podcasts(feed_url) ON DELETE CASCADE,
+  speed REAL NOT NULL
+)
+''',
+    ],
   ),
 ];
 

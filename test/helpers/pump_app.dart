@@ -14,6 +14,7 @@ import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
 import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
+import 'package:pod_cast_app/features/player/presentation/speed_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/queue/data/queue_providers.dart';
 import 'package:pod_cast_app/features/transcripts/data/network_status.dart';
@@ -38,6 +39,7 @@ Future<ProviderContainer> pumpApp(
   FakeDownloadEngine? downloadEngine,
   FakeDownloadFiles? downloadFiles,
   FakeQueueRepository? queue,
+  FakeShowSpeedStore? showSpeeds,
   FakeContinueListeningRepository? continueListening,
   FakeInboxRepository? inbox,
   FakeEpisodeNotifier? notifier,
@@ -73,6 +75,9 @@ Future<ProviderContainer> pumpApp(
       progressStoreProvider.overrideWithValue(progress ?? FakeProgressStore()),
       libraryRepositoryProvider.overrideWithValue(
         library ?? FakeLibraryRepository(),
+      ),
+      showSpeedStoreProvider.overrideWithValue(
+        showSpeeds ?? FakeShowSpeedStore(),
       ),
       queueRepositoryProvider.overrideWithValue(queue ?? FakeQueueRepository()),
       continueListeningRepositoryProvider.overrideWithValue(

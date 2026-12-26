@@ -375,9 +375,10 @@ abstract interface class PlaybackEngine {
   Future<void> playEpisode(Episode e, {Podcast? podcast, Duration? startAt, bool autoplay = true});
   Future<void> play(); Future<void> pause(); Future<void> stop();
   Future<void> seek(Duration to); Future<void> seekBy(Duration delta);
-  Future<void> setSpeed(double speed);             // #10
-  Future<void> setSkipSilence(bool enabled);       // #10 (Android only; no-op on iOS)
-  Future<void> setVolumeBoost(bool enabled);       // #10 (AndroidLoudnessEnhancer; added in #10)
+  Future<void> setSpeed(double speed);
+  bool get supportsAudioEffects;                   // Android only; the UI hides the two controls elsewhere
+  Future<void> setSkipSilence(bool enabled);
+  Future<void> setVolumeBoost(bool enabled);       // AndroidLoudnessEnhancer
 }
 ```
 
@@ -440,7 +441,9 @@ final handler = await AudioService.init(
   alive with the foreground service).
 - Sleep timer: `SleepTimerController` (Notifier, app-lifetime) holds a `Timer`/"end of episode" mode and calls
   `engine.pause()` with a short volume fade; lives in `features/player`.
-- Speed: per-app default in preferences, optional per-podcast override (#10 adds `podcast_settings` via migration v2).
+- Speed: per-app default in preferences, optional per-podcast override in `podcast_speeds` (schema v7). The handler
+  resolves the speed of the show each time it loads or restores an episode, before playing, so auto-advance gets it
+  right in the background. `SpeedController` applies changes made in the UI. Skip silence and volume boost are global.
 
 ### 8.5 Android service config
 
@@ -726,7 +729,7 @@ Dependabot: add `directory: /packages/podcast_core` for `pub`.
 | #7 Up Next | `features/queue`: `QueueRepository` on `queue_entries`; inject `nextInQueue` into handler. |
 | #8 Downloads | `features/downloads`: add `background_downloader`; implement `LocalFileResolver`. |
 | #9 Inbox + background refresh | `features/inbox`: `episodes.inbox_state/first_seen_at`; add `workmanager`; Inbox branch exists as placeholder. |
-| #10 Speed / skip silence / boost | `PlaybackEngine.setSpeed/setSkipSilence/setVolumeBoost`; migration v2 `podcast_settings`. |
+| #10 Speed / skip silence / boost | `PlaybackEngine.setSpeed/setSkipSilence/setVolumeBoost`; `podcast_speeds` table (schema v7). |
 | #11 Sleep timer | `SleepTimerController` in `features/player`. |
 | #12 Settings | `features/settings` + `AppPreferences`; `/settings` route exists (Account + About). |
 | #13 Auto-download/cleanup | Runs as part of the #9 refresh (in the app isolate) + `downloads` table. |

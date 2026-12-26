@@ -27,6 +27,7 @@ void main() {
         'queue_entries',
         'downloads',
         'podcast_settings',
+        'podcast_speeds',
         'episodes_feed_pub',
         'episodes_pub',
         'downloads_task',
@@ -42,7 +43,7 @@ void main() {
     expect(await db.getVersion(), kSchemaVersion);
   });
 
-  for (final from in [3, 4, 5]) {
+  for (final from in [3, 4, 5, 6]) {
     test('upgrading a v$from database adds what is missing and keeps '
         'data', () async {
       sqfliteFfiInit();
@@ -99,12 +100,42 @@ void main() {
       expect(await db.query('sync_base'), isEmpty);
       expect(await db.query('sync_cursors'), isEmpty);
       expect(await db.query('podcast_settings'), isEmpty);
+      expect(await db.query('podcast_speeds'), isEmpty);
       // What was downloaded before counts as the user's own.
       expect((await db.query('downloads')).single['automatic'], 0);
       // Plays from before are never up for automatic deletion.
       expect(await db.query('played_marks'), isEmpty);
     });
   }
+
+  test('a database that went from 7 back to 6 opens at 7 again', () async {
+    sqfliteFfiInit();
+    final dir = await Directory.systemTemp.createTemp('podcast_db');
+    addTearDown(() => dir.delete(recursive: true));
+    Future<Database> open(int version) => AppDatabase.open(
+      factory: databaseFactoryFfiNoIsolate,
+      path: '${dir.path}/podcasts.db',
+      version: version,
+    );
+
+    final v7 = await open(7);
+    await v7.insert('podcasts', {
+      'feed_url': 'https://a.test/f',
+      'title': 'Show',
+    });
+    await v7.insert('podcast_speeds', {
+      'feed_url': 'https://a.test/f',
+      'speed': 1.5,
+    });
+    await v7.close();
+
+    await (await open(6)).close();
+
+    final again = await open(7);
+    addTearDown(again.close);
+    expect(await again.getVersion(), 7);
+    expect((await again.query('podcast_speeds')).single['speed'], 1.5);
+  });
 
   test('a database that went from 6 back to 5 opens at 6 again', () async {
     sqfliteFfiInit();

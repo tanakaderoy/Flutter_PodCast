@@ -7,6 +7,7 @@ import 'package:pod_cast_app/core/layout/window_layout.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
+import 'package:pod_cast_app/features/player/presentation/speed_sheet.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 /// Localized compact label for a [KeepLatestSetting] (`All`, `3 episodes`, ...).
@@ -281,6 +282,11 @@ class _PodcastDownloadSettingsSheet extends ConsumerWidget {
                   ),
                 ],
               ),
+            ),
+            const Divider(),
+            ShowSpeedTile(
+              feedUrl: podcast.feedUrl,
+              contentPadding: const EdgeInsets.symmetric(horizontal: Space.xl),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(
