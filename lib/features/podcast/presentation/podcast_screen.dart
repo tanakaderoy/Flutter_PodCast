@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/failure_l10n.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/layout/fold_split_scroll_view.dart';
 import 'package:pod_cast_app/core/network/connectivity_provider.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
@@ -351,9 +352,9 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     final scaffold = Scaffold(
       body: RefreshIndicator(
         onRefresh: _pullToRefresh,
-        child: CustomScrollView(
+        child: FoldSplitScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
+          header: [
             _CollapsingPodcastAppBar(
               title: title,
               author: author,
@@ -419,6 +420,8 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                 websiteUrl: podcast?.websiteUrl,
               ),
             ),
+          ],
+          slivers: [
             if (list.isNotEmpty) ...[
               SliverToBoxAdapter(
                 child: EpisodeListToolbar(

@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/layout/panes.dart';
+import 'package:pod_cast_app/core/layout/window_layout.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
@@ -40,7 +42,10 @@ const _flingVelocity = 300.0;
 /// requests ([playerPanelProvider]) share one source of truth.
 ///
 /// With a rail (width >= 600) the panel docks in and expands over the content
-/// pane, so the rail stays usable.
+/// pane, so the rail stays usable. Beside a vertical fold it docks in the list
+/// pane with the navigation bar and expands over the detail pane, so the list
+/// stays usable (DESIGN_SYSTEM 7.1). The host also tells the pages which panes
+/// they get ([PaneScope]).
 class PlayerPanelHost extends ConsumerStatefulWidget {
   const PlayerPanelHost({
     super.key,
@@ -85,6 +90,22 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
   /// swiped back (DESIGN_SYSTEM 9.3.5).
   late final AnimationController _back = AnimationController(vsync: this);
   final _scroll = ScrollController(keepScrollOffset: false);
+
+  /// Moves the panel's resting places when the posture changes.
+  late final AnimationController _relayout = AnimationController(
+    vsync: this,
+    duration: Durations.medium4,
+    value: 1,
+  );
+  Posture? _posture;
+
+  /// The collapsed and expanded rects last shown, and those a posture change
+  /// started from.
+  (Rect, Rect)? _shownRects;
+  (Rect, Rect)? _fromRects;
+
+  /// Entering tabletop opened the player, so leaving it closes it again.
+  bool _autoExpanded = false;
 
   /// Whether Now Playing has a chapter bar, which changes its artwork size.
   bool _chapterBar = false;
@@ -154,8 +175,43 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final posture = WindowLayout.of(context).posture;
+    final before = _posture;
+    if (posture == before) return;
+    _posture = posture;
+    if (before == null) return;
+    if (_reduceMotion) {
+      _relayout.value = 1;
+    } else {
+      _fromRects = _shownRects;
+      unawaited(_relayout.forward(from: 0));
+    }
+    // After the new layout: opening starts from its mini-player.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _onPosture(before, posture);
+    });
+  }
+
+  /// Propping the device up while audio plays opens the player; it closes with
+  /// the posture unless the listener opened it.
+  void _onPosture(Posture before, Posture after) {
+    if (after == Posture.tabletop) {
+      final playing = ref.read(playerSnapshotProvider).value?.playing ?? false;
+      if (!playing || _target || _now == null) return;
+      if (ModalRoute.of(context)?.isCurrent == false) return;
+      expand();
+      _autoExpanded = true;
+    } else if (before == Posture.tabletop && _autoExpanded) {
+      collapse();
+    }
+  }
+
+  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _relayout.dispose();
     _t.dispose();
     _back.dispose();
     _appearCurve.dispose();
@@ -322,6 +378,7 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
   }) {
     // Any settle ends a drag, even one whose pointer-up never arrived.
     _dragging = false;
+    if (!expanded) _autoExpanded = false;
     if (!expanded && _nowPlayingFocus.hasFocus) _restoreMiniFocus = true;
     if (_target != expanded) setState(() => _target = expanded);
     final to = expanded ? 1.0 : 0.0;
@@ -475,12 +532,26 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
         ? _navHeight
         : (NavigationBarTheme.of(context).height ?? Sizes.navBar) +
               MediaQuery.paddingOf(context).bottom;
+    final window = WindowLayout.of(context);
+    final book = window.isBook;
     final dock = bar != null ? navHeight : safeBottom;
     final collapsedHeight =
         miniPlayerRowHeight(context) + miniPlayerProgressHeight;
     // Space the content leaves free for the docked mini-player.
     final slot = collapsedHeight + Space.sm + (bar != null ? 0 : safeBottom);
-    final covered = _expanded;
+    // Over the detail pane the player leaves the shell usable.
+    final covered = _expanded && !book;
+    final panes = _paneLayout(
+      window,
+      // The navigation bar and mini-player lie over the list pane, which ends
+      // above them, or above the keyboard.
+      listBottomInset: math.max(
+        0,
+        navHeight +
+            (now == null || _target ? 0 : slot) -
+            MediaQuery.viewInsetsOf(context).bottom,
+      ),
+    );
     _chapterBar = ref.watch(chapterBarVisibleProvider);
 
     final scaffold = Scaffold(
@@ -497,7 +568,9 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
                     offstage: true,
                     child: AppSnackBarScope(
                       bottomOffset: now == null ? 0 : slot,
-                      child: PlaybackErrorListener(child: widget.content),
+                      child: PlaybackErrorListener(
+                        child: PaneScope(layout: panes, child: widget.content),
+                      ),
                     ),
                   ),
                 ),
@@ -509,7 +582,7 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
                         : reduceMotion
                         ? (_appear.value > 0 ? 1.0 : 0.0)
                         : _appearCurve.value;
-                    return SizedBox(height: slot * shown);
+                    return SizedBox(height: book ? 0 : slot * shown);
                   },
                 ),
               ],
@@ -517,7 +590,7 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
           ),
         ],
       ),
-      bottomNavigationBar: bar == null
+      bottomNavigationBar: bar == null || book
           ? null
           : _SizeReporter(
               onSize: _setNavHeight,
@@ -542,8 +615,14 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
     Widget layer = now == null
         ? const SizedBox.shrink()
         : LayoutBuilder(
-            builder: (context, c) =>
-                _buildPanel(context, c.biggest, now, dock, collapsedHeight),
+            builder: (context, c) => _buildPanel(
+              context,
+              c.biggest,
+              now,
+              dock,
+              collapsedHeight,
+              panes,
+            ),
           );
     if (rail != null) {
       // The rail already pads for the start-side inset.
@@ -567,6 +646,18 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
           child: Stack(
             children: [
               Positioned.fill(child: scaffold),
+              if (bar != null && book)
+                Positioned(
+                  key: const ValueKey('list-pane-bar'),
+                  left: 0,
+                  bottom: 0,
+                  width: window.fold.bounds!.left,
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeRight: true,
+                    child: _SizeReporter(onSize: _setNavHeight, child: bar),
+                  ),
+                ),
               PositionedDirectional(
                 start: bar != null ? 0 : _railWidth,
                 top: 0,
@@ -581,28 +672,76 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
     );
   }
 
+  PaneLayout _paneLayout(
+    WindowLayout window, {
+    required double listBottomInset,
+  }) {
+    final fold = window.fold.bounds;
+    switch (window.posture) {
+      case Posture.tabletop:
+        return PaneLayout(mode: PaneMode.tabletop, topHeight: fold!.top);
+      case Posture.book:
+        return PaneLayout(
+          mode: PaneMode.book,
+          listWidth: fold!.left,
+          gap: fold.width,
+          listBottomInset: listBottomInset,
+          detailCovered: _expanded,
+        );
+      case Posture.flat:
+        if (!window.fitsListDetail || widget.rail == null) {
+          return const PaneLayout(mode: PaneMode.single);
+        }
+        // The list starts after the rail; the divider sits on the crease.
+        final rail = _railWidth > 0 ? _railWidth : 80.0;
+        final crease = window.creaseForDivider;
+        return PaneLayout(
+          mode: PaneMode.split,
+          listWidth: crease == null ? Sizes.listPane : crease.left - rail,
+          gap: crease?.width ?? 0,
+        );
+    }
+  }
+
   Widget _buildPanel(
     BuildContext context,
     Size size,
     NowPlaying now,
     double dock,
     double collapsedHeight,
+    PaneLayout panes,
   ) {
     final reduceMotion = context.reduceMotion;
     final direction = Directionality.of(context);
-    final padding = MediaQuery.paddingOf(context);
+    final media = MediaQuery.of(context);
+    final window = WindowLayout.of(context);
+    final book = panes.mode == PaneMode.book;
+    // Beside a hinge: collapsed in the left pane, expanded in the right one.
+    final listPane = book
+        ? Rect.fromLTWH(0, 0, panes.listWidth, size.height)
+        : Offset.zero & size;
+    final detailPane = book
+        ? Rect.fromLTRB(panes.listWidth + panes.gap, 0, size.width, size.height)
+        : Offset.zero & size;
+    final miniMedia = book ? paneMediaQuery(media, size, listPane) : media;
+    final fullMedia = book ? paneMediaQuery(media, size, detailPane) : media;
+    final padding = fullMedia.padding;
     final colors = context.colors;
     final rowHeight = collapsedHeight - miniPlayerProgressHeight;
-    final collapsed = Rect.fromLTWH(
+    final collapsedAt = Rect.fromLTWH(
       Space.sm,
       size.height - dock - Space.sm - collapsedHeight,
-      math.max(0.0, size.width - Space.sm * 2),
+      math.max(0.0, listPane.width - Space.sm * 2),
       collapsedHeight,
     );
-    _travel = math.max(1.0, collapsed.top);
-    final full = Offset.zero & size;
+    _travel = math.max(1.0, collapsedAt.top);
     // Built once per layout so animation ticks do not rebuild them.
-    final mini = RepaintBoundary(child: MiniPlayer(now: now));
+    final mini = MediaQuery(
+      data: miniMedia,
+      child: RepaintBoundary(
+        child: MiniPlayer(now: now, showSkipBack: window.isTabletop),
+      ),
+    );
     final nowPlaying = _open
         ? Actions(
             actions: {
@@ -615,16 +754,25 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
             },
             child: Focus(
               focusNode: _nowPlayingFocus,
-              child: RepaintBoundary(
-                child: NowPlayingScreen(scrollController: _scroll),
+              child: MediaQuery(
+                data: fullMedia,
+                child: RepaintBoundary(
+                  child: NowPlayingScreen(scrollController: _scroll),
+                ),
               ),
             ),
           )
         : null;
     final nowPlayingLabel = context.l10n.playerNowPlayingTitle;
 
-    /// The panel surface drawn at geometry [g] (0 mini, 1 full).
-    Widget surfaceAt(double g, {required bool main}) {
+    /// The panel surface drawn at geometry [g] (0 mini, 1 full) between
+    /// [collapsed] and [full].
+    Widget surfaceAt(
+      double g,
+      Rect collapsed,
+      Rect full, {
+      required bool main,
+    }) {
       final rect = Rect.lerp(collapsed, full, g)!;
       final miniOpacity = (1 - g / 0.25).clamp(0.0, 1.0);
       final content = ((g - 0.35) / 0.65).clamp(0.0, 1.0);
@@ -641,13 +789,14 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
         miniPlayerArtworkSize,
       );
       final fullArt = nowPlayingArtworkRect(
-        size,
+        full.size,
         padding,
         direction,
+        fold: window.isTabletop ? window.fold.bounds : null,
         scrollOffset: _scroll.hasClients ? _scroll.offset : 0,
         chapterBar: _chapterBar,
         textScaler: MediaQuery.textScalerOf(context),
-      ).shift(Offset(-rect.left, 0));
+      ).shift(Offset(full.left - rect.left, 0));
       final art = Rect.lerp(miniArt, fullArt, e)!;
       final artRadius = lerpDouble(Radii.sm, Radii.xl, e)!;
       final artBase = math.max(fullArt.width, miniPlayerArtworkSize);
@@ -663,10 +812,10 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
               if (np != null)
                 Positioned(
                   key: const ValueKey('now-playing'),
-                  left: -rect.left,
+                  left: full.left - rect.left,
                   top: 0,
-                  width: size.width,
-                  height: size.height,
+                  width: full.width,
+                  height: full.height,
                   child: IgnorePointer(
                     ignoring: !_expanded,
                     child: ExcludeSemantics(
@@ -731,9 +880,18 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
     }
 
     return AnimatedBuilder(
-      animation: Listenable.merge([_t, _appear, _back]),
+      animation: Listenable.merge([_t, _appear, _back, _relayout]),
       builder: (context, _) {
         final t = _t.value;
+        var collapsed = collapsedAt;
+        var full = detailPane;
+        final from = _fromRects;
+        if (from != null && !_relayout.isCompleted) {
+          final m = Easing.emphasizedDecelerate.transform(_relayout.value);
+          collapsed = Rect.lerp(from.$1, collapsed, m)!;
+          full = Rect.lerp(from.$2, full, m)!;
+        }
+        _shownRects = (collapsed, full);
         final appear = _appearCurve.value;
         final slide = reduceMotion
             ? 0.0
@@ -771,8 +929,9 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
             children: [
               // Scrim: also swallows taps meant for the shell while the
               // panel is anywhere above the mini-player.
-              Positioned.fill(
+              Positioned.fromRect(
                 key: const ValueKey('scrim'),
+                rect: full,
                 child: IgnorePointer(
                   ignoring: t == 0 && !_dragging,
                   child: AbsorbPointer(
@@ -791,7 +950,7 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
                     child: Opacity(
                       opacity: ((1 - t) * _appear.value).clamp(0.0, 1.0),
                       child: card(
-                        surfaceAt(0, main: false),
+                        surfaceAt(0, collapsed, full, main: false),
                         radius: Radii.lg,
                         shadow: true,
                       ),
@@ -808,7 +967,7 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
                     child: Opacity(
                       opacity: crossfade ? t : _appear.value,
                       child: card(
-                        surfaceAt(g, main: true),
+                        surfaceAt(g, collapsed, full, main: true),
                         radius: radius,
                         shadow: g < 1,
                         key: playerPanelKey,

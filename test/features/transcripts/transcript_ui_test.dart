@@ -9,9 +9,11 @@ import 'package:pod_cast_app/features/player/presentation/play_pause_button.dart
 import 'package:pod_cast_app/features/transcripts/data/transcript_providers.dart';
 import 'package:pod_cast_app/features/transcripts/domain/transcript_repository.dart';
 import 'package:pod_cast_app/features/transcripts/presentation/transcript_lines.dart';
+import 'package:pod_cast_app/features/transcripts/presentation/transcript_view.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 import '../../helpers/fakes.dart';
+import '../../helpers/fold.dart';
 import '../../helpers/pump_app.dart';
 
 const _refs = [
@@ -347,6 +349,30 @@ void main() {
 
     expect(find.text('Line number 0'), findsOneWidget);
     expect(repository.calls, 2);
+  });
+
+  testWidgets('in tabletop it replaces the artwork above the fold', (
+    tester,
+  ) async {
+    const size = Size(412, 892);
+    tester.view.displayFeatures = [horizontalFold(size, at: 446)];
+    await _play(tester, _Repository(Ok(_timed)));
+    final toggle = find.byTooltip('Transcript');
+    expect(tester.getRect(toggle).top, greaterThan(446));
+
+    await tester.tap(toggle);
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getRect(find.byType(TranscriptView)).bottom,
+      lessThanOrEqualTo(446),
+    );
+    expect(find.text('Line number 0'), findsOneWidget);
+    expect(find.byType(Slider).hitTestable(), findsOneWidget);
+
+    await tester.tap(toggle);
+    await settle(tester);
+    expect(find.byType(TranscriptView), findsNothing);
   });
 
   testWidgets('back closes the transcript, not the player', (tester) async {

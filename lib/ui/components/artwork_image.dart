@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/layout/panes.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/ui/components/brand_mark.dart';
@@ -78,6 +79,13 @@ class ArtworkImage extends StatelessWidget {
             enabled: !context.reduceMotion,
             child: Hero(
               tag: tag,
+              // After a flight the source keeps its placeholder while the
+              // opened page covers it. Unfolding shows both side by side, so
+              // the artwork has to come back. Everywhere else the default
+              // placeholder keeps the loaded image, so it does not blink.
+              placeholderBuilder: PaneScope.of(context).sideBySide
+                  ? (context, size, child) => child
+                  : null,
               flightShuttleBuilder:
                   (
                     flightContext,

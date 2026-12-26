@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/layout/window_layout.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
@@ -24,6 +25,7 @@ String formatKeepLatestValue(
 Future<void> showKeepLatestPickerSheet(BuildContext context) =>
     showModalBottomSheet<void>(
       context: context,
+      anchorPoint: foldAnchorPoint,
       isScrollControlled: true,
       builder: (_) => const _GlobalKeepLatestSheet(),
     );
@@ -97,6 +99,7 @@ Future<void> showPodcastDownloadSettingsSheet(
   Podcast podcast,
 ) => showModalBottomSheet<void>(
   context: context,
+  anchorPoint: foldAnchorPoint,
   isScrollControlled: true,
   builder: (_) => _PodcastDownloadSettingsSheet(podcast: podcast),
 );

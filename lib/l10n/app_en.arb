@@ -8,6 +8,14 @@
   "@commonRetry": {
     "description": "Button that retries a failed load."
   },
+  "paneEmptyTitle": "Pick a show",
+  "@paneEmptyTitle": {
+    "description": "Title of the right half of an unfolded device while nothing is opened from the list on the left."
+  },
+  "paneEmptyMessage": "What you open appears here, next to the list.",
+  "@paneEmptyMessage": {
+    "description": "Message under 'Pick a show'."
+  },
   "commonSeeAll": "See all",
   "@commonSeeAll": {
     "description": "Button on a section header that opens the full list."

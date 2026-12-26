@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/layout/window_layout.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/utils/format_duration.dart';
@@ -24,7 +25,10 @@ import 'package:pod_cast_app/ui/components/empty_state.dart';
 
 /// Opens Up next: a full screen on compact windows, a sheet on wider ones.
 void openQueue(BuildContext context) {
-  final size = MediaQuery.sizeOf(context);
+  // The window, not the pane this was opened from.
+  final size = MediaQuery.sizeOf(
+    Navigator.of(context, rootNavigator: true).context,
+  );
   if (size.width < Breakpoints.medium) {
     unawaited(context.push(Routes.queue));
     return;
@@ -32,6 +36,7 @@ void openQueue(BuildContext context) {
   unawaited(
     showModalBottomSheet<void>(
       context: context,
+      anchorPoint: foldAnchorPoint,
       useRootNavigator: true,
       useSafeArea: true,
       isScrollControlled: true,

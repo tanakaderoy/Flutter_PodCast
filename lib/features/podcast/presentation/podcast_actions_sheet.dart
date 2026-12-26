@@ -5,6 +5,7 @@ import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/l10n/failure_l10n.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/layout/window_layout.dart';
 import 'package:pod_cast_app/core/network/http_providers.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
@@ -45,6 +46,7 @@ Future<void> togglePodcastSubscription(
         if (!context.mounted) return;
         final decision = await showDialog<bool>(
           context: context,
+          anchorPoint: foldAnchorPoint,
           builder: (context) => AlertDialog(
             scrollable: true,
             title: Text(l10n.unfollowDownloadsTitle),
@@ -113,6 +115,7 @@ Future<void> showPodcastActionsSheet(
 
   final action = await showModalBottomSheet<_PodcastAction>(
     context: context,
+    anchorPoint: foldAnchorPoint,
     useRootNavigator: true,
     useSafeArea: true,
     isScrollControlled: true,

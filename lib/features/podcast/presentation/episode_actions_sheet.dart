@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/app/open_detail.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/layout/window_layout.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/utils/format_duration.dart';
@@ -73,6 +75,7 @@ Future<void> showEpisodeActionsSheet(
 
   final action = await showModalBottomSheet<_EpisodeAction>(
     context: context,
+    anchorPoint: foldAnchorPoint,
     useRootNavigator: true,
     useSafeArea: true,
     isScrollControlled: true,
@@ -259,15 +262,17 @@ Future<void> showEpisodeActionsSheet(
       );
       await share.share(text, subject: episode.title);
     case _EpisodeAction.goToPodcast:
-      unawaited(
-        router.push(
-          Routes.podcast(
-            episode.feedUrl,
-            itunesId: resolvedPodcast?.itunesId,
-            base: branch,
-          ),
-        ),
+      final location = Routes.podcast(
+        episode.feedUrl,
+        itunesId: resolvedPodcast?.itunesId,
+        base: branch,
       );
+      if (context.mounted) {
+        openDetail(context, location);
+      } else {
+        // The row is gone, for example swiped away meanwhile.
+        unawaited(router.push(location));
+      }
     case _EpisodeAction.archive:
       onArchive?.call();
   }

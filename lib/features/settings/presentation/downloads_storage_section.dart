@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/layout/window_layout.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/theme/typography.dart';
@@ -47,6 +48,7 @@ class _DownloadsStorageSectionState
 
     final confirmed = await showDialog<bool>(
       context: context,
+      anchorPoint: foldAnchorPoint,
       builder: (dialogContext) => AlertDialog(
         title: Text(
           playedOnly

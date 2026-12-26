@@ -196,7 +196,7 @@ Window size classes use `MediaQuery.sizeOf(context).width`:
 |---|---|---|---|---|
 | Compact | < 600 | `NavigationBar` (bottom, 72dp) | Mini-player floats above nav bar; Now Playing is a full-screen expanding panel | 1 column, 16dp margins |
 | Medium | 600 to 839 | `NavigationRail`, labels shown, 80dp | Mini-player docked at the bottom of the content pane | 24dp margins, grids 3 to 4 columns |
-| Expanded | 840 to 1199 | `NavigationRail` + FAB-less header | Same as medium | List-detail: Podcast detail opens beside Library/Search lists (list 360dp) |
+| Expanded | 840 to 1199 | `NavigationRail` + FAB-less header | Same as medium | List-detail: Podcast detail opens beside Library/Search lists (list 360dp), if the window is at least 480dp high |
 | Large | ≥ 1200 | `NavigationRail` | **Persistent Now Playing side pane, 360dp**, replaces the mini-player | List-detail + player pane |
 
 **Destinations (4):** Home, Search, Inbox, Library. Settings and Account are reached from the avatar `IconButton` at the end of every top-level app bar (signed out: `account_circle` icon; signed in: 32dp avatar). Tabs keep their state (`StatefulShellRoute.indexedStack` in go_router or an `IndexedStack`). Do not swipe between destinations. Reselecting the active destination scrolls to top.
@@ -305,6 +305,14 @@ Now Playing                          Podcast detail
 **Outer cover screens**
 - These use the compact layout unchanged. On very small windows (**width < 360 or height < 480**): `NavigationBar` labels show only for the selected item (`onlyShowSelected`), `PodcastCard` width 120, Now Playing moves the secondary row into the overflow and sizes the artwork `min(width - 32, height × 0.4)`. If height < 480, Now Playing uses its landscape (2-column) layout.
 - The mini-player stays usable: 64dp, artwork + title + play/pause. The skip button is hidden below 360dp.
+
+**Implementation** (`lib/core/layout/`)
+- `WindowLayout.of(context)` is the only place that reads size class, posture and fold bounds. A posture needs 200dp on both sides of the fold. Inside a pane it describes the pane.
+- Tab pages are `PanePage`s in the tab's own navigator. The shell publishes a `PaneLayout`, and each page places itself: beside the list, a detail page is a see-through route that fills only its pane. No subtree moves, so state, scroll offsets and back are the same in every layout.
+- Lists open details with `openDetail(context, location)`. Side by side it replaces the open detail; otherwise it pushes.
+- A flat window splits into list and detail only when it is at least 840dp wide **and 480dp high**, so a phone in landscape shows one page at a time. The list keeps the full width until something is opened. A book always shows both panes.
+- Pages above the shell are wrapped in `FoldSafe`. A show or episode opened from one of them (Storage) is a page above the shell too, so back returns there. Every `showDialog` and `showModalBottomSheet` passes `anchorPoint: foldAnchorPoint`.
+- `FoldSplitScrollView` gives a page its header above a horizontal fold and its list below.
 
 **Testing:** cover tabletop, book and flat-unfolded by wrapping widgets in `MediaQuery(data: MediaQueryData(size: ..., displayFeatures: [DisplayFeature(bounds: ..., type: DisplayFeatureType.fold, state: DisplayFeatureState.postureHalfOpened)]))` in widget and golden tests. Also test on the foldable emulator profiles (7.6" Fold-in, 8" Fold-out).
 

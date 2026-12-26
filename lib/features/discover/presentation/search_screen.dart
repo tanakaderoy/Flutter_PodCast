@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/app/open_detail.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/network/http_providers.dart';
@@ -741,11 +742,10 @@ class _EpisodeSearchTile extends ConsumerWidget {
           : playStatus,
       artworkUrl: result.artworkUrl ?? '',
       onTap: () => unawaited(() async {
-        final router = GoRouter.of(context);
         final branch = Routes.branchOf(context);
         final stored = await _ensureStored(ref);
         if (!context.mounted) return;
-        unawaited(router.push(Routes.episode(stored.id, base: branch)));
+        openDetail(context, Routes.episode(stored.id, base: branch));
       }()),
       onPlay: () => unawaited(() async {
         final stored = await _ensureStored(ref);

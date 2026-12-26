@@ -5,7 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/app_shell.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/layout/panes.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
+import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/features/account/presentation/account_screen.dart';
 import 'package:pod_cast_app/features/discover/presentation/home_screen.dart';
 import 'package:pod_cast_app/features/discover/presentation/search_screen.dart';
@@ -39,6 +41,11 @@ abstract final class Routes {
   static const queue = '/queue';
   static const downloads = '/downloads';
 
+  /// Base of the podcast and episode pages that open over a root page (such
+  /// as Storage), so back returns to it. The tabs are already
+  /// in the stack under those pages, and cannot be there twice.
+  static const root = '';
+
   /// `<base>/podcast?feedUrl=<encoded>`. [base] is the tab the detail opens
   /// in (see [branchOf]) so it renders inside the shell with that tab's stack.
   static String podcast(
@@ -59,12 +66,13 @@ abstract final class Routes {
   static String episode(String id, {String base = home}) =>
       Uri(path: '$base$episodePath', queryParameters: {'id': id}).toString();
 
-  /// The tab path ([home], [search], ...) that [context] is currently in.
+  /// The tab path ([home], [search], ...) that [context] is currently in, or
+  /// [root] on a page over the tabs.
   static String branchOf(BuildContext context) {
     final segments = GoRouterState.of(context).uri.pathSegments;
-    if (segments.isEmpty) return home;
+    if (segments.isEmpty) return root;
     final base = '/${segments.first}';
-    return shellDestinations.any((d) => d.path == base) ? base : home;
+    return shellDestinations.any((d) => d.path == base) ? base : root;
   }
 }
 
@@ -110,7 +118,8 @@ final shellDestinations = [
   ),
 ];
 
-/// Extra root-level routes: the player deep link, queue, downloads.
+/// Extra root-level routes: the player deep link, queue, downloads, and the
+/// podcast and episode pages opened from pages over the tabs.
 /// Kept in one list so the route tree stays readable.
 List<RouteBase> _rootRoutes(
   GlobalKey<NavigatorState> rootNavigatorKey, {
@@ -129,37 +138,99 @@ List<RouteBase> _rootRoutes(
   GoRoute(
     path: Routes.queue,
     parentNavigatorKey: rootNavigatorKey,
-    builder: (context, state) => const QueueScreen(),
+    builder: (context, state) => const FoldSafe(child: QueueScreen()),
   ),
   GoRoute(
     path: Routes.downloads,
     parentNavigatorKey: rootNavigatorKey,
-    builder: (context, state) => const DownloadsScreen(),
+    builder: (context, state) => const FoldSafe(child: DownloadsScreen()),
+  ),
+  GoRoute(
+    path: Routes.podcastPath,
+    parentNavigatorKey: rootNavigatorKey,
+    builder: (context, state) => _overTabs(context, _podcastScreen(state)),
+  ),
+  GoRoute(
+    path: Routes.episodePath,
+    parentNavigatorKey: rootNavigatorKey,
+    builder: (context, state) => _overTabs(context, _episodeScreen(state)),
   ),
 ];
 
-/// Podcast and episode detail for one tab. They are siblings of the tab's
-/// root route inside its shell branch, so they render inside the shell
-/// (navigation + mini-player) and each tab keeps its own back stack.
-List<RouteBase> _detailRoutes(String base) => [
+/// A tab: its first page, and under it podcast and episode detail. They are
+/// all inside the tab's shell branch, so they render inside the shell
+/// (navigation + mini-player) and each tab keeps its own back stack. The shell
+/// decides whether a detail covers the list or opens beside it ([PanePage]).
+StatefulShellBranch _tab(
+  String path,
+  Widget Function(GoRouterState state) list,
+) => StatefulShellBranch(
+  routes: [
+    GoRoute(
+      path: path,
+      pageBuilder: (context, state) =>
+          _panePage(state, PaneRole.list, list(state)),
+      routes: _detailRoutes(),
+    ),
+  ],
+);
+
+PanePage<void> _panePage(
+  GoRouterState state,
+  PaneRole role,
+  Widget child, {
+  bool spansFold = false,
+}) => PanePage(
+  key: state.pageKey,
+  name: state.name ?? state.path,
+  arguments: {...state.pathParameters, ...state.uri.queryParameters},
+  restorationId: state.pageKey.value,
+  role: role,
+  spansFold: spansFold,
+  child: child,
+);
+
+/// These screens leave the bottom of the window to the shell; without it they
+/// have to stay clear of the system bar themselves.
+Widget _overTabs(BuildContext context, Widget screen) => FoldSafe(
+  child: ColoredBox(
+    color: context.colors.surface,
+    child: SafeArea(top: false, child: screen),
+  ),
+);
+
+Widget _podcastScreen(GoRouterState state) => PodcastScreen(
+  key: ValueKey(state.uri.queryParameters['feedUrl']),
+  feedUrl: SafeUrl.canonicalFeedUrl(state.uri.queryParameters['feedUrl'] ?? ''),
+  hint: state.extra is PodcastSearchResult
+      ? state.extra! as PodcastSearchResult
+      : null,
+  heroTag: state.uri.queryParameters['heroTag'],
+);
+
+Widget _episodeScreen(GoRouterState state) => EpisodeScreen(
+  key: ValueKey(state.uri.queryParameters['id']),
+  episodeId: state.uri.queryParameters['id'] ?? '',
+);
+
+/// The screens are keyed by what they show: opening another show beside the
+/// list updates the same page.
+List<RouteBase> _detailRoutes() => [
   GoRoute(
-    path: '$base${Routes.podcastPath}',
-    builder: (context, state) => BranchPage(
-      child: PodcastScreen(
-        feedUrl: SafeUrl.canonicalFeedUrl(
-          state.uri.queryParameters['feedUrl'] ?? '',
-        ),
-        hint: state.extra is PodcastSearchResult
-            ? state.extra! as PodcastSearchResult
-            : null,
-        heroTag: state.uri.queryParameters['heroTag'],
-      ),
+    path: Routes.podcastPath.substring(1),
+    pageBuilder: (context, state) => _panePage(
+      state,
+      PaneRole.detail,
+      spansFold: true,
+      BranchPage(child: _podcastScreen(state)),
     ),
   ),
   GoRoute(
-    path: '$base${Routes.episodePath}',
-    builder: (context, state) => BranchPage(
-      child: EpisodeScreen(episodeId: state.uri.queryParameters['id'] ?? ''),
+    path: Routes.episodePath.substring(1),
+    pageBuilder: (context, state) => _panePage(
+      state,
+      PaneRole.detail,
+      BranchPage(child: _episodeScreen(state)),
     ),
   ),
 ];
@@ -193,7 +264,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: Routes.welcome,
-        builder: (context, state) => const WelcomeScreen(),
+        builder: (context, state) => const FoldSafe(child: WelcomeScreen()),
       ),
       StatefulShellRoute(
         builder: (context, state, navigationShell) =>
@@ -204,64 +275,38 @@ final routerProvider = Provider<GoRouter>((ref) {
               children: children,
             ),
         branches: [
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: Routes.home,
-                builder: (context, state) => const HomeScreen(),
-              ),
-              ..._detailRoutes(Routes.home),
-            ],
+          _tab(Routes.home, (state) => const HomeScreen()),
+          _tab(
+            Routes.search,
+            (state) =>
+                SearchScreen(initialQuery: state.uri.queryParameters['q']),
           ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: Routes.search,
-                builder: (context, state) =>
-                    SearchScreen(initialQuery: state.uri.queryParameters['q']),
-              ),
-              ..._detailRoutes(Routes.search),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: Routes.inbox,
-                builder: (context, state) => const InboxScreen(),
-              ),
-              ..._detailRoutes(Routes.inbox),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: Routes.library,
-                builder: (context, state) => const LibraryScreen(),
-              ),
-              ..._detailRoutes(Routes.library),
-            ],
-          ),
+          _tab(Routes.inbox, (state) => const InboxScreen()),
+          _tab(Routes.library, (state) => const LibraryScreen()),
         ],
       ),
       GoRoute(
         path: Routes.settings,
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => const SettingsScreen(),
+        builder: (context, state) =>
+            const FoldSafe(spansHinge: true, child: SettingsScreen()),
         routes: [
           GoRoute(
             path: 'account',
             parentNavigatorKey: rootNavigatorKey,
-            builder: (context, state) => const AccountScreen(),
+            builder: (context, state) => const FoldSafe(child: AccountScreen()),
           ),
           GoRoute(
             path: 'auto-download',
             parentNavigatorKey: rootNavigatorKey,
-            builder: (context, state) => const AutoDownloadSettingsScreen(),
+            builder: (context, state) =>
+                const FoldSafe(child: AutoDownloadSettingsScreen()),
           ),
           GoRoute(
             path: 'storage',
             parentNavigatorKey: rootNavigatorKey,
-            builder: (context, state) => const StorageBreakdownScreen(),
+            builder: (context, state) =>
+                const FoldSafe(child: StorageBreakdownScreen()),
           ),
         ],
       ),

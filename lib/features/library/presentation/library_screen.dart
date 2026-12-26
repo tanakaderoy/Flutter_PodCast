@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/app/open_detail.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/layout/window_layout.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/utils/clock.dart';
@@ -79,6 +81,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     final bottomOffset = AppSnackBarScope.readBottomOffset(context);
     final ok = await showDialog<bool>(
       context: context,
+      anchorPoint: foldAnchorPoint,
       builder: (context) => AlertDialog(
         title: Text(l10n.libraryClearHistoryTitle),
         content: Text(l10n.libraryClearHistoryMessage),
@@ -294,7 +297,8 @@ class _ShowsTab extends ConsumerWidget {
                     subscribed: true,
                     unplayedCount: unplayed[p.feedUrl] ?? 0,
                     heroTag: heroTag,
-                    onTap: () => context.push(
+                    onTap: () => openDetail(
+                      context,
                       Routes.podcast(
                         p.feedUrl,
                         itunesId: p.itunesId,
@@ -507,8 +511,10 @@ class _CompletedDownloadRow extends ConsumerWidget {
         duration: e.duration,
         status: playStatus,
         artworkUrl: e.artworkUrl ?? entry.podcast?.artworkUrl ?? '',
-        onTap: () =>
-            context.push(Routes.episode(e.id, base: Routes.branchOf(context))),
+        onTap: () => openDetail(
+          context,
+          Routes.episode(e.id, base: Routes.branchOf(context)),
+        ),
         onPlay: () => togglePlayback(context, ref, e.id),
         onLongPress: () => unawaited(
           showEpisodeActionsSheet(
@@ -603,7 +609,8 @@ class _HistoryTab extends ConsumerWidget {
                   ? EpisodePlayStatus.played
                   : playStatus,
               artworkUrl: item.artworkUrl ?? '',
-              onTap: () => context.push(
+              onTap: () => openDetail(
+                context,
                 Routes.episode(e.id, base: Routes.branchOf(context)),
               ),
               onPlay: () => togglePlayback(context, ref, e.id),

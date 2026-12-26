@@ -34,15 +34,20 @@ double miniPlayerRowHeight(BuildContext context) {
 /// panel into Now Playing (9.3). The artwork itself is drawn by the panel so
 /// it can grow into the Now Playing artwork.
 class MiniPlayer extends ConsumerWidget {
-  const MiniPlayer({super.key, required this.now});
+  const MiniPlayer({super.key, required this.now, this.showSkipBack = false});
 
   final NowPlaying now;
+
+  /// The control deck of a propped-up device has both skip buttons.
+  final bool showSkipBack;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final colors = context.colors;
-    final skip = ref.watch(playbackSettingsProvider).skipForwardSeconds;
+    final playback = ref.watch(playbackSettingsProvider);
+    final skip = playback.skipForwardSeconds;
+    final skipBack = playback.skipBackSeconds;
     final showSkip = MediaQuery.sizeOf(context).width >= 360;
     final panel = PlayerPanelScope.maybeOf(context);
     final failed = ref.watch(playbackFailedProvider);
@@ -111,6 +116,14 @@ class MiniPlayer extends ConsumerWidget {
                           ),
                         ),
                       ),
+                      if (showSkip && showSkipBack)
+                        IconButton(
+                          tooltip: l10n.playerSkipBackTooltip(skipBack),
+                          icon: skipIcon(forward: false, seconds: skipBack),
+                          onPressed: () => ref
+                              .read(playerControllerProvider.notifier)
+                              .seekBy(Duration(seconds: -skipBack)),
+                        ),
                       const PlayPauseButton(size: 48),
                       if (showSkip)
                         IconButton(
