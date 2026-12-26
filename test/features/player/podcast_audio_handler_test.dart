@@ -1303,6 +1303,53 @@ void main() {
       expect(queue.ids, [second.id]);
     });
 
+    test('pause then play while the end is handled restarts (#56)', () async {
+      final gate = await finishSlowly();
+      player.tick(const Duration(minutes: 30));
+      await handler.pause();
+      await handler.play();
+      await release(gate);
+
+      expect(handler.currentNowPlaying?.episode.id, first.id);
+      expect(player.position, Duration.zero);
+      expect(handler.currentSnapshot.playing, isTrue);
+      expect(queue.ids, [second.id]);
+    });
+
+    test('play alone while the end is handled still advances', () async {
+      final gate = await finishSlowly();
+      await handler.play();
+      await release(gate);
+
+      expect(handler.currentNowPlaying?.episode.id, second.id);
+      expect(handler.currentSnapshot.playing, isTrue);
+      expect(queue.ids, isEmpty);
+    });
+
+    test('play alone at the end of the last episode ends paused', () async {
+      await handler.playEpisode(first);
+      player.tick(const Duration(minutes: 30));
+      player.emitCompleted();
+      final gate = queue.removeGate = Completer<void>();
+      await pumpEventQueue();
+      await handler.play();
+      await release(gate);
+
+      expect(player.position, Duration.zero);
+      expect(handler.currentSnapshot.playing, isFalse);
+    });
+
+    test('play after a seek back while the end is handled keeps it', () async {
+      final gate = await finishSlowly();
+      await handler.pause();
+      await handler.seek(const Duration(minutes: 5));
+      await handler.play();
+      await release(gate);
+
+      expect(player.position, const Duration(minutes: 5));
+      expect(handler.currentSnapshot.playing, isTrue);
+    });
+
     test('a pause while the next one is looked up keeps the end', () async {
       queue.seed([second]);
       await handler.playEpisode(first);
