@@ -475,7 +475,7 @@ The player panel is **one widget in the shell, not a route**, with expansion `t`
 3. **In step with t:** panel height (64 to full screen); outer radius `Radii.lg` to 0; side inset 8 to 0; mini title/controls opacity 1 to 0 over t 0 to 0.25; Now Playing content opacity 0 to 1 over t 0.35 to 1.0 plus translateY 24dp to 0; nav bar translateY `t × navHeight`; scrim behind the panel 0 to 32%. The panel background lerps from the mini-player color (`surfaceContainerHighest`) to the Now Playing gradient.
 4. **Collapse:** drag down, the ⌄ button, or system back.
 5. **Predictive back:** when `t == 1`, use `PopScope(canPop: false)` and a `WidgetsBindingObserver` with `handleStartBackGesture` / `handleUpdateBackGestureProgress` / `handleCommitBackGesture` / `handleCancelBackGesture`. Progress `p` maps to a panel scale of `1 - 0.1p`, an outer radius of `p × Radii.xl`, and translateX `±8p` toward the swipe edge. Commit runs the spring to `t = 0`; cancel springs back to scale 1.
-6. **Haptics:** `lightImpact` when a drag settles fully open. Nothing on collapse.
+6. **Haptics:** `AppHaptics.tap` when a drag settles fully open. Nothing on collapse.
 7. **Mini-player first appearance:** slide up from behind the nav bar (translateY 100% to 0) + fade, `Durations.medium2`, `Easing.emphasizedDecelerate`. Dismiss (paused + horizontal swipe): follows the finger, then exits with `Durations.short3` `emphasizedAccelerate`, then the Undo snackbar.
 8. **Episode changes in the mini-player:** artwork crossfade (`Durations.short4`); title/subtitle `AnimatedSwitcher` with slide 8dp (from the right for next, from the left for previous) + fade.
 
@@ -484,7 +484,7 @@ The player panel is **one widget in the shell, not a route**, with expansion `t`
 **Play/Pause button (Now Playing and mini-player)**
 - Icon: `AnimatedIcon(icon: AnimatedIcons.play_pause, progress: c)`, `c` animated over `Durations.short4` with `Easing.emphasized`. This is the one allowed non-Symbols icon because its morph is built in.
 - Shape morph (Now Playing only): paused = circle, playing = rounded square (`Radii.xl`). Animate `BorderRadius` with `Motion.springSpatialFast` (`TweenAnimationBuilder` cannot use springs, so drive an `AnimationController.animateWith(SpringSimulation)`).
-- Press: scale to 0.92 on pointer down (spring fast); on release, spring back to 1.0 with slight overshoot (`springBouncy`). `HapticFeedback.lightImpact()` on toggle.
+- Press: scale to 0.92 on pointer down (spring fast); on release, spring back to 1.0 with slight overshoot (`springBouncy`). `AppHaptics.tap` on toggle.
 - Buffering: the icon crossfades to a `CircularProgressIndicator` (stroke 3, `onPrimary`) after 300ms of buffering (shorter buffers show nothing).
 
 **Artwork "breathing"**
@@ -498,25 +498,25 @@ The player panel is **one widget in the shell, not a route**, with expansion `t`
 **Scrubber**
 - Idle: track 8dp, thumb 4×24dp (M3 2024 style). On drag start: the track thickens to 16dp and the thumb to 4×44dp (`Motion.springSpatialFast`, via a `SliderTheme` whose values come from an animation). On release they return.
 - Time bubble: while dragging, a pill above the thumb (`inverseSurface`, `labelLarge` tabular, padding 8×4, `Radii.full`) shows the target time and, on a second line, the chapter title. It fades and scales in from the thumb (0.8 to 1.0, `Durations.short2`). Built with `OverlayPortal` so it isn't clipped. The elapsed/remaining labels dim to 38% while dragging.
-- Haptics: `selectionClick` on drag start and when crossing a chapter boundary (the tick briefly grows 2dp to 6dp).
+- Haptics: `AppHaptics.tick` on drag start and when crossing a chapter boundary (the tick briefly grows 2dp to 6dp).
 - Smoothness: interpolate position between audio-stream updates with a `Ticker` (`lastPosition + elapsed × speed`). The bar then moves at display refresh rate without rebuilding on every stream event. Only the scrubber subtree listens.
 - Jumps (timestamp tap, chapter tap): animate the thumb to the new value over `Durations.medium2`, `Easing.emphasized`.
 
 **Skip ±seconds**
 - On tap, the icon rotates (-30° for back, +30° for forward) and springs back (`springSpatialFast`). A floating label ("-10" / "+30", `labelLarge` w700 `primary`) rises 24dp from the icon and fades out over 600ms (`Easing.emphasizedDecelerate`).
-- Repeated taps within 800ms add up: the label updates to "+60", "+90" with a scale bump (1.0 to 1.15 to 1.0, `springBouncy`) instead of spawning new labels. `HapticFeedback.selectionClick()` per tap.
+- Repeated taps within 800ms add up: the label updates to "+60", "+90" with a scale bump (1.0 to 1.15 to 1.0, `springBouncy`) instead of spawning new labels. `AppHaptics.tap` per tap.
 - Double-tap the left/right half of the Now Playing artwork to skip back/forward: a circular ripple (`secondaryContainer` at 40%, radius 0 to 120dp, 350ms, fades in the last 40%) spreads from the tap point with the same floating label.
 
 **Speed**
 - In the speed sheet, the large "1.5×" value changes like an odometer: `AnimatedSwitcher` with vertical slide (up when faster, down when slower) + fade, `Durations.short4`.
-- Preset chips: on select, scale 1.0 to 1.08 to 1.0 (`springBouncy`), fill color crossfades `Durations.short4`, `selectionClick`. The slider snaps to presets with a `selectionClick`.
+- Preset chips: on select, scale 1.0 to 1.08 to 1.0 (`springBouncy`), fill color crossfades `Durations.short4`, `AppHaptics.toggle`. The slider snaps to presets with an `AppHaptics.tick`.
 - Skip silence on: the `bolt` badge on the Speed button pulses once (scale 1 to 1.3 to 1, `springBouncy`). The "Saved 3 min" counter ticks up with the odometer switcher.
 
 **Sleep timer**
 - The Sleep button is a 40dp `CircularProgressIndicator` ring (stroke 2.5, `primary`) around the moon icon. Its value is remaining / total and is tweened smoothly each second (`TweenAnimationBuilder`, 1000ms linear), so the ring drains continuously. The label below shows "14:59" (tabular).
 - In the last 60s, the ring color lerps to `tertiary` and the moon icon slowly pulses opacity (1.0 ↔ 0.6, 2s).
 - **Volume fade-out:** over the last 10s, the audio handler ramps volume 1.0 to 0.0 with `Curves.easeIn` (100ms steps), then pauses and restores volume to 1.0. When the app is next opened: snackbar "Sleep timer ended" with "Extend 5 min". No haptics (the user may be asleep).
-- Setting a timer: `lightImpact`. The ring sweeps in from 0 to full (`Durations.medium4`, `Easing.emphasizedDecelerate`).
+- Setting a timer: `AppHaptics.tap`. The ring sweeps in from 0 to full (`Durations.medium4`, `Easing.emphasizedDecelerate`).
 
 **Now-playing equalizer (episode rows, Up next, mini-player artwork badge)**
 - 3 bars, 3dp wide, 2dp gap, in a 14dp box, `primary`, rounded caps. One `AnimationController` (1200ms, repeat) drives a `CustomPainter`. Bar heights are `0.35 + 0.65 × |sin(2π·v + φᵢ)|` with phases 0, 0.33, 0.66 and slightly different frequencies (1×, 1.5×, 0.75×) so they don't look looped.
@@ -533,7 +533,7 @@ The player panel is **one widget in the shell, not a route**, with expansion `t`
 - `AnimatedSwitcher(duration: Durations.medium1, switchInCurve: Easing.standard)` with a top-aligned `layoutBuilder`. Skeletons match the real layout, so nothing jumps. The stagger above runs on the incoming content. The skeleton pulse is described in 8.12.
 
 **Pull to refresh (Home, Inbox, Podcast detail, Library)**
-- M3 `RefreshIndicator` (`color: primary`, `backgroundColor: surfaceContainerHigh`), `lightImpact` when the refresh triggers.
+- M3 `RefreshIndicator` (`color: primary`, `backgroundColor: surfaceContainerHigh`), `AppHaptics.tap` when the refresh triggers.
 - After a refresh that brings new episodes: snackbar "3 new episodes", and the new rows get a highlight flash (`secondaryContainer` background fading to transparent over 1200ms, `Easing.standard`).
 
 **Subscribe (signature delight)**
@@ -541,14 +541,14 @@ The player panel is **one widget in the shell, not a route**, with expansion `t`
   - Background `primary` to transparent and border 0 to 1dp `outline` (`Durations.short4`). The label crossfades and the width changes via `AnimatedSize` (`springSpatialFast` feel, `Durations.short4`).
   - Icon: the `+` rotates 90° and fades out while the check scales in 0 to 1 with `springBouncy` overshoot.
   - **Particle burst:** 10 particles (6 dots of 4dp, 4 four-point stars of 6dp) in `primary`, `tertiary` and `secondary`. They are emitted radially from the icon center (angles evenly spaced ± 12° jitter) and travel 24 to 40dp over 500ms with `Easing.emphasizedDecelerate`. Each scales 1 to 0.4 and fades out over the last 40%. Paint them with a `CustomPainter` in an `OverlayPortal`, so they aren't clipped, inside a `RepaintBoundary`.
-  - `HapticFeedback.mediumImpact()`. Snackbar "Subscribed to <show>".
-- Unsubscribe (after the confirmation dialog): the reverse morph, no burst, `lightImpact`.
+  - `AppHaptics.success`. Snackbar "Subscribed to <show>".
+- Unsubscribe (after the confirmation dialog): the reverse morph, no burst, `AppHaptics.destructive`.
 - The same burst (smaller: 6 particles) plays once for "You're all caught up" in the Inbox.
 
 **Download button**
-- idle `download` → (tap, `selectionClick`) **queued**: indeterminate 24dp ring (stroke 2) around a small `stop` icon → **downloading**: determinate ring, value tweened over 300ms per update (`TweenAnimationBuilder`) so it never jumps → **done**: the ring sweeps to 100%, then the ring scales to 0.6 and fades (`Durations.short3`) while a `tertiaryContainer` circle pops in (`springBouncy`). A check is drawn inside by path animation (`PathMetric.extractPath`, 250ms, `Easing.emphasizedDecelerate`). The resting state is `download_done` in `PodColors.downloaded`.
+- idle `download` → (tap, `AppHaptics.tap`) **queued**: indeterminate 24dp ring (stroke 2) around a small `stop` icon → **downloading**: determinate ring, value tweened over 300ms per update (`TweenAnimationBuilder`) so it never jumps → **done**: the ring sweeps to 100%, then the ring scales to 0.6 and fades (`Durations.short3`) while a `tertiaryContainer` circle pops in (`springBouncy`). A check is drawn inside by path animation (`PathMetric.extractPath`, 250ms, `Easing.emphasizedDecelerate`). The resting state is `download_done` in `PodColors.downloaded`.
 - Failure: the ring turns `error` and shakes horizontally (3 oscillations, 4dp, 300ms); the icon becomes `error`, tap to retry.
-- `HapticFeedback.lightImpact()` on completion only if the row is on screen and the download was started by the user in the last 2 minutes.
+- `AppHaptics.success` on completion only if the row is on screen and the download was started by the user in the last 2 minutes.
 
 **Mark played**
 - A `check_circle` is drawn with the same path animation. The row title color lerps to `onSurfaceVariant` (`Durations.medium2`). The progress bar in the play chip fills to 100% and then fades out.
@@ -556,14 +556,14 @@ The player panel is **one widget in the shell, not a route**, with expansion `t`
 **Swipe actions (Inbox, Up next, Downloads)**
 - Custom `SwipeActionRow` (a horizontal `GestureDetector`, not `Dismissible`, so the elastic behavior can be controlled):
   - Reveal: the action icon behind the row scales 0.6 to 1.0 and fades in as the drag goes from 0 to the threshold (25% of width, max 96dp). The background is `surfaceContainerHigh` until the threshold, then crossfades (`Durations.short2`) to the action color (`secondaryContainer` for queue, `tertiaryContainer` for played, `errorContainer` for remove/archive). The icon bumps (`springBouncy`).
-  - Crossing the threshold: `selectionClick` (both directions).
+  - Crossing the threshold: `AppHaptics.tick` (both directions).
   - **Elastic:** past the threshold, the row moves at 0.35× the finger (rubber band). Below the threshold, release springs back (`Motion.springSpatial`, carrying release velocity).
-  - Commit, non-destructive (queue, played): the row springs back to 0 and the icon checks (path draw); `lightImpact`; Undo snackbar.
-  - Commit, destructive (remove, archive, delete): the row slides out (`Durations.short3`, `emphasizedAccelerate`), then collapses height (`SizeTransition`, `Durations.short4`); `lightImpact`; Undo snackbar restores it with the reverse animation.
+  - Commit, non-destructive (queue, played): the row springs back to 0 and the icon checks (path draw); `AppHaptics.tap`; Undo snackbar.
+  - Commit, destructive (remove, archive, delete): the row slides out (`Durations.short3`, `emphasizedAccelerate`), then collapses height (`SizeTransition`, `Durations.short4`); `AppHaptics.destructive`; Undo snackbar restores it with the reverse animation.
 
 **Reorderable Up next**
 - `ReorderableListView.builder` with a `proxyDecorator`: animated elevation 0 to 6, scale 1.0 to 1.03, background `surfaceContainerHighest`, radius `Radii.md`, all driven by the proxy animation (`Durations.short4`, `Easing.emphasizedDecelerate`). Other rows shift with the built-in animation.
-- `HapticFeedback.mediumImpact()` on lift (`onReorderStart`), `lightImpact` on drop (`onReorderEnd`).
+- `AppHaptics.lift` on lift (`onReorderStart`), `AppHaptics.drop` on drop (`onReorderEnd`).
 - "Added to Up next" from anywhere: the Up next count badge (Now Playing, Library card) bumps scale 1 to 1.3 to 1 (`springBouncy`).
 
 **Description and long text "More"**
@@ -584,24 +584,38 @@ The player panel is **one widget in the shell, not a route**, with expansion `t`
 
 ### 9.6 Haptics map
 
-All calls go through an `AppHaptics` wrapper that checks Settings > Accessibility > "Haptic feedback" (on by default). It calls nothing on web/desktop.
+**Rule:** only `AppHaptics` (`lib/core/haptics/`) talks to the platform, and `test/core/haptics_guard_test.dart` enforces it. Callers name what happened; the strength is chosen in that one file. Repeated controls have it built in, so use them: `lib/ui/components/haptic_controls.dart` (`HapticInkWell`, `HapticSwitchListTile`, `HapticRadioGroup`, `HapticSegmentedButton`, `HapticFilterChip`, `HapticChoiceChip`, `HapticRefreshIndicator`), plus `SkipButton` and `PlayPauseButton`. Play buttons that go through `togglePlayback` get theirs there.
 
-| Interaction | Haptic |
+Nothing is sent while Settings > Accessibility > "Haptic feedback" is off (on by default), or on web and desktop.
+
+| Interaction | `AppHaptics` |
 |---|---|
-| Play/Pause toggle | `lightImpact` |
-| Skip ±, double-tap skip | `selectionClick` |
-| Scrub start, chapter boundary while scrubbing | `selectionClick` |
-| Speed preset / slider snap to preset | `selectionClick` |
-| Sleep timer set | `lightImpact` |
-| Subscribe | `mediumImpact` |
-| Unsubscribe | `lightImpact` |
-| Download start / complete (user-started, row visible) | `selectionClick` / `lightImpact` |
-| Swipe crosses threshold / commits | `selectionClick` / `lightImpact` |
-| Reorder lift / drop | `mediumImpact` / `lightImpact` |
-| Pull-to-refresh triggers | `lightImpact` |
-| Player panel settles fully open by drag | `lightImpact` |
-| Long-press (opens actions sheet) | Framework default (`Feedback.forLongPress`) |
+| Play/Pause toggle, episode play button, skip ± | `tap` |
+| Bottom bar / rail destination | `tick` |
+| Open an episode or podcast from its row or card | `tick` |
+| Scrub start, chapter boundary, chapter / timestamp / transcript seek | `tick` |
+| Speed slider start | `tick` |
+| Switch, chip, radio, segment (incl. speed preset) | `toggle` |
+| Sleep timer set | `tap` |
+| Follow | `success` |
+| Unfollow, delete a download, swipe out of the queue | `destructive` |
+| Download start / cancel | `tap` |
+| Download complete (user-started in the last 2 minutes, button on screen) | `success` |
+| Swipe crosses threshold / commits | `tick` / `tap` |
+| Reorder lift / drop | `lift` / `drop` |
+| Pull-to-refresh triggers, player panel settles open by drag | `tap` |
+| Long-press (opens actions sheet) | `longPress` (`HapticInkWell`) |
 | Errors, sleep timer end, background events | None |
+
+**Strengths.** Flutter's `HapticFeedback` names don't match what Android plays, so `AppHaptics` maps per platform:
+
+| Strength | Methods | Android constant | iOS |
+|---|---|---|---|
+| Tick | `tick` | `CONTEXT_CLICK` | selection click |
+| Click | `tap`, `toggle`, `destructive`, `drop` | `VIRTUAL_KEY` | light impact |
+| Heavy | `success`, `lift`, `longPress` | `LONG_PRESS` | medium impact |
+
+On Android, `CLOCK_TICK` (Flutter's `selectionClick`) is too weak to feel on many phones and `KEYBOARD_TAP` (`mediumImpact`) follows the keyboard's vibration setting, so neither is used. All of these respect the system's touch feedback setting, which the Settings subtitle mentions; no `VIBRATE` permission is needed. Framework defaults the switch can't reach: text selection handles.
 
 ### 9.7 Performance
 
@@ -701,7 +715,7 @@ extension MotionX on BuildContext {
 - **Text scaling:** supported up to 200% (`MediaQuery.textScalerOf`). No fixed heights on text containers (rows and the mini-player use `minHeight`). Above 1.3× scale: the episode row puts its action buttons on a line of their own, cards show 1-line titles, and the Now Playing secondary row wraps to two lines. Never clamp the text scale.
 - **Motion:** respect `MediaQuery.disableAnimationsOf` and the in-app "Reduce animations" switch (section 9.8): parallax, ambient loops, bursts and springs turn off. No auto-playing carousels and no marquees in any mode.
 - **Focus and keyboard:** logical traversal order (app bar → content → mini-player → nav). Visible focus outlines come from M3 defaults. Shortcuts on desktop/web/ChromeOS: Space = play/pause, ←/→ = skip, Shift+N = next in queue.
-- **Haptics:** light impact on play/pause, subscribe and timer-set. None while scrubbing, except a selection click at chapter boundaries.
+- **Haptics:** as in the map in section 9.6. While scrubbing, only the start and chapter boundaries tick.
 
 ## 11. Screens
 

@@ -10,6 +10,7 @@ import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/theme/typography.dart';
 import 'package:pod_cast_app/features/settings/presentation/format_playback_speed.dart';
 import 'package:pod_cast_app/features/settings/presentation/settings_section_card.dart';
+import 'package:pod_cast_app/ui/components/haptic_controls.dart';
 
 /// Skip intervals and default playback speed.
 ///
@@ -74,13 +75,12 @@ class PlaybackSection extends ConsumerWidget {
         ),
         // #10 extends playback with skip silence and volume boost toggles.
         // #11 extends playback with resume rewind and sleep timer defaults.
-        SwitchListTile(
+        HapticSwitchListTile(
           secondary: const Icon(Icons.queue_music_rounded),
           title: Text(l10n.settingsContinuousPlaybackTitle),
           subtitle: Text(l10n.settingsContinuousPlaybackSubtitle),
           value: playback.continuousPlayback,
           onChanged: (value) {
-            unawaited(AppHaptics.selectionClick());
             unawaited(controller.setContinuousPlayback(value));
           },
         ),
@@ -142,11 +142,10 @@ Future<void> _showSkipSheet(
                 child: Text(title, style: sheetContext.text.titleLarge),
               ),
             ),
-            RadioGroup<int>(
+            HapticRadioGroup<int>(
               groupValue: selected,
               onChanged: (value) {
                 if (value == null) return;
-                unawaited(AppHaptics.selectionClick());
                 unawaited(onSelected(value));
                 Navigator.of(sheetContext).pop();
               },
@@ -214,7 +213,7 @@ class _PlaybackSpeedSheet extends ConsumerWidget {
                 if ((speed - 1.0).abs() > 0.001)
                   TextButton(
                     onPressed: () {
-                      unawaited(AppHaptics.selectionClick());
+                      unawaited(AppHaptics.tap());
                       update(1.0);
                     },
                     child: Text(l10n.settingsResetAction),
@@ -245,7 +244,7 @@ class _PlaybackSpeedSheet extends ConsumerWidget {
                   divisions: divisions,
                   semanticFormatterCallback: (value) => l10n
                       .settingsPlaybackSpeedValue(formatPlaybackSpeed(value)),
-                  onChangeStart: (_) => unawaited(AppHaptics.selectionClick()),
+                  onChangeStart: (_) => unawaited(AppHaptics.tick()),
                   onChanged: update,
                 ),
               ),
@@ -257,7 +256,7 @@ class _PlaybackSpeedSheet extends ConsumerWidget {
               alignment: WrapAlignment.center,
               children: [
                 for (final preset in kPlaybackSpeedPresets)
-                  ChoiceChip(
+                  HapticChoiceChip(
                     label: Text(
                       l10n.settingsPlaybackSpeedValue(
                         formatPlaybackSpeed(preset),
@@ -266,7 +265,6 @@ class _PlaybackSpeedSheet extends ConsumerWidget {
                     ),
                     selected: (speed - preset).abs() < 0.001,
                     onSelected: (_) {
-                      unawaited(AppHaptics.selectionClick());
                       update(preset);
                     },
                   ),

@@ -35,6 +35,7 @@ import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 import 'package:pod_cast_app/ui/components/episode_row.dart';
 import 'package:pod_cast_app/ui/components/error_state.dart';
+import 'package:pod_cast_app/ui/components/haptic_controls.dart';
 import 'package:pod_cast_app/ui/components/offline_banner.dart';
 import 'package:pod_cast_app/ui/components/skeleton.dart';
 import 'package:pod_cast_app/ui/components/subscribe_button.dart';
@@ -208,7 +209,6 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     final accessible = MediaQuery.accessibleNavigationOf(context);
     final bottomOffset = AppSnackBarScope.readBottomOffset(context);
     final l10n = context.l10n;
-    unawaited(AppHaptics.lightImpact());
     final result = await ref.read(podcastRepositoryProvider).refresh(_feedUrl);
     if (!mounted) return;
     ref.read(isOfflineProvider.notifier).reportResult(result);
@@ -350,7 +350,7 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     final l10n = context.l10n;
 
     final scaffold = Scaffold(
-      body: RefreshIndicator(
+      body: HapticRefreshIndicator(
         onRefresh: _pullToRefresh,
         child: FoldSplitScrollView(
           physics: const AlwaysScrollableScrollPhysics(),

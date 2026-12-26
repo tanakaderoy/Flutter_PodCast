@@ -162,7 +162,7 @@ class _TranscriptViewState extends ConsumerState<TranscriptView> {
     // Seeking to the end or past it would finish the episode.
     final total = ref.read(playingDurationProvider);
     if (total != null && start >= total - const Duration(seconds: 1)) return;
-    unawaited(AppHaptics.selectionClick());
+    unawaited(AppHaptics.tick());
     unawaited(ref.read(playerControllerProvider.notifier).seekTo(start));
     setState(() => _following = true);
   }

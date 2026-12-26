@@ -26,6 +26,7 @@ import 'package:pod_cast_app/ui/components/account_action.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 import 'package:pod_cast_app/ui/components/episode_row.dart';
+import 'package:pod_cast_app/ui/components/haptic_controls.dart';
 import 'package:pod_cast_app/ui/components/offline_banner.dart';
 import 'package:pod_cast_app/ui/components/podcast_card.dart';
 import 'package:podcast_core/podcast_core.dart';
@@ -542,7 +543,7 @@ class _ResultsHeader extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: context.text.titleMedium,
             ),
-            SegmentedButton<SearchMode>(
+            HapticSegmentedButton<SearchMode>(
               showSelectedIcon: false,
               segments: [
                 ButtonSegment(

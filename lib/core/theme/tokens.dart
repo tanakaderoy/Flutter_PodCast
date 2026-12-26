@@ -1,5 +1,6 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
+export 'package:pod_cast_app/core/haptics/app_haptics.dart';
 
 abstract final class Space {
   static const double xxs = 2,
@@ -98,16 +99,3 @@ const reducedMotionPageTransitions = PageTransitionsTheme(
     TargetPlatform.fuchsia: FadePageTransitionsBuilder(),
   },
 );
-
-/// Haptics wrapper (DESIGN_SYSTEM 9.6). The Settings toggle (#12) will set
-/// [enabled].
-abstract final class AppHaptics {
-  static bool enabled = true;
-
-  static Future<void> lightImpact() =>
-      enabled ? HapticFeedback.lightImpact() : Future.value();
-  static Future<void> mediumImpact() =>
-      enabled ? HapticFeedback.mediumImpact() : Future.value();
-  static Future<void> selectionClick() =>
-      enabled ? HapticFeedback.selectionClick() : Future.value();
-}
