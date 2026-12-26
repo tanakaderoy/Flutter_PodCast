@@ -4,17 +4,28 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:pod_cast_app/core/database/database_providers.dart';
 import 'package:pod_cast_app/core/database/table_change_bus.dart';
+import 'package:pod_cast_app/core/preferences/app_preferences.dart';
+import 'package:pod_cast_app/core/preferences/key_value_store.dart';
+import 'package:pod_cast_app/features/account/data/auth_providers.dart';
+import 'package:pod_cast_app/features/account/domain/auth_repository.dart';
+import 'package:pod_cast_app/features/chapters/data/chapters_providers.dart';
+import 'package:pod_cast_app/features/chapters/presentation/chapter_providers.dart';
 import 'package:pod_cast_app/features/player/data/podcast_audio_handler.dart';
 import 'package:pod_cast_app/features/player/data/sqflite_progress_store.dart';
 import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/feed_fetcher.dart';
+import 'package:pod_cast_app/features/podcast/data/podcast_mappers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/sqflite_podcast_repository.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
+import 'package:pod_cast_app/features/sync/data/sync_providers.dart';
+import 'package:pod_cast_app/features/sync/domain/sync_records.dart';
 import 'package:podcast_core/podcast_core.dart';
 
+import '../../helpers/fake_remote_sync_store.dart';
 import '../../helpers/fakes.dart';
 import '../../helpers/test_database.dart';
 
@@ -207,6 +218,18 @@ class _FakeAudioPlayer implements AudioPlayer {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Chapters implements ChaptersApi {
+  @override
+  Future<Result<ChapterList>> fetch(String url) async => Ok(
+    ChapterList(
+      chapters: const [
+        Chapter(start: Duration.zero, title: 'Intro'),
+        Chapter(start: Duration(minutes: 10), title: 'Interview'),
+      ],
+    ),
+  );
 }
 
 /// A feed with a single 30 minute episode.
@@ -597,6 +620,117 @@ void main() {
         AudioProcessingState.idle,
       );
     });
+  });
+
+  group('listening further on another device', () {
+    // Everything is real but the audio player, the cloud and the network.
+    for (final loaded in [false, true]) {
+      test('moves the paused episode (${loaded ? 'loaded' : 'restored'}) and '
+          'its chapter, and is not undone by closing the app', () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        final db = await openTestDatabase();
+        final bus = TableChangeBus();
+        final progress = SqfliteProgressStore(db, bus);
+        final engine = PodcastAudioHandler(
+          progressStore: progress,
+          skipForward: () => const Duration(seconds: 30),
+          skipBack: () => const Duration(seconds: 10),
+          player: _FakeAudioPlayer(),
+        );
+        final cloud = FakeRemoteSyncStore();
+        final container = ProviderContainer.test(
+          overrides: [
+            appPreferencesProvider.overrideWithValue(
+              AppPreferences(InMemoryKeyValueStore()),
+            ),
+            databaseProvider.overrideWithValue(db),
+            tableChangeBusProvider.overrideWithValue(bus),
+            playbackEngineProvider.overrideWithValue(engine),
+            podcastRepositoryProvider.overrideWithValue(
+              FakePodcastRepository()..stale = false,
+            ),
+            chaptersApiProvider.overrideWithValue(_Chapters()),
+            firebaseAvailableProvider.overrideWithValue(true),
+            authRepositoryProvider.overrideWithValue(
+              FakeAuthRepository(user: const AppUser(uid: 'u1')),
+            ),
+            remoteSyncStoreProvider.overrideWithValue(cloud),
+          ],
+        );
+        addTearDown(() async {
+          container.dispose();
+          await pumpEventQueue();
+          await engine.dispose();
+          await db.close();
+        });
+
+        final ep = testEpisode(
+          feed,
+          1,
+        ).copyWith(chaptersUrl: 'https://feeds.test/1.json');
+        await db.insert('podcasts', {'feed_url': feed, 'title': 'Show'});
+        await db.insert('episodes', {
+          ...PodcastMappers.episodeRow(ep),
+          'first_seen_at': 0,
+        });
+        const start = Duration(minutes: 2);
+        if (loaded) {
+          await engine.playEpisode(ep, startAt: start);
+          await engine.pause();
+        } else {
+          engine.restoreEpisode(ep, position: start);
+        }
+        container.listen(currentChapterProvider, (_, _) {});
+        await pumpEventQueue();
+        expect(container.read(currentChapterProvider)?.title, 'Intro');
+
+        final later = DateTime.now().add(const Duration(minutes: 1));
+        cloud
+          ..put(
+            'u1',
+            ProgressRecord(
+              episodeId: ep.id,
+              feedUrl: feed,
+              positionMs: 12 * 60000,
+              played: false,
+              updatedAt: later.millisecondsSinceEpoch,
+            ),
+          )
+          ..put(
+            'u1',
+            SubscriptionRecord(
+              feedUrl: feed,
+              title: 'Show',
+              subscribed: true,
+              updatedAt: later.millisecondsSinceEpoch,
+            ),
+          );
+        final sync = container.read(syncRepositoryProvider);
+        await pumpEventQueue();
+        await sync.syncNow();
+        await pumpEventQueue();
+
+        // Resuming starts a little before the synced 12:00.
+        const position = Duration(minutes: 11, seconds: 58);
+        expect(engine.currentSnapshot.position, position);
+        expect(engine.currentSnapshot.playing, isFalse);
+        expect(container.read(currentChapterProvider)?.title, 'Interview');
+        expect(await db.query('episode_chapters'), hasLength(1));
+
+        await engine.saveProgress();
+        await sync.syncNow();
+        expect(cloud.progress('u1', ep.id)!.positionMs, 12 * 60000);
+        expect(
+          (await progress.load(ep.id))!.position,
+          const Duration(minutes: 12),
+        );
+
+        // Jumping to a chapter afterwards is a change of its own.
+        await engine.seek(const Duration(minutes: 10));
+        await sync.syncNow();
+        expect(cloud.progress('u1', ep.id)!.positionMs, 10 * 60000);
+      });
+    }
   });
 
   test('a paused episode takes over a synced position and is not saved over '
