@@ -1,12 +1,12 @@
 import 'package:html/dom.dart';
 import 'package:html/parser.dart' show parse, parseFragment;
+import 'package:meta/meta.dart';
 
 import 'links.dart';
 
 const _blockTags = {
   'p',
   'div',
-  'li',
   'ul',
   'ol',
   'h1',
@@ -23,85 +23,81 @@ const _blockTags = {
   'tr',
 };
 
-/// Plain text plus the links it contains.
+/// Inline/block text styling extracted from show notes HTML.
+enum NoteFormatKind { bold, italic, h1, h2, h3 }
+
+/// A formatted text range in [RichNotes.text].
+@immutable
+final class FormatSpan {
+  const FormatSpan({
+    required this.start,
+    required this.end,
+    required this.kind,
+  });
+
+  final int start;
+  final int end;
+  final NoteFormatKind kind;
+
+  @override
+  bool operator ==(Object other) =>
+      other is FormatSpan &&
+      other.start == start &&
+      other.end == end &&
+      other.kind == kind;
+
+  @override
+  int get hashCode => Object.hash(start, end, kind);
+
+  @override
+  String toString() => 'FormatSpan($start, $end, $kind)';
+}
+
+/// Plain text plus links and basic formatting ranges extracted from HTML.
 final class RichNotes {
-  const RichNotes(this.text, [this.links = const []]);
+  const RichNotes(this.text, [this.links = const [], this.formats = const []]);
 
   /// Plain text whose bare URLs are detected.
   factory RichNotes.plain(String text) => RichNotes(text, findLinks(text));
 
-  /// Converts [html] like [htmlToPlainText], keeping `<a href>` targets
-  /// (http/https only) as link ranges over their text.
+  /// Converts [html] into normalized text, keeping `<a href>` targets
+  /// (http/https only) as link ranges and basic formatting (bold, italic,
+  /// headings, lists) over their text. Remote images are ignored.
   factory RichNotes.fromHtml(String? html) {
     if (html == null || html.trim().isEmpty) return const RichNotes('');
     final buffer = StringBuffer();
     final anchorOf = <_Anchor>[];
-    _write(parseFragment(html), buffer, anchors: anchorOf);
-    final marked = _normalize(buffer.toString());
-
-    final text = StringBuffer();
-    final anchors = <({Object id, LinkMatch link})>[];
-    var next = 0;
-    int? open;
-    for (final unit in marked.codeUnits) {
-      if (unit == _anchorStart) {
-        open = text.length;
-      } else if (unit == _anchorEnd) {
-        final a = next < anchorOf.length ? anchorOf[next] : null;
-        next++;
-        final start = open;
-        open = null;
-        final uri = normalizeLink(a?.href);
-        if (a != null && start != null && uri != null) {
-          anchors.add((
-            id: a.id,
-            link: LinkMatch(start: start, end: text.length, uri: uri),
-          ));
-        }
-      } else {
-        text.writeCharCode(unit);
-      }
-    }
-    final plain = text.toString();
-    // Each text node of an anchor is its own range; trim whitespace off them
-    // and join the ranges of one anchor that sit on the same line.
-    final links = <LinkMatch>[];
-    Object? lastId;
-    for (final entry in anchors) {
-      final a = entry.link;
-      var s = a.start;
-      var e = a.end;
-      while (s < e && plain[s].trim().isEmpty) {
-        s++;
-      }
-      while (e > s && plain[e - 1].trim().isEmpty) {
-        e--;
-      }
-      if (s >= e) continue;
-      if (lastId == entry.id &&
-          links.isNotEmpty &&
-          !plain.substring(links.last.end, s).contains('\n')) {
-        final prev = links.removeLast();
-        links.add(LinkMatch(start: prev.start, end: e, uri: prev.uri));
-      } else {
-        links.add(LinkMatch(start: s, end: e, uri: a.uri));
-      }
-      lastId = entry.id;
-    }
-    return RichNotes(plain, mergeLinks(links, findLinks(plain)));
+    final formatOf = <NoteFormatKind>[];
+    _write(parseFragment(html), buffer, anchors: anchorOf, formats: formatOf);
+    return _extractNotes(
+      buffer.toString(),
+      anchorOf: anchorOf,
+      formatOf: formatOf,
+      detectLinks: true,
+    );
   }
 
-  /// The plain text (same as [htmlToPlainText]).
+  /// The normalized text (same as [htmlToPlainText], with bullets/numbers for
+  /// list items).
   final String text;
 
   /// Non-overlapping safe links in text order: HTML anchors first-class, plus
   /// bare URLs that are not inside an anchor.
   final List<LinkMatch> links;
+
+  /// Formatting spans (`bold`, `italic`, headings) in [text].
+  final List<FormatSpan> formats;
 }
 
+const _lineBreak = 0x00;
+const _blockBreak = 0x01;
 const _anchorStart = 0x02;
 const _anchorEnd = 0x03;
-final _markers = RegExp('[\u0002\u0003]');
+const _formatStart = 0x04;
+const _formatEnd = 0x05;
+const _listBreak = 0x06;
+const _indentUnit = 0x07;
+final _markers = RegExp('[\u0000-\u0007]');
 
 typedef _Anchor = ({Object id, String? href});
 
@@ -111,7 +107,7 @@ String htmlToPlainText(String? html) {
   if (html == null || html.trim().isEmpty) return '';
   final buffer = StringBuffer();
   _write(parseFragment(html), buffer);
-  return _normalize(buffer.toString());
+  return _extractNotes(buffer.toString()).text;
 }
 
 /// Like [htmlToPlainText], for a whole transcript document: only the body is
@@ -121,30 +117,58 @@ String transcriptHtmlToPlainText(String html) {
   if (body == null) return '';
   final buffer = StringBuffer();
   _write(body, buffer, transcript: true);
-  return _normalize(buffer.toString());
+  return _extractNotes(buffer.toString()).text;
 }
 
 final _leadingPunctuation = RegExp(r'^[:;,.!?)\]]');
 
+NoteFormatKind? _formatForTag(String? tag) => switch (tag) {
+  'b' || 'strong' => NoteFormatKind.bold,
+  'i' || 'em' => NoteFormatKind.italic,
+  'h1' => NoteFormatKind.h1,
+  'h2' => NoteFormatKind.h2,
+  'h3' || 'h4' || 'h5' || 'h6' => NoteFormatKind.h3,
+  _ => null,
+};
+
+final class _ListContext {
+  _ListContext({required this.ordered});
+  final bool ordered;
+  int index = 0;
+}
+
 /// Writes the text of [root] to [out]. With [anchors], text inside an `<a>` is
 /// wrapped in markers and its anchor is added to the list, once per text node.
+/// With [formats], inline/heading elements emit format markers.
 void _write(
   Node root,
   StringBuffer out, {
   List<_Anchor>? anchors,
+  List<NoteFormatKind>? formats,
   bool transcript = false,
 }) {
   // An explicit stack of nodes and pending markers: recursion overflows on
   // deeply nested markup.
   final pending = <Object>[...root.nodes.reversed];
+  final lists = <_ListContext>[];
   _Anchor? anchor;
   // Set after a `<cite>` or `<time>`, until it's known what follows.
   var separate = false;
   const separator = #separator;
+  const leaveList = #leaveList;
+  const leaveFormat = #leaveFormat;
   while (pending.isNotEmpty) {
     final next = pending.removeLast();
     if (next is _LeaveAnchor) {
       anchor = next.outer;
+      continue;
+    }
+    if (next == leaveList) {
+      if (lists.isNotEmpty) lists.removeLast();
+      continue;
+    }
+    if (next == leaveFormat) {
+      out.writeCharCode(_formatEnd);
       continue;
     }
     if (next == separator) {
@@ -175,9 +199,10 @@ void _write(
     } else if (next is Element) {
       final tag = next.localName;
       if (tag == 'br') {
-        out.write('\u0000');
+        out.writeCharCode(_lineBreak);
       } else if (tag == 'script' ||
           tag == 'style' ||
+          tag == 'img' ||
           (transcript && tag == 'title')) {
         continue;
       } else {
@@ -185,9 +210,38 @@ void _write(
           out.write(' ');
           pending.add(separator);
         }
-        if (_blockTags.contains(tag)) {
-          out.write('\u0001');
+        final isNestedList = (tag == 'ul' || tag == 'ol') && lists.isNotEmpty;
+        if (isNestedList) {
+          out.writeCharCode(_listBreak);
+          pending.add('\u0006');
+        } else if (_blockTags.contains(tag)) {
+          out.writeCharCode(_blockBreak);
           pending.add('\u0001');
+        }
+        if (tag == 'ul' || tag == 'ol') {
+          lists.add(_ListContext(ordered: tag == 'ol'));
+          pending.add(leaveList);
+        } else if (tag == 'li') {
+          out.writeCharCode(_listBreak);
+          pending.add('\u0006');
+          if (formats != null) {
+            final depth = lists.isEmpty ? 0 : lists.length - 1;
+            for (var d = 0; d < depth; d++) {
+              out.writeCharCode(_indentUnit);
+            }
+            final bullet = lists.isNotEmpty && lists.last.ordered
+                ? '${++lists.last.index}. '
+                : '• ';
+            out.write(bullet);
+          }
+        }
+        if (formats != null) {
+          final kind = _formatForTag(tag);
+          if (kind != null) {
+            formats.add(kind);
+            out.writeCharCode(_formatStart);
+            pending.add(leaveFormat);
+          }
         }
         if (tag == 'a') {
           pending.add(_LeaveAnchor(anchor));
@@ -206,26 +260,139 @@ final class _LeaveAnchor {
   final _Anchor? outer;
 }
 
-String _normalize(String raw) {
-  // Collapse whitespace (incl. source newlines) to single spaces.
-  // Anchor markers are transparent to whitespace: a run keeps its end markers
-  // first, then one space, then its start markers, so link ranges never
-  // include the surrounding whitespace.
-  final collapsed = raw.replaceAllMapped(
-    RegExp('[ \\t\\r\\n\\f\u00a0\u0002\u0003]+'),
-    (m) {
-      final run = m.group(0)!;
-      final ends = '\u0003' * '\u0003'.allMatches(run).length;
-      final starts = '\u0002' * '\u0002'.allMatches(run).length;
-      final hasSpace = run.length > ends.length + starts.length;
-      return '$ends${hasSpace ? ' ' : ''}$starts';
-    },
-  );
-  final paragraphs = collapsed
-      .split(RegExp('\u0001+'))
-      .map(
-        (p) => p.split('\u0000').map((line) => line.trim()).join('\n').trim(),
-      )
-      .where((p) => p.isNotEmpty);
-  return paragraphs.join('\n\n');
+bool _isWhitespaceUnit(int u) =>
+    u == 0x20 || u == 0x09 || u == 0x0d || u == 0x0a || u == 0x0c || u == 0xa0;
+
+RichNotes _extractNotes(
+  String raw, {
+  List<_Anchor> anchorOf = const [],
+  List<NoteFormatKind> formatOf = const [],
+  bool detectLinks = false,
+}) {
+  final text = StringBuffer();
+  final rawAnchors = <({Object id, LinkMatch link})>[];
+  final rawFormats = <FormatSpan>[];
+  final openAnchors = <int?>[];
+  final openFormats = <({NoteFormatKind kind, int start})>[];
+  var nextAnchor = 0;
+  var nextFormat = 0;
+
+  var hasContent = false;
+  var hasBlockBreak = false;
+  var lineBreaks = 0;
+  var hasListBreak = false;
+  var indentCount = 0;
+  var hasSpace = false;
+
+  for (var i = 0; i < raw.length; i++) {
+    final unit = raw.codeUnitAt(i);
+    if (unit == _anchorStart) {
+      openAnchors.add(text.length);
+    } else if (unit == _anchorEnd) {
+      final a = nextAnchor < anchorOf.length ? anchorOf[nextAnchor] : null;
+      nextAnchor++;
+      final start = openAnchors.isNotEmpty ? openAnchors.removeLast() : null;
+      final uri = normalizeLink(a?.href);
+      if (a != null && start != null && uri != null) {
+        rawAnchors.add((
+          id: a.id,
+          link: LinkMatch(start: start, end: text.length, uri: uri),
+        ));
+      }
+    } else if (unit == _formatStart) {
+      final kind = nextFormat < formatOf.length ? formatOf[nextFormat] : null;
+      nextFormat++;
+      if (kind != null) {
+        openFormats.add((kind: kind, start: text.length));
+      }
+    } else if (unit == _formatEnd) {
+      if (openFormats.isNotEmpty) {
+        final open = openFormats.removeLast();
+        if (text.length > open.start) {
+          rawFormats.add(
+            FormatSpan(start: open.start, end: text.length, kind: open.kind),
+          );
+        }
+      }
+    } else if (unit == _blockBreak) {
+      hasBlockBreak = true;
+      indentCount = 0;
+    } else if (unit == _lineBreak) {
+      lineBreaks++;
+      indentCount = 0;
+    } else if (unit == _listBreak) {
+      hasListBreak = true;
+      indentCount = 0;
+    } else if (unit == _indentUnit) {
+      indentCount++;
+    } else if (_isWhitespaceUnit(unit)) {
+      hasSpace = true;
+    } else {
+      if (hasContent) {
+        if (hasBlockBreak) {
+          text.write('\n\n');
+        } else if (lineBreaks > 0) {
+          text.write('\n' * lineBreaks);
+        } else if (hasListBreak) {
+          text.write('\n');
+        } else if (hasSpace) {
+          text.write(' ');
+        }
+      }
+      if ((hasListBreak || hasBlockBreak || !hasContent) && indentCount > 0) {
+        text.write('  ' * indentCount);
+      }
+      hasContent = true;
+      hasBlockBreak = false;
+      lineBreaks = 0;
+      hasListBreak = false;
+      indentCount = 0;
+      hasSpace = false;
+      text.writeCharCode(unit);
+    }
+  }
+
+  final plain = text.toString();
+  final links = <LinkMatch>[];
+  Object? lastId;
+  for (final entry in rawAnchors) {
+    final a = entry.link;
+    var s = a.start;
+    var e = a.end;
+    while (s < e && plain[s].trim().isEmpty) {
+      s++;
+    }
+    while (e > s && plain[e - 1].trim().isEmpty) {
+      e--;
+    }
+    if (s >= e) continue;
+    if (lastId == entry.id &&
+        links.isNotEmpty &&
+        !plain.substring(links.last.end, s).contains('\n')) {
+      final prev = links.removeLast();
+      links.add(LinkMatch(start: prev.start, end: e, uri: prev.uri));
+    } else {
+      links.add(LinkMatch(start: s, end: e, uri: a.uri));
+    }
+    lastId = entry.id;
+  }
+
+  final formats = <FormatSpan>[];
+  for (final f in rawFormats) {
+    var s = f.start;
+    var e = f.end;
+    while (s < e && plain[s].trim().isEmpty) {
+      s++;
+    }
+    while (e > s && plain[e - 1].trim().isEmpty) {
+      e--;
+    }
+    if (s >= e) continue;
+    formats.add(FormatSpan(start: s, end: e, kind: f.kind));
+  }
+
+  final mergedLinks = detectLinks
+      ? mergeLinks(links, findLinks(plain))
+      : const <LinkMatch>[];
+  return RichNotes(plain, mergedLinks, formats);
 }

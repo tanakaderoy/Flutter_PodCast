@@ -153,6 +153,59 @@ void main() {
     });
   });
 
+  group('clearing history', () {
+    test('uploads the cleared records and they stay cleared', () async {
+      await a.listen(_min * 10, at: 100);
+      await a.sync(at: 200);
+      await b.sync(at: 300);
+
+      a.now = 900;
+      await a.library.clearHistory();
+      final pending = await a.store.pending(_uid, SyncKind.progress);
+      final record = pending.single as ProgressRecord;
+      expect(record.lastPlayedAt, isNull);
+      expect(record.positionMs, 10 * 60000);
+      expect(record.updatedAt, 101);
+
+      // The old version arriving again does not bring the history back.
+      await a.store.merge(_uid, SyncKind.progress, [
+        cloud.progress(_uid, _episode.id)!,
+      ]);
+      expect((await a.state())!.lastPlayedAt, isNull);
+
+      await a.sync(at: 1000);
+      await b.sync(at: 1100);
+      expect(cloud.progress(_uid, _episode.id)!.lastPlayedAt, isNull);
+      final other = (await b.state())!;
+      expect(other.lastPlayedAt, isNull);
+      expect(other.position, _min * 10);
+    });
+
+    test('stays cleared when the account is merged anew', () async {
+      await a.listen(_min * 10, at: 100);
+      await a.sync(at: 200);
+      await a.library.clearHistory();
+      await a.store.forget(_uid, SyncKind.progress);
+      await a.sync(at: 300);
+      expect((await a.state())!.lastPlayedAt, isNull);
+      expect(cloud.progress(_uid, _episode.id)!.lastPlayedAt, isNull);
+    });
+
+    test('newer listening on another device still wins', () async {
+      await a.listen(_min * 10, at: 100);
+      await a.sync(at: 200);
+      await b.sync(at: 300);
+      await b.listen(_min * 20, at: 400);
+      await b.sync(at: 500);
+
+      await a.library.clearHistory();
+      await a.sync(at: 600);
+      final state = (await a.state())!;
+      expect(state.position, _min * 20);
+      expect(state.lastPlayedAt!.millisecondsSinceEpoch, 400);
+    });
+  });
+
   group('unfollowing', () {
     test('reaches other devices and is not undone by them', () async {
       await a.follow(at: 100);

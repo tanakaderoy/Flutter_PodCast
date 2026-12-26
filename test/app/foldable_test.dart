@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
+import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
 import 'package:pod_cast_app/features/library/presentation/library_screen.dart';
 import 'package:pod_cast_app/features/player/presentation/mini_player.dart';
 import 'package:pod_cast_app/features/player/presentation/now_playing_screen.dart';
@@ -39,6 +40,7 @@ Future<ProviderContainer> _pump(
   Size size = _cover,
   List<DisplayFeature> features = const [],
   FakePlaybackEngine? engine,
+  FakeDownloadRepository? downloads,
   int episodes = 40,
 }) async {
   tester.view.displayFeatures = features;
@@ -57,11 +59,27 @@ Future<ProviderContainer> _pump(
     library: library,
     podcasts: podcasts,
     engine: engine,
+    downloads: downloads,
     initialLocation: Routes.library,
   );
   await settle(tester);
   return c;
 }
+
+FakeDownloadRepository _downloaded(Episode episode) => FakeDownloadRepository()
+  ..podcasts[episode.feedUrl] = Podcast(
+    feedUrl: episode.feedUrl,
+    title: 'Stored Show',
+  )
+  ..feeds[episode.id] = episode.feedUrl
+  ..entryEpisodes[episode.id] = episode
+  ..rows[episode.id] = DownloadInfo(
+    episodeId: episode.id,
+    status: DownloadStatus.complete,
+    relativePath: 'episodes/1.mp3',
+    bytesDone: 1500000,
+    updatedAt: DateTime.utc(2026, 2),
+  );
 
 Future<void> _refold(
   WidgetTester tester,
@@ -254,6 +272,68 @@ void main() {
         greaterThanOrEqualTo(_hinge.right),
       );
       _expectClearOf(tester, _hinge);
+    });
+
+    testWidgets('the new settings pages stay in the right pane', (
+      tester,
+    ) async {
+      final c = await _pump(tester, size: _inner, features: _book);
+      for (final path in [
+        Routes.autoDownloadSettings,
+        Routes.storageSettings,
+      ]) {
+        unawaited(routerOf(c).push(path));
+        await settle(tester);
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.getRect(find.byType(AppBar)).left,
+          greaterThanOrEqualTo(_hinge.right),
+          reason: path,
+        );
+        _expectClearOf(tester, _hinge);
+        routerOf(c).pop();
+        await settle(tester);
+      }
+    });
+
+    testWidgets('a long press opens its sheet in the right pane', (
+      tester,
+    ) async {
+      await _pump(tester, size: _inner, features: _book);
+      await tester.longPress(_card('Show A'));
+      await settle(tester);
+      expect(
+        tester.getRect(find.byType(BottomSheet)).left,
+        greaterThanOrEqualTo(_hinge.right),
+      );
+    });
+
+    testWidgets('a downloaded episode in Library opens beside the list', (
+      tester,
+    ) async {
+      final episode = testEpisode('fB', 7);
+      await _pump(
+        tester,
+        size: _inner,
+        features: _book,
+        downloads: _downloaded(episode),
+      );
+      await _tapCard(tester, 'Show A');
+      await tester.tap(find.widgetWithText(Tab, 'Downloads'));
+      await settle(tester);
+      await tester.tap(find.text('Episode 7'));
+      await settle(tester);
+      expect(
+        tester.widget<EpisodeScreen>(find.byType(EpisodeScreen)).episodeId,
+        episode.id,
+      );
+
+      // It took the place of the show.
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.byType(EpisodeScreen), findsNothing);
+      expect(find.byType(PodcastScreen), findsNothing);
+      expect(find.byType(LibraryScreen), findsOneWidget);
     });
 
     testWidgets('sheets, dialogs and snackbars open in the right pane', (
@@ -535,6 +615,33 @@ void main() {
       }
     });
 
+    testWidgets('unfolding shows the artwork of the card that was opened', (
+      tester,
+    ) async {
+      await _pump(tester);
+      await _tapCard(tester, 'Show A');
+      await settle(tester);
+      await _refold(tester, _inner, _book);
+      final art = find.descendant(
+        of: _card('Show A'),
+        matching: find.byType(CustomPaint),
+      );
+      final other = find.descendant(
+        of: _card('Show B'),
+        matching: find.byType(CustomPaint),
+      );
+      expect(other, findsWidgets);
+      expect(art.evaluate().length, other.evaluate().length);
+
+      // Folded again, back still flies it home.
+      await _refold(tester, _cover);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(art, findsWidgets);
+    });
+
     testWidgets('moves the open show to its pane instead of jumping', (
       tester,
     ) async {
@@ -712,6 +819,29 @@ void main() {
       expect(play.bottom, lessThanOrEqualTo(640 - 48));
     });
   });
+
+  for (final (size, features) in [
+    (_cover, const <DisplayFeature>[]),
+    (_inner, _book),
+  ]) {
+    testWidgets('a show opens from the storage list at $size', (tester) async {
+      final c = await _pump(
+        tester,
+        size: size,
+        features: features,
+        downloads: _downloaded(testEpisode('fB', 7)),
+      );
+      unawaited(routerOf(c).push(Routes.settings));
+      await settle(tester);
+      unawaited(routerOf(c).push(Routes.storageSettings));
+      await settle(tester);
+      await tester.tap(find.text('Stored Show'));
+      await settle(tester);
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(_podcast(tester).feedUrl, 'fB');
+    });
+  }
 
   testWidgets('predictive back closes only the detail beside the list', (
     tester,

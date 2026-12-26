@@ -1,4 +1,5 @@
 import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
+import 'package:podcast_core/podcast_core.dart';
 
 /// Persistence for the `downloads` table.
 abstract interface class DownloadRepository {
@@ -10,6 +11,12 @@ abstract interface class DownloadRepository {
 
   /// Count, size and played count of complete downloads.
   Stream<DownloadUsage> watchUsage();
+
+  /// Complete downloads aggregated by podcast, largest first.
+  Stream<List<PodcastStorageUsage>> watchStorageByPodcast();
+
+  /// Snapshots of complete downloads for automatic storage cleanup.
+  Future<List<DownloadedEpisodeSnapshot>> completeDownloadSnapshots();
 
   Future<DownloadInfo?> get(String episodeId);
 

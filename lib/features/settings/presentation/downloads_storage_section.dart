@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/layout/window_layout.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
@@ -11,6 +13,9 @@ import 'package:pod_cast_app/core/utils/format_bytes.dart';
 import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
 import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
+import 'package:pod_cast_app/features/downloads/domain/podcast_download_settings.dart';
+import 'package:pod_cast_app/features/downloads/presentation/podcast_download_settings_sheet.dart';
+import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/features/settings/presentation/settings_section_card.dart';
 
 /// Wi-Fi download preference, storage usage, and destructive cleanup actions.
@@ -99,10 +104,45 @@ class _DownloadsStorageSectionState
     }
   }
 
+  String _autoDownloadSummary(
+    AppLocalizations l10n, {
+    required bool globalAuto,
+    required Map<String, PodcastDownloadSettings> overrides,
+    required List<String> subscribedFeeds,
+  }) {
+    var diffCount = 0;
+    for (final feed in subscribedFeeds) {
+      if ((overrides[feed]?.autoDownload ?? globalAuto) != globalAuto) {
+        diffCount++;
+      }
+    }
+    if (globalAuto) {
+      return diffCount == 0
+          ? l10n.settingsAutoDownloadAll
+          : l10n.settingsAutoDownloadAllExcept(diffCount);
+    }
+    return diffCount == 0
+        ? l10n.settingsAutoDownloadOff
+        : l10n.settingsAutoDownloadCustom(diffCount);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final wifiOnly = ref.watch(downloadWifiOnlyProvider);
+    final globalAuto = ref.watch(autoDownloadDefaultProvider);
+    final keepLatest = ref.watch(keepLatestDownloadsProvider);
+    final autoDeletePlayed = ref.watch(autoDeletePlayedDownloadsProvider);
+    final overrides =
+        ref.watch(podcastSettingsMapProvider).value ??
+        const <String, PodcastDownloadSettings>{};
+    final subs = ref.watch(subscriptionsProvider).value;
+    final subscribedFeeds = [
+      if (subs != null)
+        for (final p in subs) p.feedUrl
+      else
+        ...overrides.keys,
+    ];
     final usageAsync = ref.watch(downloadUsageProvider);
     final usage = usageAsync.value ?? const DownloadUsage();
     final canDeletePlayed = !_busy && usage.playedCount > 0;
@@ -112,7 +152,23 @@ class _DownloadsStorageSectionState
       title: l10n.settingsSectionDownloads,
       compact: widget.compact,
       children: [
-        // #13 adds auto-download configuration above Wi-Fi-only.
+        ListTile(
+          leading: const Icon(Icons.downloading_rounded),
+          title: Text(l10n.settingsAutoDownloadTitle),
+          subtitle: Text(
+            _autoDownloadSummary(
+              l10n,
+              globalAuto: globalAuto,
+              overrides: overrides,
+              subscribedFeeds: subscribedFeeds,
+            ),
+          ),
+          trailing: Icon(
+            Icons.chevron_right_rounded,
+            color: context.colors.onSurfaceVariant,
+          ),
+          onTap: () => unawaited(context.push(Routes.autoDownloadSettings)),
+        ),
         SwitchListTile(
           secondary: const Icon(Icons.wifi_rounded),
           title: Text(l10n.settingsDownloadWifiOnlyTitle),
@@ -121,6 +177,40 @@ class _DownloadsStorageSectionState
           onChanged: (value) {
             unawaited(AppHaptics.selectionClick());
             unawaited(ref.read(downloadWifiOnlyProvider.notifier).set(value));
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.layers_outlined),
+          title: Text(l10n.settingsKeepLatestTitle),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                formatKeepLatestShort(l10n, keepLatest),
+                style: context.text.bodyMedium?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                  fontFeatures: tabular,
+                ),
+              ),
+              const SizedBox(width: Space.xs),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: context.colors.onSurfaceVariant,
+              ),
+            ],
+          ),
+          onTap: () => unawaited(showKeepLatestPickerSheet(context)),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.auto_delete_outlined),
+          title: Text(l10n.settingsAutoDeletePlayedTitle),
+          subtitle: Text(l10n.settingsAutoDeletePlayedSubtitle),
+          value: autoDeletePlayed,
+          onChanged: (value) {
+            unawaited(AppHaptics.selectionClick());
+            unawaited(
+              ref.read(autoDeletePlayedDownloadsProvider.notifier).set(value),
+            );
           },
         ),
         ListTile(
@@ -135,6 +225,11 @@ class _DownloadsStorageSectionState
                 : l10n.commonLoading,
             style: const TextStyle(fontFeatures: tabular),
           ),
+          trailing: Icon(
+            Icons.chevron_right_rounded,
+            color: context.colors.onSurfaceVariant,
+          ),
+          onTap: () => unawaited(context.push(Routes.storageSettings)),
         ),
         ListTile(
           enabled: canDeletePlayed,

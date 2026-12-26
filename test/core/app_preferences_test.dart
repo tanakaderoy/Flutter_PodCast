@@ -4,6 +4,7 @@ import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
 import 'package:pod_cast_app/core/utils/format_duration.dart';
 import 'package:pod_cast_app/l10n/gen/app_localizations.dart';
+import 'package:podcast_core/podcast_core.dart';
 
 void main() {
   test('defaults', () {
@@ -15,6 +16,9 @@ void main() {
     expect(p.skipBackSeconds, 10);
     expect(p.playbackSpeed, 1.0);
     expect(p.downloadWifiOnly, isTrue);
+    expect(p.autoDownloadDefault, isFalse);
+    expect(p.keepLatestDownloads, const KeepLatestSetting.all());
+    expect(p.autoDeletePlayedDownloads, isTrue);
     expect(p.reduceAnimations, isFalse);
     expect(p.hapticFeedback, isTrue);
     expect(p.lastSyncedAt('u'), isNull);
@@ -29,6 +33,9 @@ void main() {
     await p.setSkipForwardSeconds(45);
     await p.setPlaybackSpeed(1.25);
     await p.setDownloadWifiOnly(false);
+    await p.setAutoDownloadDefault(true);
+    await p.setKeepLatestDownloads(const KeepLatestSetting.count(3));
+    await p.setAutoDeletePlayedDownloads(false);
     await p.setReduceAnimations(true);
     await p.setHapticFeedback(false);
     await p.setLastSyncedAt('a', DateTime(2026, 3));
@@ -38,6 +45,9 @@ void main() {
     expect(p.skipForwardSeconds, 45);
     expect(p.playbackSpeed, 1.25);
     expect(p.downloadWifiOnly, isFalse);
+    expect(p.autoDownloadDefault, isTrue);
+    expect(p.keepLatestDownloads, const KeepLatestSetting.count(3));
+    expect(p.autoDeletePlayedDownloads, isFalse);
     expect(p.reduceAnimations, isTrue);
     expect(p.hapticFeedback, isFalse);
     expect(store.getBool('download_wifi_only'), isFalse);

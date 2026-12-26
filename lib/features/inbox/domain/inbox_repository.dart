@@ -2,6 +2,9 @@ import 'package:flutter/foundation.dart' show immutable;
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 import 'package:podcast_core/podcast_core.dart';
 
+/// Episode filter on the Inbox screen (DESIGN_SYSTEM 11.8).
+enum InboxFilter { all, unplayed, downloaded }
+
 /// One row of the Inbox: an episode of a followed show.
 @immutable
 final class InboxItem {
@@ -69,9 +72,13 @@ typedef MarkUndo = ({EpisodeState? previous, EpisodeState written});
 
 /// Episodes across all followed shows.
 abstract interface class InboxRepository {
-  /// The newest [limit] episodes of followed shows, newest first (undated
-  /// last), without the archived ones.
-  Stream<List<InboxItem>> watch({required int limit});
+  /// The newest [limit] episodes of followed shows that match [filter], newest
+  /// first (undated last), without the archived ones. The filter applies
+  /// before the limit.
+  Stream<List<InboxItem>> watch({
+    required int limit,
+    InboxFilter filter = InboxFilter.all,
+  });
 
   /// How many episodes of followed shows are new: not seen, played or started.
   Stream<int> watchNewCount();
@@ -109,6 +116,13 @@ abstract interface class InboxRepository {
   /// [undoMarks] needs, by episode id, for each one it changed.
   Future<Map<String, MarkUndo>> markOlderPlayed(
     Episode episode, {
+    String? exceptId,
+  });
+
+  /// Marks played every unplayed episode of [feedUrl], except [exceptId].
+  /// Returns what [undoMarks] needs, by episode id, for each one it changed.
+  Future<Map<String, MarkUndo>> markAllPlayed(
+    String feedUrl, {
     String? exceptId,
   });
 

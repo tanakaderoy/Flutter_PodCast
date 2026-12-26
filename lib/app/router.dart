@@ -18,7 +18,9 @@ import 'package:pod_cast_app/features/player/presentation/player_panel_controlle
 import 'package:pod_cast_app/features/podcast/presentation/episode_screen.dart';
 import 'package:pod_cast_app/features/podcast/presentation/podcast_screen.dart';
 import 'package:pod_cast_app/features/queue/presentation/queue_screen.dart';
+import 'package:pod_cast_app/features/settings/presentation/auto_download_settings_screen.dart';
 import 'package:pod_cast_app/features/settings/presentation/settings_screen.dart';
+import 'package:pod_cast_app/features/settings/presentation/storage_breakdown_screen.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 /// Route paths and builders.
@@ -30,6 +32,8 @@ abstract final class Routes {
   static const library = '/library';
   static const settings = '/settings';
   static const account = '/settings/account';
+  static const autoDownloadSettings = '/settings/auto-download';
+  static const storageSettings = '/settings/storage';
   static const podcastPath = '/podcast';
   static const episodePath = '/episode';
   static const player = '/player';
@@ -38,14 +42,19 @@ abstract final class Routes {
 
   /// `<base>/podcast?feedUrl=<encoded>`. [base] is the tab the detail opens
   /// in (see [branchOf]) so it renders inside the shell with that tab's stack.
-  static String podcast(String feedUrl, {int? itunesId, String base = home}) =>
-      Uri(
-        path: '$base$podcastPath',
-        queryParameters: {
-          'feedUrl': SafeUrl.canonicalFeedUrl(feedUrl),
-          if (itunesId != null) 'itunesId': '$itunesId',
-        },
-      ).toString();
+  static String podcast(
+    String feedUrl, {
+    int? itunesId,
+    String base = home,
+    String? heroTag,
+  }) => Uri(
+    path: '$base$podcastPath',
+    queryParameters: {
+      'feedUrl': SafeUrl.canonicalFeedUrl(feedUrl),
+      if (itunesId != null) 'itunesId': '$itunesId',
+      'heroTag': ?heroTag,
+    },
+  ).toString();
 
   /// `<base>/episode?id=<encoded>`.
   static String episode(String id, {String base = home}) =>
@@ -181,6 +190,7 @@ List<RouteBase> _detailRoutes() => [
           hint: state.extra is PodcastSearchResult
               ? state.extra! as PodcastSearchResult
               : null,
+          heroTag: state.uri.queryParameters['heroTag'],
         ),
       ),
     ),
@@ -260,6 +270,18 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: 'account',
             parentNavigatorKey: rootNavigatorKey,
             builder: (context, state) => const FoldSafe(child: AccountScreen()),
+          ),
+          GoRoute(
+            path: 'auto-download',
+            parentNavigatorKey: rootNavigatorKey,
+            builder: (context, state) =>
+                const FoldSafe(child: AutoDownloadSettingsScreen()),
+          ),
+          GoRoute(
+            path: 'storage',
+            parentNavigatorKey: rootNavigatorKey,
+            builder: (context, state) =>
+                const FoldSafe(child: StorageBreakdownScreen()),
           ),
         ],
       ),

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/chart_entry.dart';
+import '../models/episode_search_result.dart';
 import '../models/podcast_search_result.dart';
 import '../net/capped_http.dart';
 import '../net/safe_url.dart';
@@ -13,6 +14,10 @@ import 'storefront.dart';
 /// can fake it.
 abstract interface class ItunesApi {
   Future<Result<List<PodcastSearchResult>>> search(String term, {int limit});
+  Future<Result<List<EpisodeSearchResult>>> searchEpisodes(
+    String term, {
+    int limit,
+  });
   Future<Result<List<PodcastSearchResult>>> lookup(List<int> ids);
   Future<Result<List<ChartEntry>>> topCharts({int limit, int? genreId});
 }
@@ -34,6 +39,16 @@ final class ItunesClient implements ItunesApi {
       Uri.https('itunes.apple.com', '/search', {
         'media': 'podcast',
         'entity': 'podcast',
+        'term': term.trim(),
+        'limit': '$limit',
+        'country': country,
+      });
+
+  /// `https://itunes.apple.com/search?media=podcast&entity=podcastEpisode&...`
+  Uri searchEpisodesUri(String term, {int limit = 50}) =>
+      Uri.https('itunes.apple.com', '/search', {
+        'media': 'podcast',
+        'entity': 'podcastEpisode',
         'term': term.trim(),
         'limit': '$limit',
         'country': country,
@@ -71,6 +86,15 @@ final class ItunesClient implements ItunesApi {
   }) async {
     if (term.trim().isEmpty) return const Ok([]);
     return _getJson(searchUri(term, limit: limit), _results);
+  }
+
+  @override
+  Future<Result<List<EpisodeSearchResult>>> searchEpisodes(
+    String term, {
+    int limit = 50,
+  }) async {
+    if (term.trim().isEmpty) return const Ok([]);
+    return _getJson(searchEpisodesUri(term, limit: limit), _episodeResults);
   }
 
   @override
@@ -123,6 +147,19 @@ List<PodcastSearchResult> _results(Object? json) {
       if (SafeUrl.httpsString(r['feedUrl'] as String?) case final feedUrl?)
         _sanitize(PodcastSearchResult.fromItunesJson(r), feedUrl),
   ];
+}
+
+List<EpisodeSearchResult> _episodeResults(Object? json) {
+  final results = (json as Map<String, Object?>)['results'] as List<Object?>;
+  final out = <EpisodeSearchResult>[];
+  for (final r in results.whereType<Map<String, Object?>>()) {
+    try {
+      out.add(EpisodeSearchResult.fromItunesJson(r));
+    } on FormatException {
+      // Skip items missing required podcast/audio URLs.
+    }
+  }
+  return out;
 }
 
 PodcastSearchResult _sanitize(PodcastSearchResult r, String feedUrl) =>

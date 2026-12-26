@@ -215,7 +215,12 @@ class _FadeThroughBranchesState extends State<FadeThroughBranches>
                     scale: i == widget.currentIndex
                         ? scale
                         : kAlwaysCompleteAnimation,
-                    child: widget.children[i],
+                    // The same show can be open in one tab and listed in
+                    // another: a page over the shell must not see both.
+                    child: HeroMode(
+                      enabled: i == widget.currentIndex,
+                      child: widget.children[i],
+                    ),
                   ),
                 ),
               ),
