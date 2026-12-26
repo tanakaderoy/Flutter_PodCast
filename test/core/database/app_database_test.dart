@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pod_cast_app/core/database/app_database.dart';
+import 'package:pod_cast_app/core/database/migrations.dart';
 import 'package:pod_cast_app/core/database/table_change_bus.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -27,9 +28,33 @@ void main() {
         'episodes_pub',
         'downloads_task',
         'downloads_status',
+        'sync_base',
+        'sync_cursors',
       ]),
     );
-    expect(await db.getVersion(), 3);
+    expect(await db.getVersion(), kSchemaVersion);
+  });
+
+  test('upgrading a v3 database adds the sync tables and keeps data', () async {
+    sqfliteFfiInit();
+    final old = await databaseFactoryFfiNoIsolate.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(
+        version: 3,
+        singleInstance: false,
+        onCreate: (d, v) => AppDatabase.migrate(d, 0, v),
+      ),
+    );
+    addTearDown(old.close);
+    await old.insert('podcasts', {
+      'feed_url': 'https://a.test/f',
+      'title': 'Show',
+      'subscribed': 1,
+    });
+    await AppDatabase.migrate(old, 3, kSchemaVersion);
+    expect(await old.query('sync_base'), isEmpty);
+    expect(await old.query('sync_cursors'), isEmpty);
+    expect((await old.query('podcasts')).single['subscribed'], 1);
   });
 
   test(

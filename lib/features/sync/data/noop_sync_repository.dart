@@ -1,6 +1,7 @@
 import 'package:pod_cast_app/features/sync/domain/sync_repository.dart';
+import 'package:podcast_core/podcast_core.dart';
 
-/// Used while signed out or when Firebase is unavailable.
+/// Used when Firebase is unavailable.
 final class NoopSyncRepository implements SyncRepository {
   const NoopSyncRepository();
 
@@ -12,4 +13,8 @@ final class NoopSyncRepository implements SyncRepository {
 
   @override
   void scheduleSync() {}
+
+  @override
+  Future<Result<void>> deleteCloudData() async =>
+      const Err(UnexpectedFailure('sync unavailable'));
 }

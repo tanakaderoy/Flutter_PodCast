@@ -32,8 +32,7 @@ final class AppPreferences {
   static const _hapticFeedback = 'haptic_feedback';
   static const _lastFeedRefreshAt = 'last_feed_refresh_at';
   static const _newEpisodeNotifications = 'new_episode_notifications';
-  static const _lastPushedAt = 'sync_last_pushed_at';
-  static const _lastPulledAt = 'sync_last_pulled_at';
+  static const _lastSyncedAt = 'sync_last_synced_at';
 
   bool get onboardingDone => _store.getBool(_onboardingDone) ?? false;
   Future<void> setOnboardingDone(bool value) =>
@@ -94,19 +93,14 @@ final class AppPreferences {
   Future<void> setNewEpisodeNotifications(bool value) =>
       _store.setBool(_newEpisodeNotifications, value);
 
-  /// Sync cursors, keyed by user id (ticket #19).
-  int lastPushedAt(String uid) => _store.getInt('$_lastPushedAt.$uid') ?? 0;
-  Future<void> setLastPushedAt(String uid, int ms) =>
-      _store.setInt('$_lastPushedAt.$uid', ms);
-  int lastPulledAt(String uid) => _store.getInt('$_lastPulledAt.$uid') ?? 0;
-  Future<void> setLastPulledAt(String uid, int ms) =>
-      _store.setInt('$_lastPulledAt.$uid', ms);
-
-  /// Clears the sync cursors of [uid] (on sign-out).
-  Future<void> clearSyncCursors(String uid) async {
-    await _store.remove('$_lastPushedAt.$uid');
-    await _store.remove('$_lastPulledAt.$uid');
+  /// When the library of account [uid] was last synced; null if never.
+  DateTime? lastSyncedAt(String uid) {
+    final ms = _store.getInt('$_lastSyncedAt.$uid');
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
   }
+
+  Future<void> setLastSyncedAt(String uid, DateTime at) =>
+      _store.setInt('$_lastSyncedAt.$uid', at.millisecondsSinceEpoch);
 }
 
 /// Overridden in `bootstrap` and in tests.

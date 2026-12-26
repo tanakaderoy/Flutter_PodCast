@@ -18,7 +18,7 @@ final class Migration {
 }
 
 /// Latest schema version.
-const kSchemaVersion = 3;
+const kSchemaVersion = 5;
 
 const migrations = <Migration>[
   Migration(
@@ -114,4 +114,29 @@ CREATE TABLE downloads (
     ],
   ),
   Migration(toVersion: 3, run: canonicalizeFeedUrls),
+  // 4 is chapters (#16).
+  Migration(
+    toVersion: 5,
+    statements: [
+      // Cloud sync (#19): per account and kind, the version (`updated_at`) of
+      // each record last seen in the cloud, and up to when changes were read.
+      '''
+CREATE TABLE sync_base (
+  uid TEXT NOT NULL,
+  kind INTEGER NOT NULL,
+  record_id TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (uid, kind, record_id)
+) WITHOUT ROWID
+''',
+      '''
+CREATE TABLE sync_cursors (
+  uid TEXT NOT NULL,
+  kind INTEGER NOT NULL,
+  pulled_at INTEGER NOT NULL,
+  PRIMARY KEY (uid, kind)
+) WITHOUT ROWID
+''',
+    ],
+  ),
 ];

@@ -599,6 +599,39 @@ void main() {
     });
   });
 
+  test('a paused episode takes over a synced position and is not saved over '
+      'it when the app closes', () async {
+    final ep = testEpisode(feed, 1);
+    await handler.playEpisode(ep, startAt: const Duration(minutes: 10));
+    await handler.pause();
+    final synced = EpisodeState(
+      episodeId: ep.id,
+      feedUrl: feed,
+      position: const Duration(minutes: 25),
+      updatedAt: DateTime.utc(2030),
+    );
+    store.states[ep.id] = synced;
+
+    await handler.saveProgress();
+    expect(store.states[ep.id], same(synced));
+
+    await handler.adoptPosition(ep.id, const Duration(minutes: 25));
+    expect(handler.currentSnapshot.position, const Duration(minutes: 25));
+    await handler.saveProgress();
+    expect(store.states[ep.id], same(synced));
+
+    await handler.adoptPosition('other', Duration.zero);
+    expect(handler.currentSnapshot.position, const Duration(minutes: 25));
+  });
+
+  test('a synced position does not interrupt playback', () async {
+    final ep = testEpisode(feed, 1);
+    await handler.playEpisode(ep, startAt: const Duration(minutes: 10));
+    player.calls.clear();
+    await handler.adoptPosition(ep.id, const Duration(minutes: 25));
+    expect(player.calls, isEmpty);
+  });
+
   test(
     'BUG-002: saveProgress does not clobber played=true after completion',
     () async {

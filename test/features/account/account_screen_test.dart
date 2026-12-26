@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/features/account/data/auth_providers.dart';
 import 'package:pod_cast_app/features/account/domain/auth_repository.dart';
+import 'package:pod_cast_app/features/sync/data/sync_providers.dart';
+import 'package:pod_cast_app/features/sync/domain/sync_repository.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 import '../../helpers/fakes.dart';
@@ -12,6 +14,7 @@ Future<FakeAuthRepository> pumpAccount(
   WidgetTester tester, {
   AppUser? user,
   bool available = true,
+  FakeSyncRepository? sync,
 }) async {
   final auth = FakeAuthRepository(user: user);
   await pumpApp(
@@ -20,6 +23,7 @@ Future<FakeAuthRepository> pumpAccount(
     overrides: [
       firebaseAvailableProvider.overrideWithValue(available),
       authRepositoryProvider.overrideWithValue(auth),
+      syncRepositoryProvider.overrideWithValue(sync ?? FakeSyncRepository()),
     ],
   );
   await settle(tester);
@@ -46,8 +50,83 @@ void main() {
     );
     await tester.tap(find.text('Sign out'));
     await settle(tester);
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    expect(auth.signOuts, 0);
+
+    await tester.tap(find.text('Sign out'));
+    await settle(tester);
+    expect(find.textContaining('stay on this device'), findsWidgets);
+    await tester.tap(find.text('Sign out').last);
+    await settle(tester);
     expect(auth.signOuts, 1);
     expect(find.text('Sign in with Google'), findsOneWidget);
+  });
+
+  testWidgets('shows the sync status and syncs on request', (tester) async {
+    final sync = FakeSyncRepository(
+      SyncStatus(
+        SyncPhase.idle,
+        lastSyncedAt: DateTime.now().subtract(const Duration(minutes: 5)),
+      ),
+    );
+    await pumpAccount(
+      tester,
+      user: const AppUser(uid: 'u1'),
+      sync: sync,
+    );
+    expect(find.text('Synced 5 min ago'), findsOneWidget);
+    await tester.tap(find.text('Sync now'));
+    expect(sync.syncs, 1);
+
+    sync.current = const SyncStatus(SyncPhase.syncing);
+    await settle(tester);
+    expect(find.text('Syncing…'), findsOneWidget);
+    sync.current = const SyncStatus(
+      SyncPhase.error,
+      failure: NetworkFailure('offline'),
+    );
+    await settle(tester);
+    expect(find.text('Offline. Will sync when connected'), findsOneWidget);
+    sync.current = const SyncStatus(
+      SyncPhase.error,
+      failure: UnexpectedFailure('permission-denied'),
+    );
+    await settle(tester);
+    expect(find.text('Sync failed. Will try again'), findsOneWidget);
+  });
+
+  testWidgets('deleting cloud data asks first, then signs out', (tester) async {
+    final sync = FakeSyncRepository();
+    final auth = await pumpAccount(
+      tester,
+      user: const AppUser(uid: 'u1'),
+      sync: sync,
+    );
+    await tester.tap(find.text('Delete cloud data'));
+    await settle(tester);
+    expect(sync.deletes, 0);
+    await tester.tap(find.text('Delete'));
+    await settle(tester);
+    expect(sync.deletes, 1);
+    expect(auth.signOuts, 1);
+    expect(find.text('Cloud data deleted'), findsOneWidget);
+  });
+
+  testWidgets('a failed deletion stays signed in and says so', (tester) async {
+    final sync = FakeSyncRepository()
+      ..deleteResult = const Err(NetworkFailure('offline'));
+    final auth = await pumpAccount(
+      tester,
+      user: const AppUser(uid: 'u1'),
+      sync: sync,
+    );
+    await tester.tap(find.text('Delete cloud data'));
+    await settle(tester);
+    await tester.tap(find.text('Delete'));
+    await settle(tester);
+    expect(auth.signOuts, 0);
+    expect(find.textContaining("Couldn't delete"), findsOneWidget);
   });
 
   testWidgets('sign-in error shows a snackbar', (tester) async {

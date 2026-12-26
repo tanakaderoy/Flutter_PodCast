@@ -12,6 +12,7 @@ import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/settings/data/settings_providers.dart';
+import 'package:pod_cast_app/features/sync/data/sync_providers.dart';
 
 /// App root: theme (brand or wallpaper colors), router.
 class PodcastApp extends ConsumerStatefulWidget {
@@ -93,6 +94,8 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
   Widget build(BuildContext context) {
     // Restores the last episode (paused) on launch.
     ref.watch(playerControllerProvider);
+    // Syncs signed-in users' libraries for as long as the app runs.
+    ref.watch(syncRepositoryProvider);
     // Keeps AppHaptics.enabled synced with stored preference.
     ref.watch(appBehaviorSettingsProvider);
     final appearance = ref.watch(appearanceProvider);
