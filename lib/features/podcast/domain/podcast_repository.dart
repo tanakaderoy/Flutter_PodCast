@@ -79,6 +79,11 @@ abstract interface class PodcastRepository {
   /// before the feed is fetched. Never overwrites existing rows.
   Future<void> ensurePodcast(Podcast podcast);
 
+  /// Stores minimal podcast and episode metadata (e.g. from episode search)
+  /// so Episode detail, playback, queue and downloads work before the feed is
+  /// fetched. Never overwrites existing rows.
+  Future<void> ensureEpisode(Podcast podcast, Episode episode);
+
   Stream<Podcast?> watchPodcast(String feedUrl);
   Stream<List<EpisodeWithState>> watchEpisodes(String feedUrl);
   Future<Episode?> episode(String id);

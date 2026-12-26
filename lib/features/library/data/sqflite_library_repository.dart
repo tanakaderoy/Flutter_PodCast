@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:pod_cast_app/core/database/table_change_bus.dart';
 import 'package:pod_cast_app/features/library/domain/library_repository.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_mappers.dart';
+import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 import 'package:podcast_core/podcast_core.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -17,6 +18,51 @@ final class SqfliteLibraryRepository implements LibraryRepository {
   @override
   Stream<List<Podcast>> watchSubscriptions() =>
       _bus.watch({'podcasts'}, subscriptions);
+
+  @override
+  Stream<List<Podcast>> watchLibraryShows(LibrarySort sort) => _bus
+      .watch(const {'podcasts', 'episodes', 'episode_state'}, () async {
+        final String sql;
+        switch (sort) {
+          case LibrarySort.recentlyUpdated:
+            sql = '''
+SELECT p.*
+FROM podcasts p
+LEFT JOIN (
+  SELECT feed_url, MAX(published_at) AS latest_ep
+  FROM episodes
+  GROUP BY feed_url
+) ep ON ep.feed_url = p.feed_url
+WHERE p.subscribed = 1
+ORDER BY MAX(COALESCE(ep.latest_ep, 0), COALESCE(p.subscribed_at, 0)) DESC,
+         p.title COLLATE NOCASE ASC,
+         p.feed_url ASC
+''';
+          case LibrarySort.titleAZ:
+            sql = '''
+SELECT * FROM podcasts
+WHERE subscribed = 1
+ORDER BY title COLLATE NOCASE ASC, feed_url ASC
+''';
+          case LibrarySort.recentlyPlayed:
+            sql = '''
+SELECT p.*
+FROM podcasts p
+LEFT JOIN (
+  SELECT feed_url, MAX(last_played_at) AS last_played_at
+  FROM episode_state
+  GROUP BY feed_url
+) es ON es.feed_url = p.feed_url
+WHERE p.subscribed = 1
+ORDER BY MAX(COALESCE(es.last_played_at, 0), COALESCE(p.subscribed_at, 0)) DESC,
+         p.title COLLATE NOCASE ASC,
+         p.feed_url ASC
+''';
+        }
+        final rows = await _db.rawQuery(sql);
+        return rows.map(PodcastMappers.podcast).toList();
+      })
+      .distinct(listEquals);
 
   @override
   Future<List<Podcast>> subscriptions() async {
@@ -127,5 +173,59 @@ GROUP BY p.feed_url
       whereArgs: [key],
     );
     _bus.notify({'podcasts'});
+  }
+
+  @override
+  Stream<List<HistoryEntry>> watchHistory({int limit = 200}) => _bus
+      .watch(const {'podcasts', 'episodes', 'episode_state'}, () async {
+        final rows = await _db.rawQuery(
+          '''
+SELECT e.id, e.feed_url, e.guid, e.title, e.description, e.audio_url,
+       e.mime_type, e.length_bytes, e.duration_ms, e.published_at,
+       e.artwork_url, e.season, e.episode_number, e.link, e.chapters_url,
+       e.transcripts,
+       p.title AS p_title, p.artwork_url AS p_artwork_url,
+       s.position_ms AS s_position_ms, s.duration_ms AS s_duration_ms,
+       s.played AS s_played, s.last_played_at AS s_last_played_at,
+       s.updated_at AS s_updated_at
+FROM episode_state s
+JOIN episodes e ON e.id = s.episode_id
+LEFT JOIN podcasts p ON p.feed_url = e.feed_url
+WHERE s.last_played_at IS NOT NULL OR s.played = 1
+ORDER BY COALESCE(s.last_played_at, s.updated_at) DESC, e.id ASC
+LIMIT ?
+''',
+          [limit],
+        );
+        return [
+          for (final r in rows)
+            HistoryEntry(
+              entry: EpisodeWithState(
+                PodcastMappers.episode(r),
+                PodcastMappers.joinedState(r),
+              ),
+              podcastTitle: r['p_title'] as String? ?? '',
+              artworkUrl:
+                  r['artwork_url'] as String? ?? r['p_artwork_url'] as String?,
+              playedAt: DateTime.fromMillisecondsSinceEpoch(
+                (r['s_last_played_at'] ?? r['s_updated_at'])! as int,
+                isUtc: true,
+              ),
+            ),
+        ];
+      })
+      .distinct(listEquals);
+
+  @override
+  Future<void> clearHistory({String? exceptEpisodeId}) async {
+    await _db.transaction((txn) async {
+      await txn.update(
+        'episode_state',
+        {'last_played_at': null, 'played': 0},
+        where: exceptEpisodeId == null ? null : 'episode_id != ?',
+        whereArgs: exceptEpisodeId == null ? null : [exceptEpisodeId],
+      );
+    });
+    _bus.notify({'episode_state'});
   }
 }

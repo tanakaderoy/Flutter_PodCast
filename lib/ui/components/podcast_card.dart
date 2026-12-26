@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
@@ -14,6 +15,8 @@ class PodcastCard extends StatelessWidget {
     required this.author,
     required this.artworkUrl,
     required this.onTap,
+    this.onLongPress,
+    this.heroTag,
     this.width = Sizes.artCardCompact,
     this.rank,
     this.subscribed = false,
@@ -24,6 +27,8 @@ class PodcastCard extends StatelessWidget {
   final String author;
   final String? artworkUrl;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final String? heroTag;
   final double width;
   final int? rank;
   final bool subscribed;
@@ -127,10 +132,14 @@ class PodcastCard extends StatelessWidget {
       container: true,
       button: true,
       label: semanticLabel,
+      customSemanticsActions: {
+        CustomSemanticsAction(label: l10n.queueOptions): ?onLongPress,
+      },
       child: SizedBox(
         width: width,
         child: InkWell(
           onTap: onTap,
+          onLongPress: onLongPress,
           borderRadius: BorderRadius.circular(Radii.md),
           child: ExcludeSemantics(
             child: Column(
@@ -139,7 +148,11 @@ class PodcastCard extends StatelessWidget {
               children: [
                 Stack(
                   children: [
-                    ArtworkImage(url: artworkUrl, size: width),
+                    ArtworkImage(
+                      url: artworkUrl,
+                      size: width,
+                      heroTag: heroTag,
+                    ),
                     if (unplayedCount > 0)
                       Positioned(
                         top: 6,

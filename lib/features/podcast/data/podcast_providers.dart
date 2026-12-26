@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pod_cast_app/core/database/database_providers.dart';
+import 'package:pod_cast_app/core/network/connectivity_provider.dart';
 import 'package:pod_cast_app/core/network/http_providers.dart';
 import 'package:pod_cast_app/core/utils/clock.dart';
 import 'package:pod_cast_app/features/podcast/data/feed_fetcher.dart';
@@ -42,5 +43,7 @@ final refreshOnOpenProvider = FutureProvider.autoDispose.family<void, String>((
 ) async {
   final repo = ref.watch(podcastRepositoryProvider);
   if (!await repo.isStale(feedUrl)) return;
-  (await repo.refresh(feedUrl)).getOrThrow();
+  final result = await repo.refresh(feedUrl);
+  ref.read(isOfflineProvider.notifier).reportResult(result);
+  result.getOrThrow();
 });
