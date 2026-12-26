@@ -1664,6 +1664,50 @@
   "@settingsNotificationsDenied": {
     "description": "Shown when notification permission is refused."
   },
+  "inboxFilterAll": "All",
+  "@inboxFilterAll": {
+    "description": "Inbox filter chip showing all episodes."
+  },
+  "inboxFilterUnplayed": "Unplayed",
+  "@inboxFilterUnplayed": {
+    "description": "Inbox filter chip showing unplayed episodes only."
+  },
+  "inboxFilterDownloaded": "Downloaded",
+  "@inboxFilterDownloaded": {
+    "description": "Inbox filter chip showing downloaded episodes only."
+  },
+  "inboxDateToday": "Today",
+  "@inboxDateToday": {
+    "description": "Sticky section header in Inbox for episodes published today."
+  },
+  "inboxDateThisWeek": "This week",
+  "@inboxDateThisWeek": {
+    "description": "Sticky section header in Inbox for episodes published earlier this week."
+  },
+  "inboxDateEarlier": "Earlier",
+  "@inboxDateEarlier": {
+    "description": "Sticky section header in Inbox for older or undated episodes."
+  },
+  "inboxUnplayedEmptyTitle": "No unplayed episodes",
+  "@inboxUnplayedEmptyTitle": {
+    "description": "Empty Inbox title when the Unplayed filter hides all episodes."
+  },
+  "inboxUnplayedEmptyMessage": "Episodes you haven't finished yet will appear here.",
+  "@inboxUnplayedEmptyMessage": {
+    "description": "Empty Inbox message when the Unplayed filter hides all episodes."
+  },
+  "inboxDownloadedEmptyTitle": "No downloaded episodes",
+  "@inboxDownloadedEmptyTitle": {
+    "description": "Empty Inbox title when the Downloaded filter hides all episodes."
+  },
+  "inboxDownloadedEmptyMessage": "Downloaded episodes from shows you follow will appear here.",
+  "@inboxDownloadedEmptyMessage": {
+    "description": "Empty Inbox message when the Downloaded filter hides all episodes."
+  },
+  "inboxFilterShowAll": "Show all",
+  "@inboxFilterShowAll": {
+    "description": "Button on a filtered empty Inbox state that switches back to the All filter."
+  },
   "offlineBannerMessage": "You're offline · Showing downloads",
   "@offlineBannerMessage": {
     "description": "Banner message shown under the app bar when the device is offline."

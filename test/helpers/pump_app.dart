@@ -47,6 +47,7 @@ Future<ProviderContainer> pumpApp(
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  final downloadRepository = downloads ?? FakeDownloadRepository();
   final container = ProviderContainer.test(
     retry: (_, _) => null,
     overrides: [
@@ -77,9 +78,7 @@ Future<ProviderContainer> pumpApp(
       continueListeningRepositoryProvider.overrideWithValue(
         continueListening ?? FakeContinueListeningRepository(),
       ),
-      downloadRepositoryProvider.overrideWithValue(
-        downloads ?? FakeDownloadRepository(),
-      ),
+      downloadRepositoryProvider.overrideWithValue(downloadRepository),
       podcastSettingsRepositoryProvider.overrideWithValue(
         podcastSettings ?? FakePodcastSettingsRepository(),
       ),
@@ -89,7 +88,9 @@ Future<ProviderContainer> pumpApp(
       downloadFilesProvider.overrideWithValue(
         downloadFiles ?? FakeDownloadFiles(),
       ),
-      inboxRepositoryProvider.overrideWithValue(inbox ?? FakeInboxRepository()),
+      inboxRepositoryProvider.overrideWithValue(
+        (inbox ?? FakeInboxRepository())..downloads = downloadRepository,
+      ),
       episodeNotifierProvider.overrideWithValue(
         notifier ?? FakeEpisodeNotifier(),
       ),

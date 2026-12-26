@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pod_cast_app/core/database/table_change_bus.dart';
+import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
 import 'package:pod_cast_app/features/inbox/data/sqflite_inbox_repository.dart';
 import 'package:pod_cast_app/features/inbox/domain/feed_refresh_service.dart';
 import 'package:pod_cast_app/features/inbox/domain/inbox_repository.dart';
@@ -83,6 +86,10 @@ void main() {
     for (final i in await inbox.watch(limit: limit).first) i.episode.title,
   ];
 
+  Future<Map<String, InboxItem>> byTitle() async => {
+    for (final i in await inbox.watch(limit: 100).first) i.episode.title: i,
+  };
+
   Future<FeedRefreshService> run() async => FeedRefreshService(
     library: library,
     podcasts: podcasts,
@@ -101,6 +108,51 @@ void main() {
     expect(await titles(limit: 2), ['a2', 'b1']);
     final first = (await inbox.watch(limit: 1).first).single;
     expect(first.podcastTitle, 'Show a.test');
+  });
+
+  test('filters apply before the limit', () async {
+    await follow(_a);
+    await follow(_b);
+    final all = await byTitle();
+    Future<List<String>> first(InboxFilter filter) async => [
+      for (final i in await inbox.watch(limit: 1, filter: filter).first)
+        i.episode.title,
+    ];
+    Future<void> download(String title, DownloadStatus status) =>
+        db.insert('downloads', {
+          'episode_id': all[title]!.episode.id,
+          'status': status.index,
+          'updated_at': 0,
+        });
+
+    // The newest is neither downloaded nor unplayed.
+    await inbox.markPlayed(all['a2']!.episode);
+    await download('a2', DownloadStatus.running);
+    await download('a1', DownloadStatus.complete);
+
+    expect(await first(InboxFilter.all), ['a2']);
+    expect(await first(InboxFilter.unplayed), ['b1']);
+    expect(await first(InboxFilter.downloaded), ['a1']);
+  });
+
+  test('the Downloaded list follows the downloads table', () async {
+    await follow(_a);
+    final a1 = (await byTitle())['a1']!.episode;
+    final lists = StreamIterator(
+      inbox.watch(limit: 10, filter: InboxFilter.downloaded),
+    );
+    addTearDown(lists.cancel);
+    expect(await lists.moveNext(), isTrue);
+    expect(lists.current, isEmpty);
+
+    await db.insert('downloads', {
+      'episode_id': a1.id,
+      'status': DownloadStatus.complete.index,
+      'updated_at': 0,
+    });
+    bus.notify({'downloads'});
+    expect(await lists.moveNext(), isTrue);
+    expect(lists.current.single.episode.id, a1.id);
   });
 
   test('mark played stores the state and undo restores it', () async {
@@ -153,10 +205,6 @@ void main() {
   });
 
   Future<int> newCount() => inbox.watchNewCount().first;
-
-  Future<Map<String, InboxItem>> byTitle() async => {
-    for (final i in await inbox.watch(limit: 100).first) i.episode.title: i,
-  };
 
   test('a refresh flags what it finds, until marked seen', () async {
     await follow(_a);
