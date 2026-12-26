@@ -13,6 +13,7 @@ import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
 import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
 import 'package:pod_cast_app/features/downloads/presentation/download_button.dart';
+import 'package:pod_cast_app/features/downloads/presentation/podcast_download_settings_sheet.dart';
 import 'package:pod_cast_app/features/inbox/presentation/played_actions.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
@@ -308,6 +309,20 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
             SliverAppBar(
               pinned: true,
               title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+              actions: [
+                if (podcast != null)
+                  IconButton(
+                    tooltip: context.l10n.podcastSettingsTitle,
+                    icon: const Icon(Icons.tune_rounded),
+                    constraints: const BoxConstraints(
+                      minWidth: Sizes.minTouch,
+                      minHeight: Sizes.minTouch,
+                    ),
+                    onPressed: () => unawaited(
+                      showPodcastDownloadSettingsSheet(context, podcast),
+                    ),
+                  ),
+              ],
             ),
             SliverToBoxAdapter(
               child: _Header(

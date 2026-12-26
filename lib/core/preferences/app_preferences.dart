@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:podcast_core/podcast_core.dart';
 
 /// Supported skip-back intervals in seconds (DESIGN_SYSTEM 8.9).
 const kSkipBackOptions = <int>[5, 10, 15, 30];
@@ -28,6 +29,9 @@ final class AppPreferences {
   static const _speed = 'playback_speed';
   static const _continuousPlayback = 'continuous_playback';
   static const _downloadWifiOnly = 'download_wifi_only';
+  static const _autoDownloadDefault = 'auto_download_default';
+  static const _keepLatestDownloads = 'keep_latest_downloads';
+  static const _autoDeletePlayedDownloads = 'auto_delete_played_downloads';
   static const _reduceAnimations = 'reduce_animations';
   static const _hapticFeedback = 'haptic_feedback';
   static const _lastFeedRefreshAt = 'last_feed_refresh_at';
@@ -70,6 +74,27 @@ final class AppPreferences {
   bool get downloadWifiOnly => _store.getBool(_downloadWifiOnly) ?? true;
   Future<void> setDownloadWifiOnly(bool value) =>
       _store.setBool(_downloadWifiOnly, value);
+
+  /// Global default for auto-downloading new episodes of followed shows (off).
+  bool get autoDownloadDefault => _store.getBool(_autoDownloadDefault) ?? false;
+  Future<void> setAutoDownloadDefault(bool value) =>
+      _store.setBool(_autoDownloadDefault, value);
+
+  /// Global default for how many downloaded episodes to keep per show (all).
+  KeepLatestSetting get keepLatestDownloads {
+    final stored = _store.getInt(_keepLatestDownloads);
+    if (stored == null || stored <= 0) return const KeepLatestSetting.all();
+    return KeepLatestSetting.count(stored);
+  }
+
+  Future<void> setKeepLatestDownloads(KeepLatestSetting value) =>
+      _store.setInt(_keepLatestDownloads, value.count ?? 0);
+
+  /// Automatically delete downloads 24h after an episode is marked played (on).
+  bool get autoDeletePlayedDownloads =>
+      _store.getBool(_autoDeletePlayedDownloads) ?? true;
+  Future<void> setAutoDeletePlayedDownloads(bool value) =>
+      _store.setBool(_autoDeletePlayedDownloads, value);
 
   bool get reduceAnimations => _store.getBool(_reduceAnimations) ?? false;
   Future<void> setReduceAnimations(bool value) =>

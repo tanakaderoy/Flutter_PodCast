@@ -132,4 +132,64 @@ void main() {
     await db.delete('episodes', where: 'id = ?', whereArgs: [ep1.id]);
     expect(await repo.all(), hasLength(1));
   });
+
+  test('storage breakdown by podcast aggregates complete downloads', () async {
+    const feedB = 'https://feeds.test/b.xml';
+    final epB = testEpisode(feedB, 1);
+    await db.insert('podcasts', {'feed_url': feedB, 'title': 'Beta Show'});
+    await db.insert('episodes', {
+      ...PodcastMappers.episodeRow(epB),
+      'first_seen_at': 1,
+    });
+
+    await repo.upsert(info(ep1, DownloadStatus.complete, done: 1200));
+    await repo.upsert(info(ep2, DownloadStatus.running, done: 9999));
+    await repo.upsert(info(epB, DownloadStatus.complete, done: 2500));
+
+    final usage = await repo.watchStorageByPodcast().first;
+    expect(usage, const [
+      PodcastStorageUsage(
+        feedUrl: feedB,
+        title: 'Beta Show',
+        episodeCount: 1,
+        bytes: 2500,
+      ),
+      PodcastStorageUsage(
+        feedUrl: feed,
+        title: 'Show',
+        episodeCount: 1,
+        bytes: 1200,
+      ),
+    ]);
+  });
+
+  test(
+    'completeDownloadSnapshots includes played timestamp and subscription flag',
+    () async {
+      await db.update(
+        'podcasts',
+        {'subscribed': 1},
+        where: 'feed_url = ?',
+        whereArgs: [feed],
+      );
+      await repo.upsert(info(ep1, DownloadStatus.complete, done: 500));
+      await repo.upsert(info(ep2, DownloadStatus.queued));
+      await db.insert('episode_state', {
+        'episode_id': ep1.id,
+        'feed_url': feed,
+        'position_ms': 0,
+        'played': 1,
+        'updated_at': DateTime.utc(2026, 2, 1).millisecondsSinceEpoch,
+      });
+
+      final snapshots = await repo.completeDownloadSnapshots();
+      expect(snapshots, hasLength(1));
+      final snap = snapshots.single;
+      expect(snap.episodeId, ep1.id);
+      expect(snap.feedUrl, feed);
+      expect(snap.isPlayed, isTrue);
+      expect(snap.playedAt, DateTime.utc(2026, 2, 1));
+      expect(snap.isSubscribed, isTrue);
+    },
+  );
 }

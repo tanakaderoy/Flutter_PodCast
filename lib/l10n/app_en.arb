@@ -1562,5 +1562,212 @@
   "settingsNotificationsDenied": "Notifications are turned off for this app. Allow them in system settings.",
   "@settingsNotificationsDenied": {
     "description": "Shown when notification permission is refused."
+  },
+  "settingsAutoDownloadTitle": "Auto-download new episodes",
+  "@settingsAutoDownloadTitle": {
+    "description": "Settings row for auto-download defaults and per-show rules."
+  },
+  "settingsAutoDownloadOff": "Off",
+  "@settingsAutoDownloadOff": {
+    "description": "Summary when auto-download is disabled everywhere."
+  },
+  "settingsAutoDownloadAll": "All followed shows",
+  "@settingsAutoDownloadAll": {
+    "description": "Summary when auto-download is enabled for all followed shows."
+  },
+  "settingsAutoDownloadCustom": "{count, plural, =1{1 show} other{{count} shows}}",
+  "@settingsAutoDownloadCustom": {
+    "description": "Summary when global auto-download is off and specific shows are enabled.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsAutoDownloadAllExcept": "{count, plural, =1{All except 1 show} other{All except {count} shows}}",
+  "@settingsAutoDownloadAllExcept": {
+    "description": "Summary when global auto-download is on and specific shows are excluded.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsKeepLatestTitle": "Keep latest downloads",
+  "@settingsKeepLatestTitle": {
+    "description": "Settings row for the global keep-latest downloads limit."
+  },
+  "settingsKeepLatestValue": "{count, plural, =0{All episodes} =1{Latest 1 episode} other{Latest {count} episodes}}",
+  "@settingsKeepLatestValue": {
+    "description": "Label describing a keep-latest downloads option.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsKeepLatestShort": "{count, plural, =0{All} =1{1 episode} other{{count} episodes}}",
+  "@settingsKeepLatestShort": {
+    "description": "Compact value label for the keep-latest downloads setting.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsAutoDeletePlayedTitle": "Auto-delete played downloads",
+  "@settingsAutoDeletePlayedTitle": {
+    "description": "Toggle for deleting downloads 24 hours after an episode is marked played."
+  },
+  "settingsAutoDeletePlayedSubtitle": "Remove downloads 24 hours after they are played",
+  "@settingsAutoDeletePlayedSubtitle": {
+    "description": "Subtitle explaining the 24-hour grace period for auto-deleting played downloads."
+  },
+  "autoDownloadScreenTitle": "Auto-download",
+  "@autoDownloadScreenTitle": {
+    "description": "App bar title of the auto-download settings screen."
+  },
+  "autoDownloadDefaultTitle": "Default for followed shows",
+  "@autoDownloadDefaultTitle": {
+    "description": "Switch label for the global auto-download default."
+  },
+  "autoDownloadDefaultSubtitle": "Queue new episodes automatically when shows refresh, respecting Wi-Fi-only",
+  "@autoDownloadDefaultSubtitle": {
+    "description": "Subtitle explaining the global auto-download default."
+  },
+  "autoDownloadPerShowSection": "Per-show rules",
+  "@autoDownloadPerShowSection": {
+    "description": "Section title above followed shows on the auto-download settings screen."
+  },
+  "autoDownloadEmptyTitle": "No followed shows",
+  "@autoDownloadEmptyTitle": {
+    "description": "Empty state title on the auto-download settings screen when no shows are followed."
+  },
+  "autoDownloadEmptyMessage": "Follow podcasts to set per-show auto-download and keep-latest rules.",
+  "@autoDownloadEmptyMessage": {
+    "description": "Empty state body on the auto-download settings screen."
+  },
+  "autoDownloadShowSummary": "{autoLabel} · {keepLabel}",
+  "@autoDownloadShowSummary": {
+    "description": "Summary of a show's auto-download and keep-latest rules.",
+    "placeholders": {
+      "autoLabel": {
+        "type": "String"
+      },
+      "keepLabel": {
+        "type": "String"
+      }
+    }
+  },
+  "autoDownloadRuleDefault": "{enabled, select, true{Default (On)} other{Default (Off)}}",
+  "@autoDownloadRuleDefault": {
+    "description": "Label when a show inherits the global auto-download default.",
+    "placeholders": {
+      "enabled": {
+        "type": "String"
+      }
+    }
+  },
+  "autoDownloadRuleOn": "On",
+  "@autoDownloadRuleOn": {
+    "description": "Label when auto-download is explicitly enabled for a show."
+  },
+  "autoDownloadRuleOff": "Off",
+  "@autoDownloadRuleOff": {
+    "description": "Label when auto-download is explicitly disabled for a show."
+  },
+  "podcastSettingsTitle": "Show settings",
+  "@podcastSettingsTitle": {
+    "description": "Tooltip and sheet header for per-podcast download settings."
+  },
+  "podcastSettingsAutoDownloadTitle": "Auto-download new episodes",
+  "@podcastSettingsAutoDownloadTitle": {
+    "description": "Section heading in the per-podcast settings sheet."
+  },
+  "podcastSettingsUseDefault": "Use default ({value})",
+  "@podcastSettingsUseDefault": {
+    "description": "Option label in per-podcast settings to inherit the global default.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastSettingsAutoDownloadOn": "Always on",
+  "@podcastSettingsAutoDownloadOn": {
+    "description": "Option to always auto-download new episodes for this show."
+  },
+  "podcastSettingsAutoDownloadOff": "Always off",
+  "@podcastSettingsAutoDownloadOff": {
+    "description": "Option to never auto-download new episodes for this show."
+  },
+  "podcastSettingsKeepLatestTitle": "Keep latest downloads",
+  "@podcastSettingsKeepLatestTitle": {
+    "description": "Section heading for keep-latest in the per-podcast settings sheet."
+  },
+  "podcastSettingsKeepLatestAll": "Keep all episodes",
+  "@podcastSettingsKeepLatestAll": {
+    "description": "Option to keep all downloaded episodes without a count limit."
+  },
+  "storageBreakdownTitle": "Storage",
+  "@storageBreakdownTitle": {
+    "description": "App bar title of the storage breakdown screen."
+  },
+  "storageBreakdownByShow": "By show",
+  "@storageBreakdownByShow": {
+    "description": "Section heading above per-podcast storage usage rows."
+  },
+  "storageBreakdownEmptyMessage": "Downloaded episodes will appear here grouped by show.",
+  "@storageBreakdownEmptyMessage": {
+    "description": "Empty state body on the storage breakdown screen."
+  },
+  "storageBreakdownTotalSubtitle": "{count, plural, =0{No downloaded episodes} =1{1 downloaded episode} other{{count} downloaded episodes}}",
+  "@storageBreakdownTotalSubtitle": {
+    "description": "Subtitle on the storage breakdown summary card.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageBreakdownPlayedNote": "{count, plural, =1{1 marked played} other{{count} marked played}}",
+  "@storageBreakdownPlayedNote": {
+    "description": "Shows how many downloaded episodes are already marked played.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageBreakdownUnknownShow": "Unknown show",
+  "@storageBreakdownUnknownShow": {
+    "description": "Fallback title when a downloaded episode's podcast title is missing."
+  },
+  "storageDeletePodcastTooltip": "Delete downloads for {title}",
+  "@storageDeletePodcastTooltip": {
+    "description": "Tooltip of the delete button for one podcast on the storage breakdown screen.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "storageDeletePodcastConfirmTitle": "Delete downloads for {title}?",
+  "@storageDeletePodcastConfirmTitle": {
+    "description": "Confirmation dialog title before deleting all downloads of one show.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "storageDeletePodcastConfirmMessage": "{count, plural, =1{This removes 1 downloaded episode from this device.} other{This removes {count} downloaded episodes from this device.}}",
+  "@storageDeletePodcastConfirmMessage": {
+    "description": "Confirmation dialog body before deleting all downloads of one show.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

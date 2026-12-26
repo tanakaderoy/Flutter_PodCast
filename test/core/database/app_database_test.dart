@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pod_cast_app/core/database/app_database.dart';
+import 'package:pod_cast_app/core/database/migrations.dart';
 import 'package:pod_cast_app/core/database/table_change_bus.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -23,13 +24,14 @@ void main() {
         'episode_state',
         'queue_entries',
         'downloads',
+        'podcast_settings',
         'episodes_feed_pub',
         'episodes_pub',
         'downloads_task',
         'downloads_status',
       ]),
     );
-    expect(await db.getVersion(), 3);
+    expect(await db.getVersion(), kSchemaVersion);
   });
 
   test(
@@ -483,6 +485,56 @@ void main() {
       },
     );
   });
+
+  test(
+    'v3 -> v6 migration adds podcast_settings and keeps existing data',
+    () async {
+      sqfliteFfiInit();
+      final old = await databaseFactoryFfiNoIsolate.openDatabase(
+        inMemoryDatabasePath,
+        options: OpenDatabaseOptions(
+          version: 3,
+          singleInstance: false,
+          onConfigure: (d) => d.execute('PRAGMA foreign_keys = ON'),
+          onCreate: (d, v) => AppDatabase.migrate(d, 0, 3),
+        ),
+      );
+      const feed = 'https://feeds.example.com/show.xml';
+      await old.insert('podcasts', {
+        'feed_url': feed,
+        'title': 'Show',
+        'subscribed': 1,
+      });
+      await old.insert('episodes', {
+        'id': '$feed|1',
+        'feed_url': feed,
+        'title': 'Ep 1',
+        'audio_url': 'https://cdn.example.com/1.mp3',
+        'first_seen_at': 1,
+      });
+      await old.insert('downloads', {
+        'episode_id': '$feed|1',
+        'status': 3,
+        'updated_at': 1,
+      });
+
+      await AppDatabase.migrate(old, 3, kSchemaVersion);
+      expect(await old.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      expect(await old.query('podcasts'), hasLength(1));
+      expect(await old.query('downloads'), hasLength(1));
+
+      await old.insert('podcast_settings', {
+        'feed_url': feed,
+        'auto_download': 1,
+        'keep_latest': 3,
+      });
+      expect(await old.query('podcast_settings'), hasLength(1));
+
+      await old.delete('podcasts', where: 'feed_url = ?', whereArgs: [feed]);
+      expect(await old.query('podcast_settings'), isEmpty);
+      await old.close();
+    },
+  );
 
   test('foreign keys cascade from podcasts to episodes', () async {
     await db.insert('podcasts', {'feed_url': 'f', 'title': 't'});

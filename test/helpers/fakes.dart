@@ -10,6 +10,8 @@ import 'package:pod_cast_app/features/discover/domain/continue_listening_reposit
 import 'package:pod_cast_app/features/downloads/domain/download_engine.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_repository.dart';
+import 'package:pod_cast_app/features/downloads/domain/podcast_download_settings.dart';
+import 'package:pod_cast_app/features/downloads/domain/podcast_settings_repository.dart';
 import 'package:pod_cast_app/features/inbox/domain/episode_notifier.dart';
 import 'package:pod_cast_app/features/inbox/domain/inbox_repository.dart';
 import 'package:pod_cast_app/features/library/domain/library_repository.dart';
@@ -401,6 +403,15 @@ class FakeDownloadRepository implements DownloadRepository {
   /// Episodes shown by [watchEntries].
   final entryEpisodes = <String, Episode>{};
 
+  /// Optional podcast metadata for [watchStorageByPodcast].
+  final podcasts = <String, Podcast>{};
+
+  /// Played timestamps for [completeDownloadSnapshots].
+  final playedAt = <String, DateTime>{};
+
+  /// Subscribed feeds for [completeDownloadSnapshots]; empty treats all as subscribed.
+  final subscribedFeeds = <String>{};
+
   @override
   Stream<DownloadUsage> watchUsage() => _watch(() {
     final done = rows.values.where((i) => i.isComplete);
@@ -410,6 +421,49 @@ class FakeDownloadRepository implements DownloadRepository {
       playedCount: done.where((i) => played.contains(i.episodeId)).length,
     );
   });
+
+  @override
+  Stream<List<PodcastStorageUsage>> watchStorageByPodcast() => _watch(() {
+    final byFeed = <String, ({int count, int bytes})>{};
+    for (final i in rows.values) {
+      if (!i.isComplete) continue;
+      final feed = feeds[i.episodeId] ?? entryEpisodes[i.episodeId]?.feedUrl;
+      if (feed == null) continue;
+      final prev = byFeed[feed] ?? (count: 0, bytes: 0);
+      byFeed[feed] = (count: prev.count + 1, bytes: prev.bytes + i.bytesDone);
+    }
+    final items = [
+      for (final e in byFeed.entries)
+        PodcastStorageUsage(
+          feedUrl: e.key,
+          title: podcasts[e.key]?.title ?? e.key,
+          artworkUrl: podcasts[e.key]?.artworkUrl,
+          episodeCount: e.value.count,
+          bytes: e.value.bytes,
+        ),
+    ]..sort((a, b) => b.bytes.compareTo(a.bytes));
+    return items;
+  });
+
+  @override
+  Future<List<DownloadedEpisodeSnapshot>> completeDownloadSnapshots() async => [
+    for (final i in rows.values)
+      if (i.isComplete)
+        DownloadedEpisodeSnapshot(
+          episodeId: i.episodeId,
+          feedUrl:
+              feeds[i.episodeId] ?? entryEpisodes[i.episodeId]?.feedUrl ?? '',
+          downloadedAt: i.updatedAt,
+          publishedAt: entryEpisodes[i.episodeId]?.publishedAt,
+          isPlayed: played.contains(i.episodeId),
+          playedAt: played.contains(i.episodeId) ? playedAt[i.episodeId] : null,
+          isSubscribed:
+              subscribedFeeds.isEmpty ||
+              subscribedFeeds.contains(
+                feeds[i.episodeId] ?? entryEpisodes[i.episodeId]?.feedUrl,
+              ),
+        ),
+  ];
 
   @override
   Future<DownloadInfo?> get(String episodeId) async => rows[episodeId];
@@ -453,6 +507,64 @@ class FakeDownloadRepository implements DownloadRepository {
   @override
   Future<void> delete(String episodeId) async {
     rows.remove(episodeId);
+    _changes.add(null);
+  }
+}
+
+/// In-memory [PodcastSettingsRepository].
+class FakePodcastSettingsRepository implements PodcastSettingsRepository {
+  final settings = <String, PodcastDownloadSettings>{};
+  final _changes = StreamController<void>.broadcast(sync: true);
+
+  Stream<T> _watch<T>(T Function() read) =>
+      currentThen(read, _changes.stream.map((_) => read()));
+
+  @override
+  Stream<Map<String, PodcastDownloadSettings>> watchAll() =>
+      _watch(() => Map.of(settings));
+
+  @override
+  Stream<PodcastDownloadSettings?> watchForPodcast(String feedUrl) =>
+      _watch(() => settings[SafeUrl.canonicalFeedUrl(feedUrl)]);
+
+  @override
+  Future<Map<String, PodcastDownloadSettings>> all() async => Map.of(settings);
+
+  @override
+  Future<PodcastDownloadSettings?> getForPodcast(String feedUrl) async =>
+      settings[SafeUrl.canonicalFeedUrl(feedUrl)];
+
+  @override
+  Future<void> setAutoDownload(String feedUrl, bool? value) async {
+    final key = SafeUrl.canonicalFeedUrl(feedUrl);
+    final current = settings[key] ?? PodcastDownloadSettings(feedUrl: key);
+    final next = PodcastDownloadSettings(
+      feedUrl: key,
+      autoDownload: value,
+      keepLatest: current.keepLatest,
+    );
+    if (next.isDefault) {
+      settings.remove(key);
+    } else {
+      settings[key] = next;
+    }
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> setKeepLatest(String feedUrl, KeepLatestSetting? value) async {
+    final key = SafeUrl.canonicalFeedUrl(feedUrl);
+    final current = settings[key] ?? PodcastDownloadSettings(feedUrl: key);
+    final next = PodcastDownloadSettings(
+      feedUrl: key,
+      autoDownload: current.autoDownload,
+      keepLatest: value,
+    );
+    if (next.isDefault) {
+      settings.remove(key);
+    } else {
+      settings[key] = next;
+    }
     _changes.add(null);
   }
 }

@@ -202,6 +202,13 @@ class DownloadManager {
     return _removeEach([for (final id in ids) ?await _repo.get(id)]);
   });
 
+  /// Removes downloads for the specified [episodeIds].
+  Future<DownloadRemoval> removeIds(Iterable<String> episodeIds) =>
+      _serial(() async {
+        final targets = [for (final id in episodeIds) ?await _repo.get(id)];
+        return _removeEach(targets);
+      });
+
   Future<DownloadRemoval> _removeEach(List<DownloadInfo> downloads) async {
     var removed = 0;
     var failed = 0;

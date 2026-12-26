@@ -101,6 +101,77 @@ final class SqfliteDownloadRepository implements DownloadRepository {
       });
 
   @override
+  Stream<List<PodcastStorageUsage>> watchStorageByPodcast() =>
+      _bus.watch(_tables, () async {
+        final rows = await _db.rawQuery(
+          'SELECT e.feed_url, '
+          "COALESCE(p.title, '') AS p_title, "
+          'p.artwork_url AS p_artwork_url, '
+          'COUNT(*) AS n, '
+          'COALESCE(SUM(d.bytes_done), 0) AS bytes '
+          'FROM downloads d '
+          'JOIN episodes e ON e.id = d.episode_id '
+          'LEFT JOIN podcasts p ON p.feed_url = e.feed_url '
+          'WHERE d.status = ? '
+          'GROUP BY e.feed_url '
+          'ORDER BY bytes DESC, n DESC, p_title COLLATE NOCASE ASC',
+          [DownloadStatus.complete.index],
+        );
+        return [
+          for (final r in rows)
+            PodcastStorageUsage(
+              feedUrl: r['feed_url']! as String,
+              title: r['p_title'] as String? ?? '',
+              artworkUrl: r['p_artwork_url'] as String?,
+              episodeCount: r['n']! as int,
+              bytes: r['bytes']! as int,
+            ),
+        ];
+      });
+
+  @override
+  Future<List<DownloadedEpisodeSnapshot>> completeDownloadSnapshots() async {
+    final rows = await _db.rawQuery(
+      'SELECT d.episode_id, e.feed_url, d.updated_at AS downloaded_at, '
+      'e.published_at, s.played, s.updated_at AS state_updated_at, '
+      'p.subscribed '
+      'FROM downloads d '
+      'JOIN episodes e ON e.id = d.episode_id '
+      'JOIN podcasts p ON p.feed_url = e.feed_url '
+      'LEFT JOIN episode_state s ON s.episode_id = d.episode_id '
+      'WHERE d.status = ?',
+      [DownloadStatus.complete.index],
+    );
+    return [
+      for (final r in rows)
+        DownloadedEpisodeSnapshot(
+          episodeId: r['episode_id']! as String,
+          feedUrl: r['feed_url']! as String,
+          downloadedAt: DateTime.fromMillisecondsSinceEpoch(
+            r['downloaded_at']! as int,
+            isUtc: true,
+          ),
+          publishedAt: switch (r['published_at']) {
+            final int ms => DateTime.fromMillisecondsSinceEpoch(
+              ms,
+              isUtc: true,
+            ),
+            _ => null,
+          },
+          isPlayed: r['played'] == 1,
+          playedAt: switch ((r['played'] == 1, r['state_updated_at'])) {
+            (true, final int ms) => DateTime.fromMillisecondsSinceEpoch(
+              ms,
+              isUtc: true,
+            ),
+            _ => null,
+          },
+          isSubscribed: r['subscribed'] == 1,
+        ),
+    ];
+  }
+
+  @override
   Future<List<String>> playedEpisodeIds() async {
     final rows = await _db.rawQuery(
       'SELECT d.episode_id FROM downloads d '

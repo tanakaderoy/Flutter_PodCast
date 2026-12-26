@@ -159,3 +159,34 @@ final class DownloadUsage {
   @override
   int get hashCode => Object.hash(count, bytes, playedCount);
 }
+
+/// Complete downloads aggregated per podcast for storage breakdown.
+@immutable
+final class PodcastStorageUsage {
+  const PodcastStorageUsage({
+    required this.feedUrl,
+    required this.title,
+    this.artworkUrl,
+    required this.episodeCount,
+    required this.bytes,
+  });
+
+  final String feedUrl;
+  final String title;
+  final String? artworkUrl;
+  final int episodeCount;
+  final int bytes;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PodcastStorageUsage &&
+      other.feedUrl == feedUrl &&
+      other.title == title &&
+      other.artworkUrl == artworkUrl &&
+      other.episodeCount == episodeCount &&
+      other.bytes == bytes;
+
+  @override
+  int get hashCode =>
+      Object.hash(feedUrl, title, artworkUrl, episodeCount, bytes);
+}

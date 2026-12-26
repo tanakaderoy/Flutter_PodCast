@@ -18,7 +18,7 @@ final class Migration {
 }
 
 /// Latest schema version.
-const kSchemaVersion = 3;
+const kSchemaVersion = 6;
 
 const migrations = <Migration>[
   Migration(
@@ -114,4 +114,20 @@ CREATE TABLE downloads (
     ],
   ),
   Migration(toVersion: 3, run: canonicalizeFeedUrls),
+  // 4 is chapters (#16), 5 is cloud sync (#19).
+  Migration(
+    toVersion: 6,
+    statements: [
+      // Per-podcast auto-download and retention settings (#13).
+      // auto_download: NULL = global default, 0 = off, 1 = on.
+      // keep_latest: NULL = global default, 0 = all, >0 = keep latest N.
+      '''
+CREATE TABLE podcast_settings (
+  feed_url TEXT PRIMARY KEY REFERENCES podcasts(feed_url) ON DELETE CASCADE,
+  auto_download INTEGER,
+  keep_latest INTEGER
+)
+''',
+    ],
+  ),
 ];
