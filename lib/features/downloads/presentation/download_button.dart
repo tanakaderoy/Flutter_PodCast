@@ -57,10 +57,12 @@ class DownloadButton extends ConsumerWidget {
     super.key,
     required this.episode,
     this.labeled = false,
+    this.onBeforeDownload,
   });
 
   final Episode episode;
   final bool labeled;
+  final Future<void> Function()? onBeforeDownload;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -73,7 +75,12 @@ class DownloadButton extends ConsumerWidget {
     final fraction = info?.fraction;
     final percent = fraction == null ? null : (fraction * 100).round();
 
-    void download() => unawaited(_run(() => manager.download(episode)));
+    void download() => unawaited(
+      _run(() async {
+        await onBeforeDownload?.call();
+        await manager.download(episode);
+      }),
+    );
     void cancel() => unawaited(_run(() => manager.cancel(episode.id)));
 
     final Widget icon;

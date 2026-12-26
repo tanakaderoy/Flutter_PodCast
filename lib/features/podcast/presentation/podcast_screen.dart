@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,10 +10,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/failure_l10n.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/network/connectivity_provider.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
-import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
 import 'package:pod_cast_app/features/downloads/presentation/download_button.dart';
 import 'package:pod_cast_app/features/downloads/presentation/podcast_download_settings_sheet.dart';
 import 'package:pod_cast_app/features/inbox/presentation/played_actions.dart';
@@ -23,26 +25,39 @@ import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/search_text_provider.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 import 'package:pod_cast_app/features/podcast/presentation/episode_actions.dart';
+import 'package:pod_cast_app/features/podcast/presentation/episode_actions_sheet.dart';
 import 'package:pod_cast_app/features/podcast/presentation/episode_list_controls.dart';
+import 'package:pod_cast_app/features/podcast/presentation/podcast_actions_sheet.dart';
+import 'package:pod_cast_app/features/podcast/presentation/share_providers.dart';
 import 'package:pod_cast_app/features/queue/presentation/queue_button.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 import 'package:pod_cast_app/ui/components/episode_row.dart';
 import 'package:pod_cast_app/ui/components/error_state.dart';
+import 'package:pod_cast_app/ui/components/offline_banner.dart';
 import 'package:pod_cast_app/ui/components/skeleton.dart';
 import 'package:pod_cast_app/ui/components/subscribe_button.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 final _log = Logger('PodcastScreen');
 
-/// Podcast detail (#3): header, description and episode list.
+/// Podcast detail (#3, DESIGN_SYSTEM 9.2 & 11.4): collapsing parallax header,
+/// description and episode list.
 class PodcastScreen extends ConsumerStatefulWidget {
-  const PodcastScreen({super.key, required this.feedUrl, this.hint});
+  const PodcastScreen({
+    super.key,
+    required this.feedUrl,
+    this.hint,
+    this.heroTag,
+  });
 
   final String feedUrl;
 
   /// Search/chart row used to render the header before the feed loads.
   final PodcastSearchResult? hint;
+
+  /// Hero tag matching the launching card when non-null.
+  final String? heroTag;
 
   @override
   ConsumerState<PodcastScreen> createState() => _PodcastScreenState();
@@ -110,8 +125,7 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
   }
 
   /// Whether [list] can be searched now. If not, starts building the missing
-  /// text and rebuilds when it is done. Text is kept per episode, so a result
-  /// that arrives after the list or query changed is still correct.
+  /// text and rebuilds when it is done.
   bool _prepareSearch(List<EpisodeWithState> list) {
     if (identical(list, _indexed)) return true;
     if (_indexing) return false;
@@ -136,7 +150,6 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     try {
       _search.add(episodes, await texts);
     } on Object catch (e, stack) {
-      // Still searchable, without the notes.
       _log.warning('Could not prepare episode search', e, stack);
       _search.add(
         episodes,
@@ -197,7 +210,7 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     unawaited(AppHaptics.lightImpact());
     final result = await ref.read(podcastRepositoryProvider).refresh(_feedUrl);
     if (!mounted) return;
-    // A successful pull clears the notice left by a failed refresh on open.
+    ref.read(isOfflineProvider.notifier).reportResult(result);
     if (result is Ok && ref.read(refreshOnOpenProvider(_feedUrl)).hasError) {
       ref.invalidate(refreshOnOpenProvider(_feedUrl));
     }
@@ -209,6 +222,25 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
         bottomOffset: bottomOffset,
       );
     }
+  }
+
+  double _expandedHeight(BuildContext context, double width) {
+    final largeText = MediaQuery.textScalerOf(context).scale(1.0) > 1.3;
+    final stackHeader = width < 380 || largeText;
+    if (!stackHeader) return 320;
+    final scaler = MediaQuery.textScalerOf(context);
+    final titleLine = scaler.scale(24 * 1.33);
+    final authorLine = scaler.scale(14 * 1.43);
+    return math.max(
+      320.0,
+      kToolbarHeight +
+          Sizes.artDetail +
+          Space.md +
+          titleLine * 3 +
+          Space.xs +
+          authorLine +
+          Space.lg,
+    );
   }
 
   @override
@@ -231,6 +263,9 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     final title = podcast?.title ?? hint?.title ?? '';
     final author = podcast?.author ?? hint?.author ?? '';
     final artwork = podcast?.artworkUrl ?? hint?.artworkUrl;
+    final itunesId = podcast?.itunesId ?? hint?.itunesId;
+    final heroTag =
+        widget.heroTag ?? (itunesId != null ? 'art-$itunesId' : 'art-$feedUrl');
     final list = episodes.value ?? const <EpisodeWithState>[];
 
     // Prepared as soon as the search opens, before anything is typed.
@@ -245,18 +280,18 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     if (preparing) {
       body = const SliverToBoxAdapter(child: SearchPreparing());
     } else if (list.isNotEmpty && visible.isEmpty) {
-      final title = context.l10n.podcastNoMatchesTitle;
+      final noTitle = context.l10n.podcastNoMatchesTitle;
       final message = context.l10n.podcastNoMatchesMessage(_query.trim());
       body = SliverToBoxAdapter(
         // One labelled node: a live region without a label is not announced.
         child: Semantics(
           container: true,
           liveRegion: true,
-          label: [title, message].join('\n'),
+          label: [noTitle, message].join('\n'),
           child: ExcludeSemantics(
             child: EmptyState(
               icon: Icons.search_off_rounded,
-              title: title,
+              title: noTitle,
               message: message,
             ),
           ),
@@ -300,45 +335,86 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
         TickerMode.valuesOf(context).enabled &&
         !(PlayerPanelScope.maybeOf(context)?.coversPages ?? false);
 
+    final showModel =
+        podcast ??
+        Podcast(
+          feedUrl: feedUrl,
+          title: title,
+          author: author,
+          artworkUrl: artwork,
+          itunesId: itunesId,
+        );
+    final width = MediaQuery.sizeOf(context).width;
+    final expandedHeight = _expandedHeight(context, width);
+    final l10n = context.l10n;
+
     final scaffold = Scaffold(
       body: RefreshIndicator(
         onRefresh: _pullToRefresh,
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            SliverAppBar(
-              pinned: true,
-              title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            _CollapsingPodcastAppBar(
+              title: title,
+              author: author,
+              artworkUrl: artwork,
+              heroTag: heroTag,
+              expandedHeight: expandedHeight,
               actions: [
+                if (title.isNotEmpty)
+                  IconButton(
+                    tooltip: l10n.shareTooltip,
+                    icon: const Icon(Icons.share_rounded),
+                    onPressed: () {
+                      final url = showModel.websiteUrl ?? feedUrl;
+                      unawaited(
+                        ref
+                            .read(shareServiceProvider)
+                            .share('${showModel.title}\n$url', subject: title),
+                      );
+                    },
+                  ),
                 if (podcast != null)
                   IconButton(
-                    tooltip: context.l10n.podcastSettingsTitle,
+                    tooltip: l10n.podcastSettingsTitle,
                     icon: const Icon(Icons.tune_rounded),
-                    constraints: const BoxConstraints(
-                      minWidth: Sizes.minTouch,
-                      minHeight: Sizes.minTouch,
-                    ),
                     onPressed: () => unawaited(
                       showPodcastDownloadSettingsSheet(context, podcast),
                     ),
                   ),
+                PopupMenuButton<_PodcastMenuAction>(
+                  tooltip: l10n.queueOptions,
+                  onSelected: (action) {
+                    switch (action) {
+                      case _PodcastMenuAction.markAllPlayed:
+                        unawaited(
+                          PlayedActions.of(context, ref).markAllPlayed(feedUrl),
+                        );
+                      case _PodcastMenuAction.openWebsite:
+                        if (showModel.websiteUrl case final url?) {
+                          unawaited(openExternalLink(context, url));
+                        }
+                    }
+                  },
+                  itemBuilder: (context) => [
+                    PopupMenuItem(
+                      value: _PodcastMenuAction.markAllPlayed,
+                      child: Text(l10n.podcastMarkAllPlayed),
+                    ),
+                    if (showModel.websiteUrl != null)
+                      PopupMenuItem(
+                        value: _PodcastMenuAction.openWebsite,
+                        child: Text(l10n.podcastWebsite),
+                      ),
+                  ],
+                ),
               ],
             ),
             SliverToBoxAdapter(
-              child: _Header(
+              child: _HeaderActions(
                 feedUrl: feedUrl,
-                podcast:
-                    podcast ??
-                    Podcast(
-                      feedUrl: feedUrl,
-                      title: title,
-                      author: author,
-                      artworkUrl: artwork,
-                      itunesId: hint?.itunesId,
-                    ),
+                podcast: showModel,
                 title: title,
-                author: author,
-                artworkUrl: artwork,
                 description: podcast?.description ?? '',
                 websiteUrl: podcast?.websiteUrl,
               ),
@@ -358,7 +434,7 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                       setState(() => _oldestFirst = !_oldestFirst),
                 ),
               ),
-              // Below the toolbar: a late failure must not move the field.
+              const SliverToBoxAdapter(child: OfflineBanner()),
               if (refresh.hasError)
                 SliverToBoxAdapter(
                   child: RefreshFailedCard(
@@ -368,10 +444,9 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                         : () => ref.invalidate(refreshOnOpenProvider(feedUrl)),
                   ),
                 ),
-            ],
+            ] else
+              const SliverToBoxAdapter(child: OfflineBanner()),
             body,
-            // Extra room while searching, so a short result list does not
-            // scroll the field back down behind the keyboard.
             SliverToBoxAdapter(
               child: SizedBox(
                 height: _searchOpen
@@ -393,13 +468,188 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
   }
 }
 
-class _Header extends ConsumerStatefulWidget {
-  const _Header({
-    required this.feedUrl,
-    required this.podcast,
+enum _PodcastMenuAction { markAllPlayed, openWebsite }
+
+/// Collapsing header with parallax, Hero artwork target, and fading toolbar
+/// title (DESIGN_SYSTEM 9.2 & 11.4).
+class _CollapsingPodcastAppBar extends StatelessWidget {
+  const _CollapsingPodcastAppBar({
     required this.title,
     required this.author,
     required this.artworkUrl,
+    required this.heroTag,
+    required this.expandedHeight,
+    required this.actions,
+  });
+
+  final String title;
+  final String author;
+  final String? artworkUrl;
+  final String heroTag;
+  final double expandedHeight;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final reduceMotion = context.reduceMotion;
+    final width = MediaQuery.sizeOf(context).width;
+    final largeText = MediaQuery.textScalerOf(context).scale(1.0) > 1.3;
+    final stackHeader = width < 380 || largeText;
+    final artworkLabel = title.trim().isEmpty
+        ? null
+        : context.l10n.artworkSemanticLabel(title);
+
+    return SliverAppBar(
+      pinned: true,
+      expandedHeight: expandedHeight,
+      surfaceTintColor: Colors.transparent,
+      actions: actions,
+      title: _CollapsingTitle(title: title),
+      flexibleSpace: LayoutBuilder(
+        builder: (context, constraints) {
+          final settings = context
+              .dependOnInheritedWidgetOfExactType<FlexibleSpaceBarSettings>();
+          final minExtent = settings?.minExtent ?? kToolbarHeight;
+          final maxExtent = settings?.maxExtent ?? expandedHeight;
+          final delta = maxExtent - minExtent;
+          final current = settings?.currentExtent ?? constraints.maxHeight;
+          final c = delta <= 0
+              ? 1.0
+              : ((maxExtent - current) / delta).clamp(0.0, 1.0);
+          final artT = (c / 0.7).clamp(0.0, 1.0);
+          final artScale = reduceMotion ? 1.0 : lerpDouble(1.0, 0.6, artT)!;
+          final artOpacity = (1.0 - artT).clamp(0.0, 1.0);
+          final textParallax = reduceMotion
+              ? 0.0
+              : -0.5 * (maxExtent - current);
+
+          final artwork = Transform.scale(
+            scale: artScale,
+            alignment: Alignment.center,
+            child: Opacity(
+              opacity: artOpacity,
+              child: ArtworkImage(
+                url: artworkUrl,
+                size: Sizes.artDetail,
+                radius: Radii.lg,
+                heroTag: heroTag,
+                semanticLabel: artworkLabel,
+              ),
+            ),
+          );
+
+          final info = Transform.translate(
+            offset: Offset(0, textParallax),
+            child: Opacity(
+              opacity: artOpacity,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      title,
+                      style: context.text.headlineSmall,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (author.isNotEmpty) ...[
+                    const SizedBox(height: Space.xs),
+                    Text(
+                      author,
+                      style: context.text.titleMedium?.copyWith(
+                        color: colors.primary,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+
+          return ClipRect(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // Fixed vertical gradient background (DESIGN_SYSTEM 11.4).
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        colors.primaryContainer.withValues(alpha: 0.6),
+                        colors.surface,
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: Space.lg,
+                  right: Space.lg,
+                  bottom: Space.lg,
+                  child: stackHeader
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            artwork,
+                            const SizedBox(height: Space.md),
+                            info,
+                          ],
+                        )
+                      : Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            artwork,
+                            const SizedBox(width: Space.lg),
+                            Expanded(child: info),
+                          ],
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _CollapsingTitle extends StatelessWidget {
+  const _CollapsingTitle({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context
+        .dependOnInheritedWidgetOfExactType<FlexibleSpaceBarSettings>();
+    final minExtent = settings?.minExtent ?? kToolbarHeight;
+    final maxExtent = settings?.maxExtent ?? 320;
+    final delta = maxExtent - minExtent;
+    final current = settings?.currentExtent ?? minExtent;
+    final c = delta <= 0
+        ? 1.0
+        : ((maxExtent - current) / delta).clamp(0.0, 1.0);
+    final opacity = ((c - 0.8) / 0.2).clamp(0.0, 1.0);
+    return Opacity(
+      opacity: opacity,
+      child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+    );
+  }
+}
+
+class _HeaderActions extends ConsumerStatefulWidget {
+  const _HeaderActions({
+    required this.feedUrl,
+    required this.podcast,
+    required this.title,
     required this.description,
     required this.websiteUrl,
   });
@@ -407,87 +657,25 @@ class _Header extends ConsumerStatefulWidget {
   final String feedUrl;
   final Podcast podcast;
   final String title;
-  final String author;
-  final String? artworkUrl;
   final String description;
   final String? websiteUrl;
 
   @override
-  ConsumerState<_Header> createState() => _HeaderState();
+  ConsumerState<_HeaderActions> createState() => _HeaderActionsState();
 }
 
-class _HeaderState extends ConsumerState<_Header> {
+class _HeaderActionsState extends ConsumerState<_HeaderActions> {
   bool _busy = false;
-
-  /// Offers to delete the show's downloads; `false` when there are none or
-  /// the user keeps them, `null` when the unfollow is cancelled.
-  Future<bool?> _askDeleteDownloads() async {
-    final count = await ref
-        .read(downloadRepositoryProvider)
-        .downloadCountForFeed(widget.feedUrl);
-    if (count == 0) return false;
-    if (!mounted) return null;
-    final l10n = context.l10n;
-    return showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text(l10n.unfollowDownloadsTitle),
-        content: Text(l10n.unfollowDownloadsMessage(count)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(l10n.settingsCancelAction),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l10n.unfollowDownloadsKeep),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l10n.unfollowDownloadsDelete),
-          ),
-        ],
-      ),
-    );
-  }
 
   Future<void> _toggle(bool subscribed) async {
     if (_busy) return;
     setState(() => _busy = true);
-    final library = ref.read(libraryControllerProvider);
-    final messenger = ScaffoldMessenger.of(context);
-    final accessible = MediaQuery.accessibleNavigationOf(context);
-    final bottomOffset = AppSnackBarScope.readBottomOffset(context);
-    final l10n = context.l10n;
     try {
-      if (subscribed) {
-        unawaited(AppHaptics.lightImpact());
-        final deleteDownloads = await _askDeleteDownloads();
-        if (deleteDownloads == null) return;
-        await library.unsubscribe(widget.feedUrl);
-        if (deleteDownloads) {
-          await ref
-              .read(downloadManagerProvider)
-              .removeForPodcast(widget.feedUrl);
-        }
-      } else {
-        unawaited(AppHaptics.mediumImpact());
-        await library.subscribe(widget.podcast);
-        showAppSnackBar(
-          messenger,
-          l10n.podcastFollowingSnack(widget.podcast.title),
-          accessible: accessible,
-          bottomOffset: bottomOffset,
-        );
-      }
-    } on Object catch (e) {
-      _log.warning('Could not update subscription for ${widget.feedUrl}', e);
-      showAppSnackBar(
-        messenger,
-        l10n.podcastSubscribeFailed,
-        accessible: accessible,
-        bottomOffset: bottomOffset,
+      await togglePodcastSubscription(
+        context,
+        ref,
+        podcast: widget.podcast,
+        subscribed: subscribed,
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -498,58 +686,16 @@ class _HeaderState extends ConsumerState<_Header> {
   Widget build(BuildContext context) {
     final subscribed =
         ref.watch(isSubscribedProvider(widget.feedUrl)).value ?? false;
-    final width = MediaQuery.sizeOf(context).width;
-    final largeText = MediaQuery.textScalerOf(context).scale(1.0) > 1.3;
-    final stackHeader = width < 380 || largeText;
-    final artworkLabel = widget.title.trim().isEmpty
-        ? null
-        : context.l10n.artworkSemanticLabel(widget.title);
-    final artwork = ArtworkImage(
-      url: widget.artworkUrl,
-      size: Sizes.artDetail,
-      semanticLabel: artworkLabel,
-    );
-    final info = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            widget.title,
-            style: context.text.headlineSmall,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        const SizedBox(height: Space.xs),
-        Text(
-          widget.author,
-          style: context.text.bodyMedium?.copyWith(
-            color: context.colors.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
-
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.lg),
+      padding: const EdgeInsets.fromLTRB(
+        Space.lg,
+        Space.sm,
+        Space.lg,
+        Space.lg,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (stackHeader) ...[
-            artwork,
-            const SizedBox(height: Space.md),
-            info,
-          ] else
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                artwork,
-                const SizedBox(width: Space.lg),
-                Expanded(child: info),
-              ],
-            ),
-          const SizedBox(height: Space.lg),
           SubscribeButton(
             subscribed: subscribed,
             onPressed: widget.title.isEmpty || _busy
@@ -673,6 +819,14 @@ class EpisodeListItem extends ConsumerWidget {
       onTap: () =>
           context.push(Routes.episode(e.id, base: Routes.branchOf(context))),
       onPlay: () => togglePlayback(context, ref, e.id),
+      onLongPress: () => unawaited(
+        showEpisodeActionsSheet(
+          context,
+          ref,
+          episode: e,
+          showGoToPodcast: false,
+        ),
+      ),
       semanticActions: {
         if (!loaded)
           CustomSemanticsAction(

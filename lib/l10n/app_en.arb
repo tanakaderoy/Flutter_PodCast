@@ -1664,6 +1664,213 @@
   "@settingsNotificationsDenied": {
     "description": "Shown when notification permission is refused."
   },
+  "offlineBannerMessage": "You're offline · Showing downloads",
+  "@offlineBannerMessage": {
+    "description": "Banner message shown under the app bar when the device is offline."
+  },
+  "searchModePodcasts": "Podcasts",
+  "@searchModePodcasts": {
+    "description": "Segmented button label for searching podcasts."
+  },
+  "searchModeEpisodes": "Episodes",
+  "@searchModeEpisodes": {
+    "description": "Segmented button label for searching episodes."
+  },
+  "searchRecentHeading": "Recent",
+  "@searchRecentHeading": {
+    "description": "Section header above recent search queries."
+  },
+  "searchBrowseCategories": "Browse categories",
+  "@searchBrowseCategories": {
+    "description": "Section header above category chips on the Search screen."
+  },
+  "searchFillQueryTooltip": "Fill search query",
+  "@searchFillQueryTooltip": {
+    "description": "Tooltip on the arrow button that copies a recent search into the search box."
+  },
+  "searchRemoveRecentTooltip": "Remove recent search",
+  "@searchRemoveRecentTooltip": {
+    "description": "Label for removing a recent search entry."
+  },
+  "searchNoEpisodesMessage": "No episodes match \"{term}\".",
+  "@searchNoEpisodesMessage": {
+    "description": "Empty state body when an episode search returns no matches.",
+    "placeholders": {
+      "term": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastUnfollowButton": "Unfollow",
+  "@podcastUnfollowButton": {
+    "description": "Action label to unfollow a podcast in menus and sheets."
+  },
+  "podcastMarkAllPlayed": "Mark all played",
+  "@podcastMarkAllPlayed": {
+    "description": "Podcast action to mark every episode of a show as played."
+  },
+  "podcastMarkedAllPlayed": "{count, plural, =1{Marked 1 episode as played} other{Marked {count} episodes as played}}",
+  "@podcastMarkedAllPlayed": {
+    "description": "Snackbar after marking all episodes of a podcast as played.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastNoUnplayedEpisodes": "All episodes are already played",
+  "@podcastNoUnplayedEpisodes": {
+    "description": "Snackbar when marking all episodes played finds nothing unplayed."
+  },
+  "episodeGoToPodcast": "Go to podcast",
+  "@episodeGoToPodcast": {
+    "description": "Episode action sheet item that opens the episode's podcast."
+  },
+  "libraryTabShows": "Shows",
+  "@libraryTabShows": {
+    "description": "Library tab for followed podcasts."
+  },
+  "libraryTabDownloads": "Downloads",
+  "@libraryTabDownloads": {
+    "description": "Library tab for downloaded and active episodes."
+  },
+  "libraryTabHistory": "History",
+  "@libraryTabHistory": {
+    "description": "Library tab for recently played episodes."
+  },
+  "librarySortTooltip": "Sort shows",
+  "@librarySortTooltip": {
+    "description": "Tooltip of the sort button in the Library app bar."
+  },
+  "librarySortRecentlyUpdated": "Recently updated",
+  "@librarySortRecentlyUpdated": {
+    "description": "Sort option ordering followed shows by newest episode."
+  },
+  "librarySortTitleAZ": "A–Z",
+  "@librarySortTitleAZ": {
+    "description": "Sort option ordering followed shows alphabetically."
+  },
+  "librarySortRecentlyPlayed": "Recently played",
+  "@librarySortRecentlyPlayed": {
+    "description": "Sort option ordering followed shows by most recently listened episode."
+  },
+  "libraryDownloadsManage": "Manage",
+  "@libraryDownloadsManage": {
+    "description": "Button in the Library Downloads tab summary opening download settings."
+  },
+  "libraryHistoryEmptyTitle": "No listening history",
+  "@libraryHistoryEmptyTitle": {
+    "description": "Empty state title in the Library History tab."
+  },
+  "libraryHistoryEmptyMessage": "Episodes you play will appear here.",
+  "@libraryHistoryEmptyMessage": {
+    "description": "Empty state body in the Library History tab."
+  },
+  "libraryClearHistory": "Clear history",
+  "@libraryClearHistory": {
+    "description": "Action to clear listening history."
+  },
+  "libraryClearHistoryTitle": "Clear listening history?",
+  "@libraryClearHistoryTitle": {
+    "description": "Confirmation dialog title before clearing listening history."
+  },
+  "libraryClearHistoryMessage": "This removes your listening history. Played episodes and your place in them are kept.",
+  "@libraryClearHistoryMessage": {
+    "description": "Confirmation dialog body before clearing listening history."
+  },
+  "libraryHistoryCleared": "Listening history cleared",
+  "@libraryHistoryCleared": {
+    "description": "Snackbar after clearing listening history."
+  },
+  "libraryHistoryToday": "Today",
+  "@libraryHistoryToday": {
+    "description": "Date group header for episodes played today."
+  },
+  "libraryHistoryYesterday": "Yesterday",
+  "@libraryHistoryYesterday": {
+    "description": "Date group header for episodes played yesterday."
+  },
+  "chaptersTitle": "Chapters",
+  "@chaptersTitle": {
+    "description": "Title of the chapter list, and shown on Now Playing before the first chapter starts."
+  },
+  "chaptersShowList": "Show chapters",
+  "@chaptersShowList": {
+    "description": "Tooltip of the current chapter title, which opens the chapter list."
+  },
+  "chaptersPrevious": "Previous chapter",
+  "@chaptersPrevious": {
+    "description": "Tooltip of the button that jumps back a chapter."
+  },
+  "chaptersNext": "Next chapter",
+  "@chaptersNext": {
+    "description": "Tooltip of the button that jumps to the next chapter."
+  },
+  "chaptersLoading": "Loading chapters…",
+  "@chaptersLoading": {
+    "description": "Shown on Now Playing while the chapter file downloads."
+  },
+  "chaptersLoadFailed": "Couldn't load chapters",
+  "@chaptersLoadFailed": {
+    "description": "Shown on Now Playing when the chapter file cannot be fetched. Next to a Retry button."
+  },
+  "chapterNumbered": "Chapter {number}",
+  "@chapterNumbered": {
+    "description": "Name of a chapter that has no title.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "transcriptTitle": "Transcript",
+  "@transcriptTitle": {
+    "description": "Title of the transcript screen, and tooltip of the button on Now Playing that opens it."
+  },
+  "transcriptSearchHint": "Search transcript",
+  "@transcriptSearchHint": {
+    "description": "Hint of the search field on the transcript screen."
+  },
+  "transcriptSearchClear": "Clear search",
+  "@transcriptSearchClear": {
+    "description": "Tooltip of the button that empties the transcript search field."
+  },
+  "transcriptSearchPrevious": "Previous match",
+  "@transcriptSearchPrevious": {
+    "description": "Tooltip of the button that jumps to the previous search match in the transcript."
+  },
+  "transcriptSearchNext": "Next match",
+  "@transcriptSearchNext": {
+    "description": "Tooltip of the button that jumps to the next search match in the transcript."
+  },
+  "transcriptBackToCurrent": "Back to current",
+  "@transcriptBackToCurrent": {
+    "description": "Button that resumes scrolling the transcript along with playback."
+  },
+  "transcriptLoading": "Loading transcript…",
+  "@transcriptLoading": {
+    "description": "Shown on the transcript screen while the transcript downloads."
+  },
+  "transcriptLoadFailed": "Couldn't load the transcript",
+  "@transcriptLoadFailed": {
+    "description": "Shown when the transcript cannot be fetched and no copy is saved. Above a Retry button."
+  },
+  "transcriptUnavailable": "No transcript for this episode",
+  "@transcriptUnavailable": {
+    "description": "Shown on the transcript screen when the playing episode has no transcript."
+  },
+  "transcriptMatchCount": "{current}/{total}",
+  "@transcriptMatchCount": {
+    "description": "Position of the current search match among all matches in the transcript.",
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "settingsAutoDownloadTitle": "Auto-download new episodes",
   "@settingsAutoDownloadTitle": {
     "description": "Settings row for auto-download defaults and per-show rules."
@@ -1867,87 +2074,6 @@
     "description": "Confirmation dialog body before deleting all downloads of one show.",
     "placeholders": {
       "count": {
-        "type": "int"
-      }
-    }
-  },
-  "chaptersTitle": "Chapters",
-  "@chaptersTitle": {
-    "description": "Title of the chapter list, and shown on Now Playing before the first chapter starts."
-  },
-  "chaptersShowList": "Show chapters",
-  "@chaptersShowList": {
-    "description": "Tooltip of the current chapter title, which opens the chapter list."
-  },
-  "chaptersPrevious": "Previous chapter",
-  "@chaptersPrevious": {
-    "description": "Tooltip of the button that jumps back a chapter."
-  },
-  "chaptersNext": "Next chapter",
-  "@chaptersNext": {
-    "description": "Tooltip of the button that jumps to the next chapter."
-  },
-  "chaptersLoading": "Loading chapters…",
-  "@chaptersLoading": {
-    "description": "Shown on Now Playing while the chapter file downloads."
-  },
-  "chaptersLoadFailed": "Couldn't load chapters",
-  "@chaptersLoadFailed": {
-    "description": "Shown on Now Playing when the chapter file cannot be fetched. Next to a Retry button."
-  },
-  "chapterNumbered": "Chapter {number}",
-  "@chapterNumbered": {
-    "description": "Name of a chapter that has no title.",
-    "placeholders": {
-      "number": {
-        "type": "int"
-      }
-    }
-  },
-  "transcriptTitle": "Transcript",
-  "@transcriptTitle": {
-    "description": "Title of the transcript screen, and tooltip of the button on Now Playing that opens it."
-  },
-  "transcriptSearchHint": "Search transcript",
-  "@transcriptSearchHint": {
-    "description": "Hint of the search field on the transcript screen."
-  },
-  "transcriptSearchClear": "Clear search",
-  "@transcriptSearchClear": {
-    "description": "Tooltip of the button that empties the transcript search field."
-  },
-  "transcriptSearchPrevious": "Previous match",
-  "@transcriptSearchPrevious": {
-    "description": "Tooltip of the button that jumps to the previous search match in the transcript."
-  },
-  "transcriptSearchNext": "Next match",
-  "@transcriptSearchNext": {
-    "description": "Tooltip of the button that jumps to the next search match in the transcript."
-  },
-  "transcriptBackToCurrent": "Back to current",
-  "@transcriptBackToCurrent": {
-    "description": "Button that resumes scrolling the transcript along with playback."
-  },
-  "transcriptLoading": "Loading transcript…",
-  "@transcriptLoading": {
-    "description": "Shown on the transcript screen while the transcript downloads."
-  },
-  "transcriptLoadFailed": "Couldn't load the transcript",
-  "@transcriptLoadFailed": {
-    "description": "Shown when the transcript cannot be fetched and no copy is saved. Above a Retry button."
-  },
-  "transcriptUnavailable": "No transcript for this episode",
-  "@transcriptUnavailable": {
-    "description": "Shown on the transcript screen when the playing episode has no transcript."
-  },
-  "transcriptMatchCount": "{current}/{total}",
-  "@transcriptMatchCount": {
-    "description": "Position of the current search match among all matches in the transcript.",
-    "placeholders": {
-      "current": {
-        "type": "int"
-      },
-      "total": {
         "type": "int"
       }
     }

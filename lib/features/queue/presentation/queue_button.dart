@@ -21,9 +21,10 @@ final _log = Logger('QueueButton');
 /// Mark played or unplayed, Mark all older as played. Hidden for the loaded
 /// episode, which is not "up next" and whose progress the player writes.
 class QueueButton extends ConsumerStatefulWidget {
-  const QueueButton({super.key, required this.episodeId});
+  const QueueButton({super.key, required this.episodeId, this.onBeforeOpen});
 
   final String episodeId;
+  final Future<void> Function()? onBeforeOpen;
 
   @override
   ConsumerState<QueueButton> createState() => _QueueButtonState();
@@ -63,6 +64,8 @@ class _QueueButtonState extends ConsumerState<QueueButton> {
     if (_open) return;
     _open = true;
     try {
+      await widget.onBeforeOpen?.call();
+      if (!mounted) return;
       await _showActions(queued);
     } finally {
       _open = false;

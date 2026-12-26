@@ -41,14 +41,19 @@ abstract final class Routes {
 
   /// `<base>/podcast?feedUrl=<encoded>`. [base] is the tab the detail opens
   /// in (see [branchOf]) so it renders inside the shell with that tab's stack.
-  static String podcast(String feedUrl, {int? itunesId, String base = home}) =>
-      Uri(
-        path: '$base$podcastPath',
-        queryParameters: {
-          'feedUrl': SafeUrl.canonicalFeedUrl(feedUrl),
-          if (itunesId != null) 'itunesId': '$itunesId',
-        },
-      ).toString();
+  static String podcast(
+    String feedUrl, {
+    int? itunesId,
+    String base = home,
+    String? heroTag,
+  }) => Uri(
+    path: '$base$podcastPath',
+    queryParameters: {
+      'feedUrl': SafeUrl.canonicalFeedUrl(feedUrl),
+      if (itunesId != null) 'itunesId': '$itunesId',
+      'heroTag': ?heroTag,
+    },
+  ).toString();
 
   /// `<base>/episode?id=<encoded>`.
   static String episode(String id, {String base = home}) =>
@@ -147,6 +152,7 @@ List<RouteBase> _detailRoutes(String base) => [
         hint: state.extra is PodcastSearchResult
             ? state.extra! as PodcastSearchResult
             : null,
+        heroTag: state.uri.queryParameters['heroTag'],
       ),
     ),
   ),

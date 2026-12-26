@@ -29,6 +29,7 @@ class FakeItunesApi implements ItunesApi {
   FakeItunesApi({
     this.charts = const Ok([]),
     this.searchResults = const {},
+    this.episodeSearchResults = const {},
     this.lookups = const {},
   });
 
@@ -43,8 +44,10 @@ class FakeItunesApi implements ItunesApi {
   /// When set, chart requests wait for this before answering.
   Completer<void>? chartGate;
   Map<String, Result<List<PodcastSearchResult>>> searchResults;
+  Map<String, Result<List<EpisodeSearchResult>>> episodeSearchResults;
   Map<int, PodcastSearchResult> lookups;
   final searches = <String>[];
+  final episodeSearches = <String>[];
 
   /// When set, searches wait for this before answering.
   Completer<void>? gate;
@@ -67,6 +70,16 @@ class FakeItunesApi implements ItunesApi {
     searches.add(term);
     await gate?.future;
     return searchResults[term] ?? const Ok([]);
+  }
+
+  @override
+  Future<Result<List<EpisodeSearchResult>>> searchEpisodes(
+    String term, {
+    int limit = 50,
+  }) async {
+    episodeSearches.add(term);
+    await gate?.future;
+    return episodeSearchResults[term] ?? const Ok([]);
   }
 
   @override
@@ -112,6 +125,16 @@ class FakePodcastRepository implements PodcastRepository {
   @override
   Future<void> ensurePodcast(Podcast podcast) async {
     podcasts.putIfAbsent(podcast.feedUrl, () => podcast);
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> ensureEpisode(Podcast podcast, Episode episode) async {
+    podcasts.putIfAbsent(podcast.feedUrl, () => podcast);
+    final list = episodes.putIfAbsent(podcast.feedUrl, () => []);
+    if (!list.any((e) => e.episode.id == episode.id)) {
+      list.add(EpisodeWithState(episode));
+    }
     _changes.add(null);
   }
 
@@ -282,7 +305,9 @@ class FakeLibraryRepository implements LibraryRepository {
   final subscribed = <String, Podcast>{};
   final subscribedAt = <String, int>{};
   final lastPlayedAt = <String, int>{};
+  final latestEpisodeAt = <String, int>{};
   final unplayed = <String, int>{};
+  final history = <HistoryEntry>[];
   var _seq = 0;
   final _changes = StreamController<void>.broadcast();
 
@@ -294,8 +319,57 @@ class FakeLibraryRepository implements LibraryRepository {
       _watch(() => subscribed.values.toList().reversed.toList());
 
   @override
+  Stream<List<Podcast>> watchLibraryShows(LibrarySort sort) => _watch(() {
+    final items = subscribed.values.toList();
+    switch (sort) {
+      case LibrarySort.recentlyUpdated:
+        int updated(Podcast p) => math.max(
+          latestEpisodeAt[p.feedUrl] ?? 0,
+          subscribedAt[p.feedUrl] ?? 0,
+        );
+        items.sort((a, b) {
+          final cmp = updated(b).compareTo(updated(a));
+          if (cmp != 0) return cmp;
+          return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+        });
+      case LibrarySort.titleAZ:
+        items.sort(
+          (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+        );
+      case LibrarySort.recentlyPlayed:
+        int played(Podcast p) => math.max(
+          lastPlayedAt[p.feedUrl] ?? 0,
+          subscribedAt[p.feedUrl] ?? 0,
+        );
+        items.sort((a, b) {
+          final cmp = played(b).compareTo(played(a));
+          if (cmp != 0) return cmp;
+          return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+        });
+    }
+    return items;
+  });
+
+  @override
   Future<List<Podcast>> subscriptions() async =>
       subscribed.values.toList().reversed.toList();
+
+  @override
+  Stream<List<HistoryEntry>> watchHistory({int limit = 200}) =>
+      _watch(() => history.take(limit).toList());
+
+  @override
+  Future<void> clearHistory({String? exceptEpisodeId}) async {
+    history.removeWhere((h) => h.episode.id != exceptEpisodeId);
+    _changes.add(null);
+  }
+
+  void setHistory(List<HistoryEntry> entries) {
+    history
+      ..clear()
+      ..addAll(entries);
+    _changes.add(null);
+  }
 
   @override
   Stream<Map<String, int>> watchUnplayedCounts() => _watch(() => {...unplayed});
@@ -979,6 +1053,21 @@ class FakeInboxRepository implements InboxRepository {
             e.feedUrl == episode.feedUrl &&
             e.id != exceptId &&
             (e.publishedAt?.isBefore(published) ?? false) &&
+            !(states[e.id]?.played ?? false))
+          e.id: _mark(e, played: true),
+    };
+  }
+
+  @override
+  Future<Map<String, MarkUndo>> markAllPlayed(
+    String feedUrl, {
+    String? exceptId,
+  }) async {
+    final key = SafeUrl.canonicalFeedUrl(feedUrl);
+    return {
+      for (final e in catalogue)
+        if (e.feedUrl == key &&
+            e.id != exceptId &&
             !(states[e.id]?.played ?? false))
           e.id: _mark(e, played: true),
     };
