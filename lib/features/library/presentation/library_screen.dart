@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/app/open_detail.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
@@ -86,7 +87,8 @@ class LibraryScreen extends ConsumerWidget {
                         artworkUrl: p.artworkUrl,
                         subscribed: true,
                         unplayedCount: unplayed[p.feedUrl] ?? 0,
-                        onTap: () => context.push(
+                        onTap: () => openDetail(
+                          context,
                           Routes.podcast(
                             p.feedUrl,
                             itunesId: p.itunesId,

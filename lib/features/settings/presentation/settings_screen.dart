@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/layout/panes.dart';
+import 'package:pod_cast_app/core/layout/window_layout.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/library/presentation/opml_settings_section.dart';
@@ -38,6 +42,27 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   SettingsCategory _selected = SettingsCategory.account;
+  bool? _wide;
+
+  /// Set by picking a category: the single list opens on it after folding.
+  bool _picked = false;
+  final _sections = {
+    for (final category in SettingsCategory.values) category: GlobalKey(),
+  };
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final wide = WindowLayout.of(context).size.width >= Breakpoints.medium;
+    if ((_wide ?? false) && !wide && _picked) {
+      _picked = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final section = _sections[_selected]!.currentContext;
+        if (section != null) unawaited(Scrollable.ensureVisible(section));
+      });
+    }
+    _wide = wide;
+  }
 
   Widget _buildSection(
     SettingsCategory category, {
@@ -79,7 +104,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final wide = MediaQuery.sizeOf(context).width >= Breakpoints.medium;
+    final window = WindowLayout.of(context);
+    final wide = window.size.width >= Breakpoints.medium;
+    if (window.isBook) {
+      final fold = window.fold.bounds!;
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _pane(
+            context,
+            Rect.fromLTWH(0, 0, fold.left, window.size.height),
+            Scaffold(
+              appBar: AppBar(title: Text(l10n.settingsTitle)),
+              body: SafeArea(top: false, child: _categories(context, l10n)),
+            ),
+          ),
+          SizedBox(width: fold.width),
+          _pane(
+            context,
+            Rect.fromLTRB(fold.right, 0, window.size.width, window.size.height),
+            Scaffold(body: SafeArea(child: _detail(context))),
+          ),
+        ],
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.settingsTitle)),
@@ -90,68 +138,99 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _buildCompactBody() => ListView(
+  /// One side of the hinge.
+  Widget _pane(BuildContext context, Rect rect, Widget child) => SizedBox(
+    width: rect.width,
+    child: MediaQuery(
+      data: paneMediaQuery(
+        MediaQuery.of(context),
+        MediaQuery.sizeOf(context),
+        rect,
+      ),
+      child: child,
+    ),
+  );
+
+  // Not lazy, so folding can scroll to any section.
+  Widget _buildCompactBody() => SingleChildScrollView(
+    key: const PageStorageKey('settings'),
     padding: const EdgeInsets.only(bottom: Space.xxl),
-    children: [
-      for (final category in SettingsCategory.values)
-        _buildSection(category, compact: true),
-    ],
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final category in SettingsCategory.values)
+          KeyedSubtree(
+            key: _sections[category],
+            child: _buildSection(category, compact: true),
+          ),
+      ],
+    ),
   );
 
   Widget _buildWideBody(BuildContext context, AppLocalizations l10n) {
-    final colors = context.colors;
+    // The divider moves onto the crease of an open foldable.
+    final crease = WindowLayout.of(context).creaseForDivider;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(
-          width: 240,
-          child: ListView(
-            padding: const EdgeInsets.symmetric(
-              horizontal: Space.md,
-              vertical: Space.sm,
-            ),
-            children: [
-              for (final category in SettingsCategory.values)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: Space.xs),
-                  child: Semantics(
-                    selected: category == _selected,
-                    child: ListTile(
-                      selected: category == _selected,
-                      selectedTileColor: colors.secondaryContainer,
-                      selectedColor: colors.onSecondaryContainer,
-                      shape: const StadiumBorder(),
-                      leading: Icon(_categoryIcon(category)),
-                      title: Text(_categoryLabel(l10n, category)),
-                      onTap: () => setState(() => _selected = category),
-                    ),
-                  ),
-                ),
-            ],
-          ),
+          width: crease == null
+              ? 240
+              : crease.left - MediaQuery.paddingOf(context).left,
+          child: _categories(context, l10n),
         ),
         const VerticalDivider(width: 1),
-        Expanded(
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: Sizes.maxContentWidth,
-              ),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(Space.xl),
-                child: AnimatedSwitcher(
-                  duration: context.motion(Durations.short4),
-                  child: KeyedSubtree(
-                    key: ValueKey(_selected),
-                    child: _buildSection(_selected, compact: false),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
+        Expanded(child: _detail(context)),
       ],
     );
   }
+
+  Widget _categories(BuildContext context, AppLocalizations l10n) {
+    final colors = context.colors;
+    return ListView(
+      key: const PageStorageKey('settings-categories'),
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.md,
+        vertical: Space.sm,
+      ),
+      children: [
+        for (final category in SettingsCategory.values)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Space.xs),
+            child: Semantics(
+              selected: category == _selected,
+              child: ListTile(
+                selected: category == _selected,
+                selectedTileColor: colors.secondaryContainer,
+                selectedColor: colors.onSecondaryContainer,
+                shape: const StadiumBorder(),
+                leading: Icon(_categoryIcon(category)),
+                title: Text(_categoryLabel(l10n, category)),
+                onTap: () => setState(() {
+                  _selected = category;
+                  _picked = true;
+                }),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _detail(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: Sizes.maxContentWidth),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(Space.xl),
+        child: AnimatedSwitcher(
+          duration: context.motion(Durations.short4),
+          child: KeyedSubtree(
+            key: ValueKey(_selected),
+            child: _buildSection(_selected, compact: false),
+          ),
+        ),
+      ),
+    ),
+  );
 }

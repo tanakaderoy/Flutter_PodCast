@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/app_shell.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/layout/panes.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/features/account/presentation/account_screen.dart';
 import 'package:pod_cast_app/features/discover/presentation/home_screen.dart';
@@ -120,36 +121,81 @@ List<RouteBase> _rootRoutes(
   GoRoute(
     path: Routes.queue,
     parentNavigatorKey: rootNavigatorKey,
-    builder: (context, state) => const QueueScreen(),
+    builder: (context, state) => const FoldSafe(child: QueueScreen()),
   ),
   GoRoute(
     path: Routes.downloads,
     parentNavigatorKey: rootNavigatorKey,
-    builder: (context, state) => const DownloadsScreen(),
+    builder: (context, state) => const FoldSafe(child: DownloadsScreen()),
   ),
 ];
 
-/// Podcast and episode detail for one tab. They are siblings of the tab's
-/// root route inside its shell branch, so they render inside the shell
-/// (navigation + mini-player) and each tab keeps its own back stack.
-List<RouteBase> _detailRoutes(String base) => [
+/// A tab: its first page, and under it podcast and episode detail. They are
+/// all inside the tab's shell branch, so they render inside the shell
+/// (navigation + mini-player) and each tab keeps its own back stack. The shell
+/// decides whether a detail covers the list or opens beside it ([PanePage]).
+StatefulShellBranch _tab(
+  String path,
+  Widget Function(GoRouterState state) list,
+) => StatefulShellBranch(
+  routes: [
+    GoRoute(
+      path: path,
+      pageBuilder: (context, state) =>
+          _panePage(state, PaneRole.list, list(state)),
+      routes: _detailRoutes(),
+    ),
+  ],
+);
+
+PanePage<void> _panePage(
+  GoRouterState state,
+  PaneRole role,
+  Widget child, {
+  bool spansFold = false,
+}) => PanePage(
+  key: state.pageKey,
+  name: state.name ?? state.path,
+  arguments: {...state.pathParameters, ...state.uri.queryParameters},
+  restorationId: state.pageKey.value,
+  role: role,
+  spansFold: spansFold,
+  child: child,
+);
+
+/// The screens are keyed by what they show: opening another show beside the
+/// list updates the same page.
+List<RouteBase> _detailRoutes() => [
   GoRoute(
-    path: '$base${Routes.podcastPath}',
-    builder: (context, state) => BranchPage(
-      child: PodcastScreen(
-        feedUrl: SafeUrl.canonicalFeedUrl(
-          state.uri.queryParameters['feedUrl'] ?? '',
+    path: Routes.podcastPath.substring(1),
+    pageBuilder: (context, state) => _panePage(
+      state,
+      PaneRole.detail,
+      spansFold: true,
+      BranchPage(
+        child: PodcastScreen(
+          key: ValueKey(state.uri.queryParameters['feedUrl']),
+          feedUrl: SafeUrl.canonicalFeedUrl(
+            state.uri.queryParameters['feedUrl'] ?? '',
+          ),
+          hint: state.extra is PodcastSearchResult
+              ? state.extra! as PodcastSearchResult
+              : null,
         ),
-        hint: state.extra is PodcastSearchResult
-            ? state.extra! as PodcastSearchResult
-            : null,
       ),
     ),
   ),
   GoRoute(
-    path: '$base${Routes.episodePath}',
-    builder: (context, state) => BranchPage(
-      child: EpisodeScreen(episodeId: state.uri.queryParameters['id'] ?? ''),
+    path: Routes.episodePath.substring(1),
+    pageBuilder: (context, state) => _panePage(
+      state,
+      PaneRole.detail,
+      BranchPage(
+        child: EpisodeScreen(
+          key: ValueKey(state.uri.queryParameters['id']),
+          episodeId: state.uri.queryParameters['id'] ?? '',
+        ),
+      ),
     ),
   ),
 ];
@@ -183,7 +229,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: Routes.welcome,
-        builder: (context, state) => const WelcomeScreen(),
+        builder: (context, state) => const FoldSafe(child: WelcomeScreen()),
       ),
       StatefulShellRoute(
         builder: (context, state, navigationShell) =>
@@ -194,54 +240,26 @@ final routerProvider = Provider<GoRouter>((ref) {
               children: children,
             ),
         branches: [
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: Routes.home,
-                builder: (context, state) => const HomeScreen(),
-              ),
-              ..._detailRoutes(Routes.home),
-            ],
+          _tab(Routes.home, (state) => const HomeScreen()),
+          _tab(
+            Routes.search,
+            (state) =>
+                SearchScreen(initialQuery: state.uri.queryParameters['q']),
           ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: Routes.search,
-                builder: (context, state) =>
-                    SearchScreen(initialQuery: state.uri.queryParameters['q']),
-              ),
-              ..._detailRoutes(Routes.search),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: Routes.inbox,
-                builder: (context, state) => const InboxScreen(),
-              ),
-              ..._detailRoutes(Routes.inbox),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: Routes.library,
-                builder: (context, state) => const LibraryScreen(),
-              ),
-              ..._detailRoutes(Routes.library),
-            ],
-          ),
+          _tab(Routes.inbox, (state) => const InboxScreen()),
+          _tab(Routes.library, (state) => const LibraryScreen()),
         ],
       ),
       GoRoute(
         path: Routes.settings,
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => const SettingsScreen(),
+        builder: (context, state) =>
+            const FoldSafe(spansHinge: true, child: SettingsScreen()),
         routes: [
           GoRoute(
             path: 'account',
             parentNavigatorKey: rootNavigatorKey,
-            builder: (context, state) => const AccountScreen(),
+            builder: (context, state) => const FoldSafe(child: AccountScreen()),
           ),
         ],
       ),

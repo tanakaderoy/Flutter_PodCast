@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/layout/window_layout.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 
 /// Supplies bottom clearance (e.g. for the persistent mini-player inside
@@ -32,6 +33,7 @@ SnackBar buildAppSnackBar(
   SnackBarAction? action,
   VoidCallback? onVisible,
   bool? persist,
+  double leftInset = 0,
 }) => SnackBar(
   onVisible: onVisible,
   // Null keeps the framework default: snackbars with an action stay.
@@ -39,8 +41,13 @@ SnackBar buildAppSnackBar(
   content: Text(message),
   action: action,
   behavior: SnackBarBehavior.floating,
-  margin: bottomOffset > 0
-      ? EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm + bottomOffset)
+  margin: bottomOffset > 0 || leftInset > 0
+      ? EdgeInsets.fromLTRB(
+          Space.lg + leftInset,
+          0,
+          Space.lg,
+          Space.sm + bottomOffset,
+        )
       : null,
   showCloseIcon: accessible,
   duration: accessible
@@ -60,11 +67,14 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showAppSnackBar(
   VoidCallback? onVisible,
   bool? persist,
 }) {
+  // Beside a hinge it shows in the right pane, clear of the player.
+  final window = WindowLayout.of(messenger.context);
   return messenger.showSnackBar(
     buildAppSnackBar(
       message,
       accessible: accessible,
-      bottomOffset: bottomOffset,
+      bottomOffset: window.isBook ? 0 : bottomOffset,
+      leftInset: window.isBook ? window.fold.bounds!.right : 0,
       action: action,
       onVisible: onVisible,
       persist: persist,

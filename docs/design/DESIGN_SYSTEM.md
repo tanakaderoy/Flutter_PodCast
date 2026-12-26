@@ -306,6 +306,14 @@ Now Playing                          Podcast detail
 - These use the compact layout unchanged. On very small windows (**width < 360 or height < 480**): `NavigationBar` labels show only for the selected item (`onlyShowSelected`), `PodcastCard` width 120, Now Playing moves the secondary row into the overflow and sizes the artwork `min(width - 32, height × 0.4)`. If height < 480, Now Playing uses its landscape (2-column) layout.
 - The mini-player stays usable: 64dp, artwork + title + play/pause. The skip button is hidden below 360dp.
 
+**Implementation** (`lib/core/layout/`)
+- `WindowLayout.of(context)` is the only place that reads size class, posture and fold bounds. A posture needs 200dp on both sides of the fold. Inside a pane it describes the pane.
+- Tab pages are `PanePage`s in the tab's own navigator. The shell publishes a `PaneLayout`, and each page places itself: beside the list, a detail page is a see-through route that fills only its pane. No subtree moves, so state, scroll offsets and back are the same in every layout.
+- Lists open details with `openDetail(context, location)`. Side by side it replaces the open detail; otherwise it pushes.
+- On flat expanded windows the list keeps the full width until something is opened. A book always shows both panes.
+- Pages above the shell are wrapped in `FoldSafe`. Every `showDialog` and `showModalBottomSheet` passes `anchorPoint: foldAnchorPoint`.
+- `FoldSplitScrollView` gives a page its header above a horizontal fold and its list below.
+
 **Testing:** cover tabletop, book and flat-unfolded by wrapping widgets in `MediaQuery(data: MediaQueryData(size: ..., displayFeatures: [DisplayFeature(bounds: ..., type: DisplayFeatureType.fold, state: DisplayFeatureState.postureHalfOpened)]))` in widget and golden tests. Also test on the foldable emulator profiles (7.6" Fold-in, 8" Fold-out).
 
 ## 8. Components

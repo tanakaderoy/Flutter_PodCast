@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/layout/window_layout.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
@@ -23,6 +24,7 @@ Future<void> confirmDeleteDownload(
   final manager = ref.read(downloadManagerProvider);
   final ok = await showDialog<bool>(
     context: context,
+    anchorPoint: foldAnchorPoint,
     builder: (context) => AlertDialog(
       title: Text(l10n.downloadDeleteTitle),
       content: Text(l10n.downloadDeleteMessage),

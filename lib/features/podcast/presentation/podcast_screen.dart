@@ -8,6 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/failure_l10n.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/layout/fold_split_scroll_view.dart';
+import 'package:pod_cast_app/core/layout/window_layout.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
@@ -302,9 +304,9 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
     final scaffold = Scaffold(
       body: RefreshIndicator(
         onRefresh: _pullToRefresh,
-        child: CustomScrollView(
+        child: FoldSplitScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
+          header: [
             SliverAppBar(
               pinned: true,
               title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -328,6 +330,8 @@ class _PodcastScreenState extends ConsumerState<PodcastScreen> {
                 websiteUrl: podcast?.websiteUrl,
               ),
             ),
+          ],
+          slivers: [
             if (list.isNotEmpty) ...[
               SliverToBoxAdapter(
                 child: EpisodeListToolbar(
@@ -415,6 +419,7 @@ class _HeaderState extends ConsumerState<_Header> {
     final l10n = context.l10n;
     return showDialog<bool>(
       context: context,
+      anchorPoint: foldAnchorPoint,
       builder: (context) => AlertDialog(
         scrollable: true,
         title: Text(l10n.unfollowDownloadsTitle),

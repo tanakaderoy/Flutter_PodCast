@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/layout/window_layout.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel.dart';
@@ -37,10 +38,11 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   Widget build(BuildContext context) {
     final navigationShell = widget.navigationShell;
-    // Window size class, re-evaluated on every resize (fold/unfold,
+    // Size class and posture, re-evaluated on every resize (fold/unfold,
     // multi-window). One tree for both layouts: the branch navigators keep
     // their state because the content subtree is keyed and never re-parented.
-    final wide = MediaQuery.sizeOf(context).width >= Breakpoints.medium;
+    final window = WindowLayout.of(context);
+    final wide = window.usesRail;
     final newCount = ref.watch(newEpisodeCountProvider).value ?? 0;
     Widget icon(ShellDestination d, IconData data) =>
         d.path == Routes.inbox ? _InboxIcon(data, count: newCount) : Icon(data);
@@ -49,10 +51,15 @@ class _AppShellState extends ConsumerState<AppShell> {
       rail: wide
           ? NavigationRail(
               key: const ValueKey('rail'),
-              leading: const Padding(
-                padding: EdgeInsets.symmetric(vertical: Space.md),
-                child: TanakaCastMark.badge(size: 36),
-              ),
+              // Short windows and an open keyboard leave less room than the
+              // destinations need.
+              scrollable: true,
+              leading: window.isSmall
+                  ? null
+                  : const Padding(
+                      padding: EdgeInsets.symmetric(vertical: Space.md),
+                      child: TanakaCastMark.badge(size: 36),
+                    ),
               selectedIndex: navigationShell.currentIndex,
               onDestinationSelected: _onSelect,
               destinations: [
@@ -68,6 +75,9 @@ class _AppShellState extends ConsumerState<AppShell> {
       navigationBar: wide
           ? null
           : NavigationBar(
+              labelBehavior: window.isSmall
+                  ? NavigationDestinationLabelBehavior.onlyShowSelected
+                  : null,
               selectedIndex: navigationShell.currentIndex,
               onDestinationSelected: _onSelect,
               destinations: [

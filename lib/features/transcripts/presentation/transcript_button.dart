@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/layout/window_layout.dart';
 import 'package:pod_cast_app/features/transcripts/presentation/transcript_screen.dart';
 import 'package:pod_cast_app/features/transcripts/presentation/transcript_state.dart';
 
@@ -21,6 +22,7 @@ class TranscriptButton extends ConsumerWidget {
       onPressed: () => unawaited(
         showDialog<void>(
           context: context,
+          anchorPoint: foldAnchorPoint,
           useSafeArea: false,
           builder: (context) =>
               const Dialog.fullscreen(child: TranscriptScreen()),

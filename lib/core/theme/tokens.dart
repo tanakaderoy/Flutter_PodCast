@@ -27,7 +27,8 @@ abstract final class Sizes {
       resumeCard = 280,
       navBar = 72,
       maxContentWidth = 840,
-      playerPane = 360;
+      playerPane = 360,
+      listPane = 360;
 }
 
 abstract final class Breakpoints {
