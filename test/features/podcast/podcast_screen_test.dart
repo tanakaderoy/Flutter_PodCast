@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/features/player/presentation/mini_player.dart';
 import 'package:pod_cast_app/features/player/presentation/now_playing_screen.dart';
+import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 import '../../helpers/fakes.dart';
@@ -32,6 +33,31 @@ void main() {
     await tester.tap(find.text('Episode 2'));
     await settle(tester);
     expect(find.text('Play'), findsOneWidget);
+  });
+
+  testWidgets('time left uses the measured length, not the feed one', (
+    tester,
+  ) async {
+    final e = testEpisode(feed, 1);
+    final repo = FakePodcastRepository()
+      ..put(const Podcast(feedUrl: feed, title: 'My Show'), [e]);
+    repo.episodes[feed] = [
+      EpisodeWithState(
+        e,
+        EpisodeState(
+          episodeId: e.id,
+          feedUrl: feed,
+          position: const Duration(minutes: 10),
+          duration: const Duration(minutes: 40),
+          updatedAt: DateTime.utc(2026),
+        ),
+      ),
+    ];
+    final c = await pumpApp(tester, podcasts: repo);
+    unawaited(routerOf(c).push(Routes.podcast(feed)));
+    await settle(tester);
+
+    expect(find.text('30 min left'), findsOneWidget);
   });
 
   testWidgets('shows an error with Retry when the first load fails', (

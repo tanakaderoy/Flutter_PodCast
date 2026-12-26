@@ -75,6 +75,27 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('Episode 2, My Show, ')), findsOne);
   });
 
+  testWidgets('time left uses the measured length, not the feed one', (
+    tester,
+  ) async {
+    final e = _episodes.first;
+    final state = EpisodeState(
+      episodeId: e.id,
+      feedUrl: _feed,
+      position: const Duration(minutes: 10),
+      duration: const Duration(minutes: 40),
+      updatedAt: DateTime.utc(2026),
+    );
+    final inbox = _inbox()..states[e.id] = state;
+    await _open(tester, inbox: inbox);
+
+    expect(find.text('30 min left'), findsOneWidget);
+    final bar = tester.widget<LinearProgressIndicator>(
+      find.byType(LinearProgressIndicator),
+    );
+    expect(bar.value, 0.25);
+  });
+
   testWidgets('swiping right adds to Up next, with undo', (tester) async {
     final queue = FakeQueueRepository()
       ..known[_episodes.first.id] = QueuedEpisode(_episodes.first);

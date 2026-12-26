@@ -53,6 +53,10 @@ final class EpisodeWithState {
   final Episode episode;
   final EpisodeState? state;
 
+  /// The length measured while playing, which the player shows. The feed's
+  /// can be wrong, so it only stands in until then.
+  Duration? get duration => state?.duration ?? episode.duration;
+
   @override
   bool operator ==(Object other) =>
       other is EpisodeWithState &&

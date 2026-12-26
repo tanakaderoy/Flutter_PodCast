@@ -75,6 +75,20 @@ void main() {
     expect(item.remaining, const Duration(minutes: 20));
   });
 
+  test('time left uses the measured length, not the feed one', () async {
+    await db.insert('episode_state', {
+      'episode_id': _ids[0],
+      'feed_url': _feed,
+      'position_ms': const Duration(minutes: 10).inMilliseconds,
+      'duration_ms': const Duration(minutes: 40).inMilliseconds,
+      'updated_at': 1,
+    });
+    await repo.addLast(_ids[0]);
+
+    final item = (await repo.items()).single;
+    expect(item.remaining, const Duration(minutes: 30));
+  });
+
   test('remove returns a slot that restore puts back in place', () async {
     for (final id in _ids) {
       await repo.addLast(id);
