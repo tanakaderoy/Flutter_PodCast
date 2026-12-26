@@ -1,3 +1,5 @@
+import 'dart:isolate';
+
 import 'package:http/http.dart' as http;
 
 import '../models/transcript.dart';
@@ -7,8 +9,29 @@ import '../net/safe_url.dart';
 import '../result.dart';
 import 'transcript_parser.dart';
 
+/// Transcript loading. The app depends on this interface so tests can fake it.
+abstract interface class TranscriptApi {
+  /// See [TranscriptClient.fetchPreferred].
+  Future<Result<Transcript>> fetchPreferred(
+    List<TranscriptRef> refs, {
+    String? preferredLanguage,
+  });
+}
+
+/// Bodies larger than this are parsed off the calling isolate.
+const _backgroundParseBytes = 200 * 1024;
+
+// Top level, so the closure sent to the isolate captures only these values and
+// not the client with its sockets.
+Future<Result<Transcript>> _parseInBackground(
+  TranscriptParser parser,
+  String body,
+  TranscriptFormat format,
+  String? language,
+) => Isolate.run(() => parser.parse(body, format: format, language: language));
+
 /// Fetches and parses Podcasting 2.0 transcripts using a size-capped HTTP GET.
-final class TranscriptClient {
+final class TranscriptClient implements TranscriptApi {
   TranscriptClient(
     this._client, {
     this.maxBytes = 5 * 1024 * 1024,
@@ -44,6 +67,14 @@ final class TranscriptClient {
         if (response.statusCode != 200) {
           return Err(HttpStatusFailure(response.statusCode, uri));
         }
+        if (response.bodyBytes.length > _backgroundParseBytes) {
+          return _parseInBackground(
+            parser,
+            response.body,
+            format,
+            ref.language,
+          );
+        }
         return parser.parse(
           response.body,
           format: format,
@@ -57,6 +88,7 @@ final class TranscriptClient {
   ///
   /// Returns `Err(NotFoundFailure('Transcript'))` when [refs] contains no
   /// supported format, or the last failure if all candidates fail.
+  @override
   Future<Result<Transcript>> fetchPreferred(
     List<TranscriptRef> refs, {
     String? preferredLanguage,
