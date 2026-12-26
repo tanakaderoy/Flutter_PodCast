@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
+import 'package:pod_cast_app/core/network/connectivity_provider.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/utils/clock.dart';
 import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
@@ -93,6 +94,11 @@ class FeedRefreshController extends Notifier<FeedRefreshState> {
         failure: summary.failure,
         lastRefreshed: prefs.lastFeedRefreshAt,
       );
+      if (summary.failure is NetworkFailure) {
+        ref.read(isOfflineProvider.notifier).markOffline();
+      } else if (summary.failed == 0 && summary.total > 0) {
+        ref.read(isOfflineProvider.notifier).markOnline();
+      }
       if (summary.newEpisodes.isNotEmpty) {
         ref.read(inboxHighlightProvider.notifier).show([
           for (final e in summary.newEpisodes) e.id,

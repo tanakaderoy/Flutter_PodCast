@@ -68,4 +68,22 @@ class PlayedActions {
       _snack(_l10n.inboxActionFailed);
     }
   }
+
+  /// Marks every unplayed episode of [feedUrl] played, with Undo.
+  Future<void> markAllPlayed(String feedUrl) async {
+    try {
+      final marks = await _inbox.markAllPlayed(
+        feedUrl,
+        exceptId: _engine.currentNowPlaying?.episode.id,
+      );
+      if (marks.isEmpty) return _snack(_l10n.podcastNoUnplayedEpisodes);
+      _snack(
+        _l10n.podcastMarkedAllPlayed(marks.length),
+        onUndo: () => _inbox.undoMarks(marks),
+      );
+    } on Object catch (error, stack) {
+      _log.warning('Could not mark all episodes of $feedUrl', error, stack);
+      _snack(_l10n.inboxActionFailed);
+    }
+  }
 }

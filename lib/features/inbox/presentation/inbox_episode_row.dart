@@ -17,6 +17,7 @@ import 'package:pod_cast_app/features/inbox/domain/inbox_repository.dart';
 import 'package:pod_cast_app/features/inbox/presentation/played_actions.dart';
 import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
+import 'package:pod_cast_app/features/podcast/presentation/episode_actions_sheet.dart';
 import 'package:pod_cast_app/features/queue/data/queue_providers.dart';
 import 'package:pod_cast_app/features/queue/presentation/queue_snackbar.dart';
 import 'package:pod_cast_app/ui/components/episode_row.dart';
@@ -243,6 +244,14 @@ class _InboxEpisodeRowState extends ConsumerState<InboxEpisodeRow>
           artworkUrl: item.artworkUrl ?? '',
           onTap: () => context.push(Routes.episode(e.id, base: Routes.inbox)),
           onPlay: () => togglePlayback(context, ref, e.id),
+          onLongPress: () => unawaited(
+            showEpisodeActionsSheet(
+              context,
+              ref,
+              episode: e,
+              onArchive: () => unawaited(archive()),
+            ),
+          ),
           semanticActions: {
             for (final a in actions)
               CustomSemanticsAction(label: a.label): a.onInvoke,

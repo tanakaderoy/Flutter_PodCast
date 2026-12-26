@@ -2,12 +2,50 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pod_cast_app/core/database/database_providers.dart';
+import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/utils/clock.dart';
 import 'package:pod_cast_app/features/library/data/sqflite_library_repository.dart';
 import 'package:pod_cast_app/features/library/domain/library_repository.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/sync/data/sync_providers.dart';
 import 'package:podcast_core/podcast_core.dart';
+
+/// Active tab in the Library screen.
+enum LibraryTab { shows, downloads, history }
+
+final libraryTabProvider = NotifierProvider<LibraryTabController, LibraryTab>(
+  LibraryTabController.new,
+);
+
+class LibraryTabController extends Notifier<LibraryTab> {
+  @override
+  LibraryTab build() => LibraryTab.shows;
+
+  void select(LibraryTab tab) {
+    if (state != tab) state = tab;
+  }
+}
+
+final librarySortProvider =
+    NotifierProvider<LibrarySortController, LibrarySort>(
+      LibrarySortController.new,
+    );
+
+class LibrarySortController extends Notifier<LibrarySort> {
+  @override
+  LibrarySort build() {
+    final name = ref.watch(appPreferencesProvider).librarySortName;
+    return LibrarySort.values.firstWhere(
+      (s) => s.name == name,
+      orElse: () => LibrarySort.recentlyUpdated,
+    );
+  }
+
+  Future<void> set(LibrarySort sort) async {
+    state = sort;
+    await ref.read(appPreferencesProvider).setLibrarySortName(sort.name);
+  }
+}
 
 final libraryRepositoryProvider = Provider<LibraryRepository>(
   (ref) => SqfliteLibraryRepository(
@@ -19,6 +57,15 @@ final libraryRepositoryProvider = Provider<LibraryRepository>(
 
 final subscriptionsProvider = StreamProvider<List<Podcast>>(
   (ref) => ref.watch(libraryRepositoryProvider).watchSubscriptions(),
+);
+
+final libraryShowsProvider = StreamProvider<List<Podcast>>((ref) {
+  final sort = ref.watch(librarySortProvider);
+  return ref.watch(libraryRepositoryProvider).watchLibraryShows(sort);
+});
+
+final libraryHistoryProvider = StreamProvider<List<HistoryEntry>>(
+  (ref) => ref.watch(libraryRepositoryProvider).watchHistory(),
 );
 
 final recentShowsProvider = StreamProvider<List<Podcast>>(

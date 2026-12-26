@@ -152,6 +152,38 @@ final class SqflitePodcastRepository implements PodcastRepository {
   }
 
   @override
+  Future<void> ensureEpisode(Podcast podcast, Episode episode) async {
+    final key = SafeUrl.canonicalFeedUrl(podcast.feedUrl);
+    final normPodcast = key == podcast.feedUrl
+        ? podcast
+        : podcast.copyWith(feedUrl: key);
+    final normEp = key == episode.feedUrl
+        ? episode
+        : episode.copyWith(feedUrl: key);
+    var changedPodcast = false;
+    var changedEpisode = false;
+    await _db.transaction((txn) async {
+      final pid = await txn.insert(
+        'podcasts',
+        PodcastMappers.podcastRow(normPodcast),
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      changedPodcast = pid != 0;
+      final eid = await txn.insert('episodes', {
+        ...PodcastMappers.episodeRow(normEp),
+        'first_seen_at': _now,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      changedEpisode = eid != 0;
+    });
+    if (changedPodcast || changedEpisode) {
+      _bus.notify({
+        if (changedPodcast) 'podcasts',
+        if (changedEpisode) 'episodes',
+      });
+    }
+  }
+
+  @override
   Future<Podcast?> podcast(String feedUrl) async {
     final key = SafeUrl.canonicalFeedUrl(feedUrl);
     final rows = await _db.query(

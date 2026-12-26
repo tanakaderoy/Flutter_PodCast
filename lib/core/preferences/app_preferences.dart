@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
@@ -35,6 +37,10 @@ final class AppPreferences {
   static const _lastSyncedAt = 'sync_last_synced_at';
   static const _syncAccount = 'sync_account';
   static const _syncDeleting = 'sync_deleting_account';
+  static const _recentSearches = 'recent_searches';
+  static const _librarySort = 'library_sort';
+
+  static const maxRecentSearches = 10;
 
   bool get onboardingDone => _store.getBool(_onboardingDone) ?? false;
   Future<void> setOnboardingDone(bool value) =>
@@ -115,6 +121,28 @@ final class AppPreferences {
   Future<void> setSyncDeletingAccount(String? uid) => uid == null
       ? _store.remove(_syncDeleting)
       : _store.setString(_syncDeleting, uid);
+
+  /// Recent search queries, newest first (max [maxRecentSearches]).
+  List<String> get recentSearches {
+    final raw = _store.getString(_recentSearches);
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List<Object?>) return const [];
+      return decoded.whereType<String>().take(maxRecentSearches).toList();
+    } on FormatException {
+      return const [];
+    }
+  }
+
+  Future<void> setRecentSearches(List<String> queries) => _store.setString(
+    _recentSearches,
+    jsonEncode(queries.take(maxRecentSearches).toList()),
+  );
+
+  String? get librarySortName => _store.getString(_librarySort);
+  Future<void> setLibrarySortName(String name) =>
+      _store.setString(_librarySort, name);
 }
 
 /// Overridden in `bootstrap` and in tests.
