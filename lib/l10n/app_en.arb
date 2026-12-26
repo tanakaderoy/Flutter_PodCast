@@ -338,6 +338,10 @@
   "@playerCloseTooltip": {
     "description": "Tooltip of the button that closes the full player."
   },
+  "playerOpenShowHint": "open show",
+  "@playerOpenShowHint": {
+    "description": "Screen reader action hint on the episode title and show name in Now Playing: tapping opens the podcast"
+  },
   "playerNotesHeading": "Episode notes",
   "@playerNotesHeading": {
     "description": "Heading above the episode's show notes on Now Playing."
