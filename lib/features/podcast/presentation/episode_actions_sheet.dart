@@ -14,6 +14,7 @@ import 'package:pod_cast_app/core/utils/format_duration.dart';
 import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
 import 'package:pod_cast_app/features/downloads/presentation/download_button.dart';
+import 'package:pod_cast_app/features/downloads/presentation/user_downloads.dart';
 import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
 import 'package:pod_cast_app/features/inbox/presentation/played_actions.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
@@ -236,6 +237,7 @@ Future<void> showEpisodeActionsSheet(
       } else if (isDownloading) {
         await downloadManager.cancel(episode.id);
       } else {
+        ref.read(userDownloadsProvider).started(episode.id);
         await downloadManager.download(episode);
         snack(
           l10n.inboxDownloadStarted,

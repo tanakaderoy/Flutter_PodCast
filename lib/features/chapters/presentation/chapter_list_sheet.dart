@@ -146,7 +146,7 @@ class _ChapterRow extends ConsumerWidget {
           title: Text(title),
           subtitle: Text(time, style: const TextStyle(fontFeatures: tabular)),
           onTap: () {
-            unawaited(AppHaptics.selectionClick());
+            unawaited(AppHaptics.tick());
             unawaited(
               ref.read(playerControllerProvider.notifier).seekTo(chapter.start),
             );

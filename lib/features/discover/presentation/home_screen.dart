@@ -20,6 +20,7 @@ import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/brand_mark.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 import 'package:pod_cast_app/ui/components/error_state.dart';
+import 'package:pod_cast_app/ui/components/haptic_controls.dart';
 import 'package:pod_cast_app/ui/components/podcast_card.dart';
 import 'package:pod_cast_app/ui/components/section_header.dart';
 import 'package:pod_cast_app/ui/components/skeleton.dart';
@@ -50,9 +51,8 @@ class HomeScreen extends ConsumerWidget {
       branch: 0,
       title: context.l10n.homeTitle,
       titleWidget: const TanakaCastWordmark(),
-      body: (context, controller) => RefreshIndicator(
+      body: (context, controller) => HapticRefreshIndicator(
         onRefresh: () async {
-          unawaited(AppHaptics.lightImpact());
           try {
             await Future.wait([
               ref.refresh(chartsProvider(null).future),
@@ -410,11 +410,10 @@ class _GenreChips extends StatelessWidget {
         children: [
           for (final genre in <ChartGenre?>[null, ...ChartGenre.values]) ...[
             if (genre != null) const SizedBox(width: Space.sm),
-            FilterChip(
+            HapticFilterChip(
               label: Text(context.l10n.chartCategory(genre?.name ?? 'all')),
               selected: genre == selected,
               onSelected: (_) {
-                unawaited(AppHaptics.selectionClick());
                 onSelected(genre);
               },
             ),

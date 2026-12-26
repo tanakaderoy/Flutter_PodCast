@@ -88,7 +88,7 @@ class _PlayPauseButtonState extends ConsumerState<PlayPauseButton>
             color: iconColor,
           );
     void onPressed() {
-      unawaited(AppHaptics.lightImpact());
+      unawaited(AppHaptics.tap());
       unawaited(ref.read(playerControllerProvider.notifier).toggle());
     }
 

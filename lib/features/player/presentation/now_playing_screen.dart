@@ -23,7 +23,7 @@ import 'package:pod_cast_app/features/player/presentation/play_pause_button.dart
 import 'package:pod_cast_app/features/player/presentation/playback_error.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
-import 'package:pod_cast_app/features/player/presentation/skip_icon.dart';
+import 'package:pod_cast_app/features/player/presentation/skip_button.dart';
 import 'package:pod_cast_app/features/player/presentation/speed_button.dart';
 import 'package:pod_cast_app/features/podcast/presentation/share_button.dart';
 import 'package:pod_cast_app/features/queue/presentation/queue_button.dart';
@@ -752,40 +752,24 @@ class _TransportRow extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
       children: [
-        IconButton(
-          tooltip: context.l10n.playerSkipBackTooltip(playback.skipBackSeconds),
+        SkipButton(
+          forward: false,
+          seconds: playback.skipBackSeconds,
           iconSize: 32,
-          icon: skipIcon(
-            forward: false,
-            seconds: playback.skipBackSeconds,
-            size: 32,
+          onSkip: () => unawaited(
+            controller.seekBy(Duration(seconds: -playback.skipBackSeconds)),
           ),
-          onPressed: () {
-            unawaited(AppHaptics.selectionClick());
-            unawaited(
-              controller.seekBy(Duration(seconds: -playback.skipBackSeconds)),
-            );
-          },
         ),
         SizedBox(width: gap),
         PlayPauseButton(size: playSize, large: true),
         SizedBox(width: gap),
-        IconButton(
-          tooltip: context.l10n.playerSkipForwardTooltip(
-            playback.skipForwardSeconds,
-          ),
+        SkipButton(
+          forward: true,
+          seconds: playback.skipForwardSeconds,
           iconSize: 32,
-          icon: skipIcon(
-            forward: true,
-            seconds: playback.skipForwardSeconds,
-            size: 32,
+          onSkip: () => unawaited(
+            controller.seekBy(Duration(seconds: playback.skipForwardSeconds)),
           ),
-          onPressed: () {
-            unawaited(AppHaptics.selectionClick());
-            unawaited(
-              controller.seekBy(Duration(seconds: playback.skipForwardSeconds)),
-            );
-          },
         ),
       ],
     );
@@ -935,7 +919,7 @@ class _ScrubberState extends ConsumerState<_Scrubber> {
                     onChangeStart: totalMs <= 0
                         ? null
                         : (v) {
-                            unawaited(AppHaptics.selectionClick());
+                            unawaited(AppHaptics.tick());
                             _dragChapter = chapters?.chapterAt(
                               Duration(milliseconds: v.round()),
                               tocOnly: true,
@@ -951,7 +935,7 @@ class _ScrubberState extends ConsumerState<_Scrubber> {
                             );
                             if (chapter != _dragChapter) {
                               _dragChapter = chapter;
-                              unawaited(AppHaptics.selectionClick());
+                              unawaited(AppHaptics.tick());
                             }
                             setState(() => _dragValue = v);
                           },

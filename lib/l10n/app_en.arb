@@ -1399,7 +1399,7 @@
   "@settingsHapticFeedbackTitle": {
     "description": "Toggle to enable or disable haptic feedback."
   },
-  "settingsHapticFeedbackSubtitle": "Subtle vibrations for controls and actions",
+  "settingsHapticFeedbackSubtitle": "Also needs touch vibration turned on in system settings",
   "@settingsHapticFeedbackSubtitle": {
     "description": "Subtitle explaining haptic feedback."
   },

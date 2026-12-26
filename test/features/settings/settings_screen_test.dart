@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
@@ -256,6 +257,40 @@ void main() {
     },
   );
 
+  for (final fails in [false, true]) {
+    test('a refresh switches the skip controls off and on again'
+        '${fails ? ', even if sending fails' : ''}', () async {
+      var sent = 0;
+      final handler = PodcastAudioHandler(
+        progressStore: FakeProgressStore(),
+        skipForward: () => const Duration(seconds: 30),
+        skipBack: () => const Duration(seconds: 10),
+        sendSkipIntervals: () async {
+          sent++;
+          if (fails) throw StateError('no platform');
+        },
+        player: _SeekRecordingPlayer(),
+      );
+      addTearDown(handler.dispose);
+      handler.refreshControls();
+      await pumpEventQueue();
+
+      final published = <List<MediaAction>>[];
+      final sub = handler.playbackState
+          .skip(1)
+          .listen((s) => published.add([for (final c in s.controls) c.action]));
+      addTearDown(sub.cancel);
+      handler.refreshControls();
+      await pumpEventQueue();
+
+      expect(sent, 2);
+      expect(published, [
+        [MediaAction.play],
+        [MediaAction.rewind, MediaAction.play, MediaAction.fastForward],
+      ]);
+    });
+  }
+
   testWidgets('notification skip labels follow the chosen intervals', (
     tester,
   ) async {
@@ -313,6 +348,26 @@ void main() {
       expect(find.byTooltip('Skip forward 45 seconds'), findsWidgets);
     },
   );
+
+  testWidgets('the continuous playback switch persists', (tester) async {
+    final store = InMemoryKeyValueStore(onboardingDone: true);
+    final c = await pumpApp(
+      tester,
+      initialLocation: '/settings',
+      store: store,
+      overrides: [
+        wallpaperColorsSupportedProvider.overrideWith((_) async => false),
+      ],
+    );
+    await settle(tester);
+
+    await _scrollTo(tester, find.text('Continuous playback'));
+    await tester.tap(find.text('Continuous playback'));
+    await settle(tester);
+
+    expect(c.read(playbackSettingsProvider).continuousPlayback, isFalse);
+    expect(store.getBool('continuous_playback'), isFalse);
+  });
 
   testWidgets('default speed sheet presets and slider clamping', (
     tester,

@@ -8,6 +8,7 @@ import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/speed_sheet.dart';
+import 'package:pod_cast_app/ui/components/haptic_controls.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 /// Localized compact label for a [KeepLatestSetting] (`All`, `3 episodes`, ...).
@@ -62,11 +63,10 @@ class _GlobalKeepLatestSheet extends ConsumerWidget {
                 ),
               ),
             ),
-            RadioGroup<int>(
+            HapticRadioGroup<int>(
               groupValue: selectedCode,
               onChanged: (value) {
                 if (value == null) return;
-                unawaited(AppHaptics.selectionClick());
                 final next = value <= 0
                     ? const KeepLatestSetting.all()
                     : KeepLatestSetting.count(value);
@@ -189,11 +189,10 @@ class _PodcastDownloadSettingsSheet extends ConsumerWidget {
                 ),
               ),
             ),
-            RadioGroup<_AutoDownloadChoice>(
+            HapticRadioGroup<_AutoDownloadChoice>(
               groupValue: autoChoice,
               onChanged: (choice) {
                 if (choice == null) return;
-                unawaited(AppHaptics.selectionClick());
                 final value = switch (choice) {
                   _AutoDownloadChoice.useDefault => null,
                   _AutoDownloadChoice.alwaysOn => true,
@@ -243,11 +242,10 @@ class _PodcastDownloadSettingsSheet extends ConsumerWidget {
                 ),
               ),
             ),
-            RadioGroup<int>(
+            HapticRadioGroup<int>(
               groupValue: keepCode,
               onChanged: (code) {
                 if (code == null) return;
-                unawaited(AppHaptics.selectionClick());
                 final KeepLatestSetting? value = switch (code) {
                   -1 => null,
                   <= 0 => const KeepLatestSetting.all(),

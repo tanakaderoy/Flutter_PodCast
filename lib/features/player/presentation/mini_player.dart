@@ -13,7 +13,7 @@ import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/presentation/play_pause_button.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
-import 'package:pod_cast_app/features/player/presentation/skip_icon.dart';
+import 'package:pod_cast_app/features/player/presentation/skip_button.dart';
 
 /// Side of the mini-player's artwork thumbnail.
 const miniPlayerArtworkSize = 48.0;
@@ -60,7 +60,7 @@ class MiniPlayer extends ConsumerWidget {
       hint: l10n.playerMiniHint,
       customSemanticsActions: {
         CustomSemanticsAction(label: l10n.playerPlayPauseAction): () {
-          unawaited(AppHaptics.lightImpact());
+          unawaited(AppHaptics.tap());
           unawaited(ref.read(playerControllerProvider.notifier).toggle());
         },
       },
@@ -117,19 +117,19 @@ class MiniPlayer extends ConsumerWidget {
                         ),
                       ),
                       if (showSkip && showSkipBack)
-                        IconButton(
-                          tooltip: l10n.playerSkipBackTooltip(skipBack),
-                          icon: skipIcon(forward: false, seconds: skipBack),
-                          onPressed: () => ref
+                        SkipButton(
+                          forward: false,
+                          seconds: skipBack,
+                          onSkip: () => ref
                               .read(playerControllerProvider.notifier)
                               .seekBy(Duration(seconds: -skipBack)),
                         ),
                       const PlayPauseButton(size: 48),
                       if (showSkip)
-                        IconButton(
-                          tooltip: l10n.playerSkipForwardTooltip(skip),
-                          icon: skipIcon(forward: true, seconds: skip),
-                          onPressed: () => ref
+                        SkipButton(
+                          forward: true,
+                          seconds: skip,
+                          onSkip: () => ref
                               .read(playerControllerProvider.notifier)
                               .seekBy(Duration(seconds: skip)),
                         ),

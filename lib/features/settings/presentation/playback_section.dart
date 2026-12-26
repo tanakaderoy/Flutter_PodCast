@@ -13,6 +13,7 @@ import 'package:pod_cast_app/features/player/presentation/speed_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/speed_sheet.dart';
 import 'package:pod_cast_app/features/settings/presentation/format_playback_speed.dart';
 import 'package:pod_cast_app/features/settings/presentation/settings_section_card.dart';
+import 'package:pod_cast_app/ui/components/haptic_controls.dart';
 
 /// Skip intervals, default playback speed, skip silence and volume boost.
 ///
@@ -79,13 +80,12 @@ class PlaybackSection extends ConsumerWidget {
           const VolumeBoostSwitch(),
         ],
         // #11 extends playback with resume rewind and sleep timer defaults.
-        SwitchListTile(
+        HapticSwitchListTile(
           secondary: const Icon(Icons.queue_music_rounded),
           title: Text(l10n.settingsContinuousPlaybackTitle),
           subtitle: Text(l10n.settingsContinuousPlaybackSubtitle),
           value: playback.continuousPlayback,
           onChanged: (value) {
-            unawaited(AppHaptics.selectionClick());
             unawaited(controller.setContinuousPlayback(value));
           },
         ),
@@ -147,11 +147,10 @@ Future<void> _showSkipSheet(
                 child: Text(title, style: sheetContext.text.titleLarge),
               ),
             ),
-            RadioGroup<int>(
+            HapticRadioGroup<int>(
               groupValue: selected,
               onChanged: (value) {
                 if (value == null) return;
-                unawaited(AppHaptics.selectionClick());
                 unawaited(onSelected(value));
                 Navigator.of(sheetContext).pop();
               },

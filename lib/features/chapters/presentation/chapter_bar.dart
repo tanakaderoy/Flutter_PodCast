@@ -108,7 +108,7 @@ class _Controls extends ConsumerWidget {
         !startsWithin(chapter, ref.read(playingDurationProvider))) {
       return;
     }
-    unawaited(AppHaptics.selectionClick());
+    unawaited(AppHaptics.tick());
     unawaited(
       ref.read(playerControllerProvider.notifier).seekTo(chapter.start),
     );

@@ -4,7 +4,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:cloud_firestore/cloud_firestore.dart' hide Transaction;
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:just_audio/just_audio.dart';
@@ -29,6 +29,7 @@ import 'package:pod_cast_app/features/inbox/data/app_refresh_port.dart';
 import 'package:pod_cast_app/features/inbox/data/background_refresh.dart';
 import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
 import 'package:pod_cast_app/features/player/data/podcast_audio_handler.dart';
+import 'package:pod_cast_app/features/player/data/skip_intervals.dart';
 import 'package:pod_cast_app/features/player/data/sqflite_progress_store.dart';
 import 'package:pod_cast_app/features/player/data/sqflite_show_speed_store.dart';
 import 'package:pod_cast_app/features/player/domain/playback_speed.dart';
@@ -142,6 +143,9 @@ Future<PodcastAudioHandler> _initAudio(
       progressStore: store,
       localFiles: downloads.localFile,
       queue: queue,
+      sendSkipIntervals: defaultTargetPlatform == TargetPlatform.iOS
+          ? () => sendSkipIntervals(prefs)
+          : null,
       continuousPlayback: () => prefs.continuousPlayback,
       skipNextLabel: () => deviceL10n().playerNextEpisode,
       skipForward: () => Duration(seconds: prefs.skipForwardSeconds),
@@ -167,9 +171,8 @@ Future<PodcastAudioHandler> _initAudio(
         androidNotificationIcon: 'drawable/ic_stat_podcast',
         androidNotificationOngoing: true,
         androidStopForegroundOnPause: true,
-        // Fixed for the life of the process: the iOS lock screen shows these
-        // numbers, so a changed setting appears there after a restart (the
-        // skip itself already uses the new value).
+        // The iOS lock screen shows these numbers; a changed setting is sent
+        // again by [sendSkipIntervals].
         fastForwardInterval: Duration(seconds: prefs.skipForwardSeconds),
         rewindInterval: Duration(seconds: prefs.skipBackSeconds),
       ),

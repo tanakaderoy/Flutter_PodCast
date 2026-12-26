@@ -163,8 +163,8 @@ class _QueueBody extends ConsumerWidget {
       header: header,
       itemCount: items.length,
       proxyDecorator: _proxy,
-      onReorderStart: (_) => unawaited(AppHaptics.mediumImpact()),
-      onReorderEnd: (_) => unawaited(AppHaptics.lightImpact()),
+      onReorderStart: (_) => unawaited(AppHaptics.lift()),
+      onReorderEnd: (_) => unawaited(AppHaptics.drop()),
       onReorderItem: (from, to) => _move(ref, ids, from, to),
       itemBuilder: (context, i) =>
           _QueueRow(key: ValueKey(ids[i]), item: items[i], index: i, ids: ids),
@@ -333,7 +333,7 @@ class _QueueRow extends ConsumerWidget {
       key: ValueKey('dismiss-${episode.id}'),
       direction: DismissDirection.endToStart,
       onDismissed: (_) {
-        unawaited(AppHaptics.lightImpact());
+        unawaited(AppHaptics.destructive());
         unawaited(_remove(context, ref));
       },
       background: ColoredBox(

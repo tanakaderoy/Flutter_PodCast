@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/core/haptics/app_haptics.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
@@ -15,6 +18,7 @@ Future<void> togglePlayback(
   String episodeId, {
   bool openPlayer = false,
 }) async {
+  unawaited(AppHaptics.tap());
   final messenger = ScaffoldMessenger.of(context);
   final accessible = MediaQuery.accessibleNavigationOf(context);
   final bottomOffset = AppSnackBarScope.readBottomOffset(context);

@@ -6,6 +6,7 @@ import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
+import 'package:pod_cast_app/ui/components/haptic_controls.dart';
 
 /// Artwork + title + author, no card background (DESIGN_SYSTEM 8.2).
 class PodcastCard extends StatelessWidget {
@@ -137,7 +138,7 @@ class PodcastCard extends StatelessWidget {
       },
       child: SizedBox(
         width: width,
-        child: InkWell(
+        child: HapticInkWell(
           onTap: onTap,
           onLongPress: onLongPress,
           borderRadius: BorderRadius.circular(Radii.md),
