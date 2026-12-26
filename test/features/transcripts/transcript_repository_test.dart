@@ -1,0 +1,163 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pod_cast_app/features/transcripts/data/file_transcript_repository.dart';
+import 'package:pod_cast_app/features/transcripts/domain/transcript_repository.dart';
+import 'package:podcast_core/podcast_core.dart';
+
+Transcript _transcript(String text) => Transcript(
+  format: TranscriptFormat.vtt,
+  cues: [
+    TranscriptCue(
+      start: const Duration(seconds: 1),
+      end: const Duration(seconds: 2),
+      text: text,
+      speaker: 'Ada',
+    ),
+  ],
+);
+
+class _Api implements TranscriptApi {
+  Result<Transcript> result = Ok(_transcript('first'));
+  int calls = 0;
+
+  @override
+  Future<Result<Transcript>> fetchPreferred(
+    List<TranscriptRef> refs, {
+    String? preferredLanguage,
+  }) async {
+    calls++;
+    return result;
+  }
+}
+
+TranscriptSource _source({
+  String id = 'e',
+  String url = 'https://feeds.test/1.vtt',
+}) => TranscriptSource(
+  episodeId: id,
+  refs: [TranscriptRef(url: url, type: 'text/vtt')],
+);
+
+void main() {
+  late Directory dir;
+  late _Api api;
+  late DateTime now;
+  late FileTranscriptRepository repo;
+
+  setUp(() async {
+    dir = await Directory.systemTemp.createTemp('transcripts');
+    api = _Api();
+    now = DateTime.utc(2026);
+    repo = FileTranscriptRepository(
+      api,
+      clock: () => now,
+      directory: () async => dir,
+    );
+  });
+
+  tearDown(() => dir.delete(recursive: true));
+
+  Future<List<Result<Transcript>>> load([TranscriptSource? source]) =>
+      repo.transcript(source ?? _source()).toList();
+
+  test('a saved copy is read back without fetching again', () async {
+    final first = await load();
+    final second = await load();
+
+    expect(first.single.valueOrNull, _transcript('first'));
+    expect(second.single.valueOrNull, _transcript('first'));
+    expect(api.calls, 1);
+  });
+
+  test('an old copy comes at once, then the new one', () async {
+    await load();
+    now = now.add(const Duration(days: 2));
+    api.result = Ok(_transcript('second'));
+
+    final results = await load();
+
+    expect(
+      [for (final r in results) r.valueOrNull?.cues.single.text],
+      ['first', 'second'],
+    );
+  });
+
+  test('a changed file address is fetched again', () async {
+    await load();
+    api.result = Ok(_transcript('second'));
+
+    final results = await load(_source(url: 'https://feeds.test/2.vtt'));
+
+    expect(results.last.valueOrNull, _transcript('second'));
+    expect(api.calls, 2);
+  });
+
+  test('offline, the saved copy stays', () async {
+    await load();
+    now = now.add(const Duration(days: 2));
+    api.result = const Err(ParseFailure('offline'));
+
+    final results = await load();
+
+    expect(results.single.valueOrNull, _transcript('first'));
+  });
+
+  test('a failure with nothing saved is reported', () async {
+    api.result = const Err(ParseFailure('bad'));
+
+    expect((await load()).single, isA<Err<Transcript>>());
+  });
+
+  test('saving for offline fetches once', () async {
+    await repo.saveForOffline(_source());
+    await repo.saveForOffline(_source());
+    api.result = const Err(ParseFailure('offline'));
+
+    expect((await load()).single.valueOrNull, _transcript('first'));
+    expect(api.calls, 1);
+  });
+
+  test('a damaged file is fetched again', () async {
+    await load();
+    await dir.list().forEach((f) => (f as File).writeAsStringSync('{'));
+
+    expect((await load()).single.valueOrNull, _transcript('first'));
+    expect(api.calls, 2);
+  });
+
+  test('the oldest copies go when the files outgrow the limit', () async {
+    repo = FileTranscriptRepository(
+      api,
+      clock: () => now,
+      directory: () async => dir,
+      maxTotalBytes: 1,
+    );
+    await load(_source(id: 'a'));
+    await load(_source(id: 'b'));
+
+    expect(await dir.list().length, 1);
+    await load(_source(id: 'b'));
+    expect(api.calls, 2);
+  });
+
+  test('only readable https files make a source', () {
+    Episode episode(String url, String type) => Episode(
+      id: 'e',
+      feedUrl: 'f',
+      title: 't',
+      audioUrl: 'https://cdn.test/1.mp3',
+      transcripts: [TranscriptRef(url: url, type: type)],
+    );
+
+    expect(TranscriptSource.of(episode('file:///x.vtt', 'text/vtt')), isNull);
+    expect(
+      TranscriptSource.of(episode('https://a.test/x', 'image/png')),
+      isNull,
+    );
+    expect(
+      TranscriptSource.of(episode('https://a.test/x', 'text/vtt')),
+      isNotNull,
+    );
+  });
+}
