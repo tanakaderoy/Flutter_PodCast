@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:pod_cast_app/core/database/table_change_bus.dart';
+import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
 import 'package:pod_cast_app/features/inbox/domain/inbox_repository.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_mappers.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
@@ -19,12 +20,30 @@ final class SqfliteInboxRepository implements InboxRepository {
   final DateTime Function() _clock;
 
   @override
-  Stream<List<InboxItem>> watch({required int limit}) => _bus
-      .watch(const {'podcasts', 'episodes', 'episode_state'}, () async {
-        // No content_html: show notes are large and the list has no use
-        // for them.
-        final rows = await _db.rawQuery(
-          '''
+  Stream<List<InboxItem>> watch({
+    required int limit,
+    InboxFilter filter = InboxFilter.all,
+  }) {
+    final downloaded = filter == InboxFilter.downloaded;
+    final join = downloaded
+        ? 'JOIN downloads d ON d.episode_id = e.id '
+              'AND d.status = ${DownloadStatus.complete.index}'
+        : '';
+    final where = filter == InboxFilter.unplayed
+        ? 'AND IFNULL(s.played, 0) = 0'
+        : '';
+    final tables = {
+      'podcasts',
+      'episodes',
+      'episode_state',
+      if (downloaded) 'downloads',
+    };
+    return _bus
+        .watch(tables, () async {
+          // No content_html: show notes are large and the list has no use
+          // for them.
+          final rows = await _db.rawQuery(
+            '''
 SELECT e.id, e.feed_url, e.guid, e.title, e.description, e.audio_url,
        e.mime_type, e.length_bytes, e.duration_ms, e.published_at,
        e.artwork_url, e.season, e.episode_number, e.link, e.chapters_url,
@@ -36,31 +55,34 @@ SELECT e.id, e.feed_url, e.guid, e.title, e.description, e.audio_url,
 FROM episodes e
 JOIN podcasts p ON p.feed_url = e.feed_url
 LEFT JOIN episode_state s ON s.episode_id = e.id
-WHERE p.subscribed = 1 AND e.inbox_state != $_archived
+$join
+WHERE p.subscribed = 1 AND e.inbox_state != $_archived $where
 ORDER BY e.published_at DESC, e.rowid ASC
 LIMIT ?
 ''',
-          [limit],
-        );
-        return [
-          for (final r in rows)
-            InboxItem(
-              EpisodeWithState(
-                PodcastMappers.episode(r),
-                PodcastMappers.joinedState(r),
+            [limit],
+          );
+          return [
+            for (final r in rows)
+              InboxItem(
+                EpisodeWithState(
+                  PodcastMappers.episode(r),
+                  PodcastMappers.joinedState(r),
+                ),
+                podcastTitle: r['p_title']! as String,
+                artworkUrl:
+                    r['p_artwork_url'] as String? ??
+                    r['artwork_url'] as String?,
+                isNew:
+                    r['inbox_state'] == _new &&
+                    r['s_played'] != 1 &&
+                    r['s_last_played_at'] == null,
               ),
-              podcastTitle: r['p_title']! as String,
-              artworkUrl:
-                  r['p_artwork_url'] as String? ?? r['artwork_url'] as String?,
-              isNew:
-                  r['inbox_state'] == _new &&
-                  r['s_played'] != 1 &&
-                  r['s_last_played_at'] == null,
-            ),
-        ];
-      })
-      // Progress of other shows re-runs the query without changing the list.
-      .distinct(listEquals);
+          ];
+        })
+        // Progress of other shows re-runs the query without changing the list.
+        .distinct(listEquals);
+  }
 
   @override
   Stream<int> watchNewCount() =>
