@@ -11,13 +11,13 @@ import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
+import 'package:pod_cast_app/features/chapters/presentation/chapter_artwork.dart';
 import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/presentation/mini_player.dart';
 import 'package:pod_cast_app/features/player/presentation/now_playing_screen.dart';
 import 'package:pod_cast_app/features/player/presentation/playback_error.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
-import 'package:pod_cast_app/ui/components/artwork_image.dart';
 
 /// Key of the player panel surface (tests measure its geometry).
 const playerPanelKey = ValueKey('player-panel');
@@ -709,7 +709,7 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
                   child: IgnorePointer(
                     child: FittedBox(
                       fit: BoxFit.fill,
-                      child: ArtworkImage(
+                      child: ChapterArtwork(
                         url: now.artworkUrl,
                         size: artBase,
                         radius: artRadius / artScale,

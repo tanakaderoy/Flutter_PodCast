@@ -12,6 +12,10 @@ import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/theme/typography.dart';
 import 'package:pod_cast_app/core/utils/format_duration.dart';
+import 'package:pod_cast_app/features/chapters/presentation/chapter_artwork.dart';
+import 'package:pod_cast_app/features/chapters/presentation/chapter_bar.dart';
+import 'package:pod_cast_app/features/chapters/presentation/chapter_providers.dart';
+import 'package:pod_cast_app/features/chapters/presentation/chapter_ticks.dart';
 import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/presentation/now_playing_notes.dart';
 import 'package:pod_cast_app/features/player/presentation/play_pause_button.dart';
@@ -21,7 +25,6 @@ import 'package:pod_cast_app/features/player/presentation/player_providers.dart'
 import 'package:pod_cast_app/features/player/presentation/skip_icon.dart';
 import 'package:pod_cast_app/features/podcast/presentation/share_button.dart';
 import 'package:pod_cast_app/features/queue/presentation/queue_button.dart';
-import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 import 'package:podcast_core/podcast_core.dart';
 
@@ -192,7 +195,7 @@ class _Artwork extends StatelessWidget {
       maintainAnimation: true,
       maintainState: true,
       child: RepaintBoundary(
-        child: ArtworkImage(
+        child: ChapterArtwork(
           url: now.artworkUrl,
           size: size,
           radius: Radii.xl,
@@ -332,6 +335,7 @@ class _PortraitBody extends StatelessWidget {
         children: [
           _Artwork(now: now, size: _portraitArtSize(body), show: showArtwork),
           const SizedBox(height: Space.xl),
+          const ChapterBar(padding: EdgeInsets.only(bottom: Space.sm)),
           _ShowLink(now: now, titleMaxLines: 3),
           const SizedBox(height: Space.xl),
           const _ScrubberOrError(),
@@ -389,6 +393,7 @@ class _LandscapeBody extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  const ChapterBar(),
                   _ShowLink(now: now, titleMaxLines: 2, subtitleMaxLines: 1),
                   SizedBox(height: veryShort ? Space.xs : Space.md),
                   const _ScrubberOrError(),
@@ -517,6 +522,9 @@ class _ScrubberState extends ConsumerState<_Scrubber> {
 
   double? _dragValue;
 
+  /// The chapter under the thumb while dragging, to tick when it changes.
+  Chapter? _dragChapter;
+
   Duration _clampDuration(Duration value, Duration max) {
     if (value < Duration.zero) return Duration.zero;
     if (value > max) return max;
@@ -545,6 +553,8 @@ class _ScrubberState extends ConsumerState<_Scrubber> {
         ? Duration.zero
         : duration - shown;
     final enabled = totalMs > 0 && duration != null;
+    final chapters = ref.watch(nowPlayingChapterListProvider);
+    final sliderTheme = SliderTheme.of(context);
     final labelStyle = context.text.labelMedium?.copyWith(
       fontFeatures: tabular,
       color: context.colors.onSurfaceVariant,
@@ -599,28 +609,58 @@ class _ScrubberState extends ConsumerState<_Scrubber> {
                     )
                   : null,
               child: ExcludeSemantics(
-                child: Slider(
-                  value: totalMs <= 0 ? 0 : clampedMs,
-                  max: totalMs <= 0 ? 1 : totalMs,
-                  onChangeStart: totalMs <= 0
-                      ? null
-                      : (v) {
-                          unawaited(AppHaptics.selectionClick());
-                          setState(() => _dragValue = v);
-                        },
-                  onChanged: totalMs <= 0
-                      ? null
-                      : (v) => setState(() => _dragValue = v),
-                  onChangeEnd: totalMs <= 0
-                      ? null
-                      : (v) {
-                          setState(() => _dragValue = null);
-                          unawaited(
-                            ref
-                                .read(playerControllerProvider.notifier)
-                                .seekTo(Duration(milliseconds: v.round())),
-                          );
-                        },
+                child: SliderTheme(
+                  data: chapters == null || totalMs <= 0
+                      ? sliderTheme
+                      : sliderTheme.copyWith(
+                          trackShape: ChapterTickTrackShape(
+                            base:
+                                sliderTheme.trackShape ??
+                                const RoundedRectSliderTrackShape(),
+                            fractions: [
+                              for (final c in chapters.tocChapters)
+                                c.start.inMilliseconds / totalMs,
+                            ],
+                            color: context.colors.surface,
+                          ),
+                        ),
+                  child: Slider(
+                    value: totalMs <= 0 ? 0 : clampedMs,
+                    max: totalMs <= 0 ? 1 : totalMs,
+                    onChangeStart: totalMs <= 0
+                        ? null
+                        : (v) {
+                            unawaited(AppHaptics.selectionClick());
+                            _dragChapter = chapters?.chapterAt(
+                              Duration(milliseconds: v.round()),
+                              tocOnly: true,
+                            );
+                            setState(() => _dragValue = v);
+                          },
+                    onChanged: totalMs <= 0
+                        ? null
+                        : (v) {
+                            final chapter = chapters?.chapterAt(
+                              Duration(milliseconds: v.round()),
+                              tocOnly: true,
+                            );
+                            if (chapter != _dragChapter) {
+                              _dragChapter = chapter;
+                              unawaited(AppHaptics.selectionClick());
+                            }
+                            setState(() => _dragValue = v);
+                          },
+                    onChangeEnd: totalMs <= 0
+                        ? null
+                        : (v) {
+                            setState(() => _dragValue = null);
+                            unawaited(
+                              ref
+                                  .read(playerControllerProvider.notifier)
+                                  .seekTo(Duration(milliseconds: v.round())),
+                            );
+                          },
+                  ),
                 ),
               ),
             ),
