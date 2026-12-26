@@ -1,6 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pod_cast_app/core/database/app_database.dart';
-import 'package:pod_cast_app/core/database/migrations.dart';
 import 'package:pod_cast_app/core/database/table_change_bus.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -28,34 +29,67 @@ void main() {
         'episodes_pub',
         'downloads_task',
         'downloads_status',
+        'episode_chapters',
         'sync_base',
         'sync_cursors',
       ]),
     );
-    expect(await db.getVersion(), kSchemaVersion);
+    expect(await db.getVersion(), 5);
   });
 
-  test('upgrading a v3 database adds the sync tables and keeps data', () async {
-    sqfliteFfiInit();
-    final old = await databaseFactoryFfiNoIsolate.openDatabase(
-      inMemoryDatabasePath,
-      options: OpenDatabaseOptions(
-        version: 3,
-        singleInstance: false,
-        onCreate: (d, v) => AppDatabase.migrate(d, 0, v),
-      ),
-    );
-    addTearDown(old.close);
-    await old.insert('podcasts', {
-      'feed_url': 'https://a.test/f',
-      'title': 'Show',
-      'subscribed': 1,
+  for (final from in [3, 4]) {
+    test('upgrading a v$from database to 5 adds what is missing and keeps '
+        'data', () async {
+      sqfliteFfiInit();
+      final dir = await Directory.systemTemp.createTemp('podcast_db');
+      addTearDown(() => dir.delete(recursive: true));
+      final path = '${dir.path}/podcasts.db';
+      final factory = databaseFactoryFfiNoIsolate;
+      final old = await AppDatabase.open(
+        factory: factory,
+        path: path,
+        version: from,
+      );
+      await old.insert('podcasts', {
+        'feed_url': 'https://a.test/f',
+        'title': 'Show',
+        'subscribed': 1,
+      });
+      await old.insert('episodes', {
+        'id': 'e',
+        'feed_url': 'https://a.test/f',
+        'title': 'Episode',
+        'audio_url': 'https://a.test/e.mp3',
+        'first_seen_at': 0,
+      });
+      await old.insert('episode_state', {
+        'episode_id': 'e',
+        'feed_url': 'https://a.test/f',
+        'position_ms': 60000,
+        'updated_at': 1,
+      });
+      final chapters = {
+        'episode_id': 'e',
+        'url': 'https://a.test/c.json',
+        'chapters': '[]',
+        'fetched_at': 1,
+      };
+      if (from == 4) await old.insert('episode_chapters', chapters);
+      await old.close();
+
+      final db = await AppDatabase.open(factory: factory, path: path);
+      addTearDown(db.close);
+      expect(await db.getVersion(), 5);
+      expect((await db.query('podcasts')).single['subscribed'], 1);
+      expect((await db.query('episode_state')).single['position_ms'], 60000);
+      expect(
+        await db.query('episode_chapters'),
+        from == 4 ? [chapters] : isEmpty,
+      );
+      expect(await db.query('sync_base'), isEmpty);
+      expect(await db.query('sync_cursors'), isEmpty);
     });
-    await AppDatabase.migrate(old, 3, kSchemaVersion);
-    expect(await old.query('sync_base'), isEmpty);
-    expect(await old.query('sync_cursors'), isEmpty);
-    expect((await old.query('podcasts')).single['subscribed'], 1);
-  });
+  }
 
   test(
     'upgrading a v1 database keeps downloads and adds the indexes',

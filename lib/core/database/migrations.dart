@@ -114,7 +114,20 @@ CREATE TABLE downloads (
     ],
   ),
   Migration(toVersion: 3, run: canonicalizeFeedUrls),
-  // 4 is chapters (#16).
+  Migration(
+    toVersion: 4,
+    statements: [
+      // Chapters (#16): the parsed chapter file, as a JSON list.
+      '''
+CREATE TABLE IF NOT EXISTS episode_chapters (
+  episode_id TEXT PRIMARY KEY REFERENCES episodes(id) ON DELETE CASCADE,
+  url TEXT NOT NULL,
+  chapters TEXT NOT NULL,
+  fetched_at INTEGER NOT NULL
+)
+''',
+    ],
+  ),
   Migration(
     toVersion: 5,
     statements: [

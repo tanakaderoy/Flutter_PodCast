@@ -238,16 +238,6 @@ CREATE TABLE episode_state (
   last_played_at INTEGER,
   updated_at INTEGER NOT NULL           -- LWW clock for sync
 );
-CREATE TABLE sync_base (                -- version of each record last seen in the cloud (section 9)
-  uid TEXT NOT NULL, kind INTEGER NOT NULL, record_id TEXT NOT NULL,
-  updated_at INTEGER NOT NULL,
-  PRIMARY KEY (uid, kind, record_id)
-) WITHOUT ROWID;
-CREATE TABLE sync_cursors (             -- server time up to which cloud changes were merged
-  uid TEXT NOT NULL, kind INTEGER NOT NULL, pulled_at INTEGER NOT NULL,
-  reached_at INTEGER NOT NULL, verify_from INTEGER,
-  PRIMARY KEY (uid, kind)
-) WITHOUT ROWID;
 CREATE TABLE queue_entries (
   episode_id TEXT PRIMARY KEY REFERENCES episodes(id) ON DELETE CASCADE,
   sort_key REAL NOT NULL,               -- fractional ordering: insert between = (a+b)/2
@@ -264,6 +254,10 @@ CREATE TABLE downloads (
   updated_at INTEGER NOT NULL
 );
 ```
+
+Later versions: 2 adds download indexes, 3 rewrites feed URLs to their canonical form, 4 adds
+`episode_chapters` (#16: `episode_id`, `url`, `chapters` JSON, `fetched_at`; cascades with the episode), and 5 adds
+`sync_base` and `sync_cursors` for cloud sync (#19, section 9.4).
 
 All PM tables exist from v1 so the M1/M2 tickets don't each need a migration. Further changes go in
 `migrations.dart` as `Migration(toVersion: n, statements: [...])`; `onUpgrade` runs every migration with
