@@ -34,6 +34,7 @@ class PodcastAudioHandler extends BaseAudioHandler
     this._skipNextLabel,
     this._localFiles,
     this._queue,
+    this._sendSkipIntervals,
     bool Function()? continuousPlayback,
     DateTime Function()? clock,
     AudioPlayer? player,
@@ -78,6 +79,9 @@ class PodcastAudioHandler extends BaseAudioHandler
   final String Function(int seconds)? _skipForwardLabel;
   final String Function(int seconds)? _skipBackLabel;
   final String? Function()? _skipNextLabel;
+
+  /// Set where the OS keeps its own copy of the skip intervals (iOS).
+  final Future<void> Function()? _sendSkipIntervals;
   final LocalFileResolver? _localFiles;
 
   /// Up next (#7). The database drives the order; this only follows it.
@@ -440,7 +444,32 @@ class PodcastAudioHandler extends BaseAudioHandler
   Future<void> rewind() => seekBy(-_skipBack());
 
   @override
-  void refreshControls() => _onEvent(null);
+  void refreshControls() {
+    final send = _sendSkipIntervals;
+    if (send == null) return _publish();
+    unawaited(_resendSkipControls(send));
+  }
+
+  Future<void> _resendSkipControls(Future<void> Function() send) async {
+    try {
+      await send();
+    } on Object catch (e) {
+      _log.warning('Sending the skip intervals failed', e);
+    }
+    if (_snapshots.isClosed) return;
+    // iOS reads an interval only when its skip command is switched on, so
+    // switch both off and publish them again.
+    const skips = {MediaAction.rewind, MediaAction.fastForward};
+    playbackState.add(
+      playbackState.value.copyWith(
+        controls: [
+          for (final c in playbackState.value.controls)
+            if (!skips.contains(c.action)) c,
+        ],
+      ),
+    );
+    _publish();
+  }
 
   @override
   Future<void> setSpeed(double speed) => _player.setSpeed(speed);
