@@ -7,11 +7,15 @@ import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/theme/app_theme.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:pod_cast_app/features/account/data/auth_providers.dart';
 import 'package:pod_cast_app/features/inbox/data/feed_refresh_controller.dart';
 import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/settings/data/settings_providers.dart';
+import 'package:pod_cast_app/features/sync/data/sync_providers.dart';
+import 'package:pod_cast_app/features/sync/domain/sync_repository.dart';
+import 'package:pod_cast_app/features/sync/presentation/account_switch_dialog.dart';
 import 'package:pod_cast_app/features/transcripts/data/transcript_providers.dart';
 
 /// App root: theme (brand or wallpaper colors), router.
@@ -26,6 +30,7 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
     with WidgetsBindingObserver {
   late final AppLifecycleListener _lifecycle;
   late final StreamSubscription<void> _notificationTaps;
+  bool _confirming = false;
 
   @override
   void initState() {
@@ -60,6 +65,12 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
       (_, speed) => unawaited(ref.read(playbackEngineProvider).setSpeed(speed)),
       fireImmediately: true,
     );
+    ref.listenManual(syncStatusProvider.select((s) => s.value?.phase), (
+      _,
+      phase,
+    ) {
+      if (phase == SyncPhase.confirmAccount) unawaited(_confirmAccount());
+    }, fireImmediately: true);
     ref.listenManual(
       playbackSettingsProvider.select(
         (s) => (s.skipBackSeconds, s.skipForwardSeconds),
@@ -71,6 +82,44 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
   @override
   void didChangeAccessibilityFeatures() {
     if (mounted) setState(() {});
+  }
+
+  /// Asks before combining this device's library with another account's.
+  Future<void> _confirmAccount() async {
+    if (_confirming) return;
+    _confirming = true;
+    try {
+      while (mounted &&
+          ref.read(syncStatusProvider).value?.phase ==
+              SyncPhase.confirmAccount) {
+        // Signing in may be about to leave the screen it was done on.
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted) return;
+        // Null if the screen below went away: ask again.
+        switch (await _askAboutAccount()) {
+          case true:
+            await ref.read(syncRepositoryProvider).confirmAccount();
+          case false:
+            await ref.read(authRepositoryProvider).signOut();
+          case null:
+            continue;
+        }
+        return;
+      }
+    } finally {
+      _confirming = false;
+    }
+  }
+
+  Future<bool?> _askAboutAccount() async {
+    final context = ref
+        .read(routerProvider)
+        .routerDelegate
+        .navigatorKey
+        .currentContext;
+    if (context == null) return null;
+    final email = ref.read(authStateProvider).value?.email;
+    return showAccountSwitchDialog(context, email: email);
   }
 
   Future<void> _refreshIfStale() async {
@@ -94,6 +143,8 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
   Widget build(BuildContext context) {
     // Restores the last episode (paused) on launch.
     ref.watch(playerControllerProvider);
+    // Syncs signed-in users' libraries for as long as the app runs.
+    ref.watch(syncRepositoryProvider);
     // Keeps AppHaptics.enabled synced with stored preference.
     ref.watch(appBehaviorSettingsProvider);
     // Saves the transcripts of downloaded episodes for offline reading.

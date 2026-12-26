@@ -18,7 +18,7 @@ final class Migration {
 }
 
 /// Latest schema version.
-const kSchemaVersion = 4;
+const kSchemaVersion = 5;
 
 const migrations = <Migration>[
   Migration(
@@ -125,6 +125,34 @@ CREATE TABLE IF NOT EXISTS episode_chapters (
   chapters TEXT NOT NULL,
   fetched_at INTEGER NOT NULL
 )
+''',
+    ],
+  ),
+  Migration(
+    toVersion: 5,
+    statements: [
+      // Cloud sync (#19): per account and kind, the version (`updated_at`) of
+      // each record last seen in the cloud, and up to when changes were read
+      // (see `PullCursor`). IF NOT EXISTS: a database that went back to a v4
+      // build still has these tables when it is upgraded again.
+      '''
+CREATE TABLE IF NOT EXISTS sync_base (
+  uid TEXT NOT NULL,
+  kind INTEGER NOT NULL,
+  record_id TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (uid, kind, record_id)
+) WITHOUT ROWID
+''',
+      '''
+CREATE TABLE IF NOT EXISTS sync_cursors (
+  uid TEXT NOT NULL,
+  kind INTEGER NOT NULL,
+  pulled_at INTEGER NOT NULL,
+  reached_at INTEGER NOT NULL,
+  verify_from INTEGER,
+  PRIMARY KEY (uid, kind)
+) WITHOUT ROWID
 ''',
     ],
   ),
