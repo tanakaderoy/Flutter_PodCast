@@ -8,14 +8,16 @@ import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/theme/typography.dart';
+import 'package:pod_cast_app/features/player/presentation/audio_effect_switches.dart';
+import 'package:pod_cast_app/features/player/presentation/speed_providers.dart';
+import 'package:pod_cast_app/features/player/presentation/speed_sheet.dart';
 import 'package:pod_cast_app/features/settings/presentation/format_playback_speed.dart';
 import 'package:pod_cast_app/features/settings/presentation/settings_section_card.dart';
 import 'package:pod_cast_app/ui/components/haptic_controls.dart';
 
-/// Skip intervals and default playback speed.
+/// Skip intervals, default playback speed, skip silence and volume boost.
 ///
-/// Tickets #10 (skip silence, volume boost) and #11 (resume rewind, sleep
-/// timer defaults) extend this section.
+/// Ticket #11 (resume rewind, sleep timer defaults) extends this section.
 class PlaybackSection extends ConsumerWidget {
   const PlaybackSection({super.key, this.compact = true});
 
@@ -71,9 +73,12 @@ class PlaybackSection extends ConsumerWidget {
               formatPlaybackSpeed(playback.playbackSpeed),
             ),
           ),
-          onTap: () => unawaited(_showSpeedSheet(context)),
+          onTap: () => unawaited(showSpeedSheet(context)),
         ),
-        // #10 extends playback with skip silence and volume boost toggles.
+        if (ref.watch(audioEffectsSupportedProvider)) ...[
+          const SkipSilenceSwitch(),
+          const VolumeBoostSwitch(),
+        ],
         // #11 extends playback with resume rewind and sleep timer defaults.
         HapticSwitchListTile(
           secondary: const Icon(Icons.queue_music_rounded),
@@ -166,118 +171,3 @@ Future<void> _showSkipSheet(
     );
   },
 );
-
-Future<void> _showSpeedSheet(BuildContext context) =>
-    showModalBottomSheet<void>(
-      context: context,
-      anchorPoint: foldAnchorPoint,
-      isScrollControlled: true,
-      builder: (_) => const _PlaybackSpeedSheet(),
-    );
-
-class _PlaybackSpeedSheet extends ConsumerWidget {
-  const _PlaybackSpeedSheet();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = context.l10n;
-    final speed = ref.watch(playbackSettingsProvider).playbackSpeed;
-    final controller = ref.read(playbackSettingsProvider.notifier);
-    final formatted = l10n.settingsPlaybackSpeedValue(
-      formatPlaybackSpeed(speed),
-    );
-    final divisions = ((kMaxPlaybackSpeed - kMinPlaybackSpeed) / 0.05).round();
-
-    void update(double value) {
-      unawaited(controller.setPlaybackSpeed(value));
-    }
-
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.xl),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      l10n.settingsPlaybackSpeedTitle,
-                      style: context.text.titleLarge,
-                    ),
-                  ),
-                ),
-                if ((speed - 1.0).abs() > 0.001)
-                  TextButton(
-                    onPressed: () {
-                      unawaited(AppHaptics.tap());
-                      update(1.0);
-                    },
-                    child: Text(l10n.settingsResetAction),
-                  ),
-              ],
-            ),
-            const SizedBox(height: Space.md),
-            Center(
-              child: Text(
-                formatted,
-                style: context.text.displaySmall?.copyWith(
-                  color: context.colors.primary,
-                  fontFeatures: tabular,
-                ),
-              ),
-            ),
-            const SizedBox(height: Space.sm),
-            // Merged so that the slider node itself carries the name. No value
-            // bubble (it would be merged into the name); the readout above
-            // already shows the value.
-            MergeSemantics(
-              child: Semantics(
-                label: l10n.settingsPlaybackSpeedSliderLabel,
-                child: Slider(
-                  value: speed.clamp(kMinPlaybackSpeed, kMaxPlaybackSpeed),
-                  min: kMinPlaybackSpeed,
-                  max: kMaxPlaybackSpeed,
-                  divisions: divisions,
-                  semanticFormatterCallback: (value) => l10n
-                      .settingsPlaybackSpeedValue(formatPlaybackSpeed(value)),
-                  onChangeStart: (_) => unawaited(AppHaptics.tick()),
-                  onChanged: update,
-                ),
-              ),
-            ),
-            const SizedBox(height: Space.sm),
-            Wrap(
-              spacing: Space.sm,
-              runSpacing: Space.sm,
-              alignment: WrapAlignment.center,
-              children: [
-                for (final preset in kPlaybackSpeedPresets)
-                  HapticChoiceChip(
-                    label: Text(
-                      l10n.settingsPlaybackSpeedValue(
-                        formatPlaybackSpeed(preset),
-                      ),
-                      style: const TextStyle(fontFeatures: tabular),
-                    ),
-                    selected: (speed - preset).abs() < 0.001,
-                    onSelected: (_) {
-                      update(preset);
-                    },
-                  ),
-              ],
-            ),
-            const SizedBox(height: Space.xl),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(l10n.settingsDoneAction),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}

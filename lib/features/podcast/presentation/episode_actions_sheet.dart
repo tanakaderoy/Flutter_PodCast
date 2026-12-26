@@ -235,8 +235,10 @@ Future<void> showEpisodeActionsSheet(
         if (!context.mounted) return;
         await confirmDeleteDownload(context, ref, episode.id);
       } else if (isDownloading) {
+        unawaited(AppHaptics.tap());
         await downloadManager.cancel(episode.id);
       } else {
+        unawaited(AppHaptics.tap());
         ref.read(userDownloadsProvider).started(episode.id);
         await downloadManager.download(episode);
         snack(

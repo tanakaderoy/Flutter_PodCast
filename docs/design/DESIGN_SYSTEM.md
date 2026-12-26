@@ -403,7 +403,7 @@ The most important component. It is used in Podcast detail, Inbox, Downloads, Hi
 ### 8.10 Bottom sheets (`showModalBottomSheet`)
 - `surfaceContainerLow`, top radius 28, drag handle shown, `useSafeArea: true`, max width 640 centered. Title `titleMedium` at the top-left. Content scrolls when tall (`isScrollControlled: true` + `DraggableScrollableSheet` for lists).
 - **Episode actions:** Play next, Add to end of queue, Download / Remove download, Mark played / unplayed, Share episode, Share at current time, Go to podcast.
-- **Speed sheet:** large value "1.5×" `headlineMedium`; `Slider` 0.5 to 3.0 in steps of 0.05; preset chips 0.8, 1.0, 1.2, 1.5, 1.8, 2.0; `SwitchListTile` "Skip silence" (`bolt` icon) and "Boost voices". Segmented "This show / All shows" sets the scope.
+- **Speed sheet:** large value "1.5×" `headlineMedium`; `Slider` 0.5 to 3.0 in steps of 0.1; preset chips 0.8, 1.0, 1.2, 1.5, 1.8, 2.0; `SwitchListTile` "Skip silence" (`bolt` icon) and "Volume boost" (Android only, hidden elsewhere). Segmented "This show / All shows" sets the scope.
 - **Sleep timer sheet:** radio list: Off, 5, 10, 15, 30, 45, 60 min, End of episode, End of chapter (only with chapters). When active, the sheet shows a countdown and "Extend 5 min". When the timer runs out, the volume fades over 10s.
 - **Share sheet (timestamp):** preview card (art, episode title), `SwitchListTile` "Start at 12:04" (on by default when opened from the player), then the system share sheet.
 

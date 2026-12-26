@@ -1228,6 +1228,51 @@
   "@settingsPlaybackSpeedSliderLabel": {
     "description": "Screen reader label for the playback speed slider."
   },
+  "speedTitle": "Playback speed",
+  "@speedTitle": {
+    "description": "Title of the speed sheet of a show, and of the row that opens it."
+  },
+  "speedButtonLabel": "Playback speed, {speed} times",
+  "@speedButtonLabel": {
+    "description": "Screen reader label of the speed button on Now Playing.",
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "speedScopeShow": "This show",
+  "@speedScopeShow": {
+    "description": "Speed sheet option: the chosen speed is only for this show."
+  },
+  "speedScopeAll": "All shows",
+  "@speedScopeAll": {
+    "description": "Speed sheet option: this show uses the default speed, and changing it here changes the default."
+  },
+  "speedScopeShowHint": "Only this show plays at this speed",
+  "@speedScopeShowHint": {
+    "description": "Below the speed sheet options while This show is selected."
+  },
+  "speedScopeAllHint": "Every show without its own speed plays at this speed",
+  "@speedScopeAllHint": {
+    "description": "Below the speed sheet options while All shows is selected."
+  },
+  "skipSilenceTitle": "Skip silence",
+  "@skipSilenceTitle": {
+    "description": "Toggle that shortens silent parts of episodes."
+  },
+  "skipSilenceSubtitle": "Shorten silent parts of episodes",
+  "@skipSilenceSubtitle": {
+    "description": "Explains the skip silence toggle."
+  },
+  "volumeBoostTitle": "Volume boost",
+  "@volumeBoostTitle": {
+    "description": "Toggle that plays episodes louder."
+  },
+  "volumeBoostSubtitle": "Make quiet episodes louder",
+  "@volumeBoostSubtitle": {
+    "description": "Explains the volume boost toggle."
+  },
   "settingsDownloadWifiOnlyTitle": "Download on Wi-Fi only",
   "@settingsDownloadWifiOnlyTitle": {
     "description": "Toggle to restrict downloads to Wi-Fi connections."
