@@ -65,3 +65,18 @@ final inboxProvider = StreamProvider<List<InboxItem>>(
       .watch(inboxRepositoryProvider)
       .watch(limit: ref.watch(inboxLimitProvider)),
 );
+
+/// Episode filter on the Inbox screen (DESIGN_SYSTEM 11.8).
+enum InboxFilter { all, unplayed, downloaded }
+
+final inboxFilterProvider =
+    NotifierProvider<InboxFilterController, InboxFilter>(
+      InboxFilterController.new,
+    );
+
+class InboxFilterController extends Notifier<InboxFilter> {
+  @override
+  InboxFilter build() => InboxFilter.all;
+
+  void select(InboxFilter filter) => state = filter;
+}

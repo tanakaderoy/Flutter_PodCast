@@ -10,8 +10,11 @@ import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:pod_cast_app/core/utils/clock.dart';
 import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
 import 'package:pod_cast_app/core/widgets/top_level_scaffold.dart';
+import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
+import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
 import 'package:pod_cast_app/features/inbox/data/feed_refresh_controller.dart';
 import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
 import 'package:pod_cast_app/features/inbox/domain/inbox_repository.dart';
@@ -21,8 +24,9 @@ import 'package:pod_cast_app/features/queue/presentation/queue_snackbar.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 import 'package:pod_cast_app/ui/components/error_state.dart';
 import 'package:pod_cast_app/ui/components/skeleton.dart';
+import 'package:podcast_core/podcast_core.dart';
 
-/// Episodes of all followed shows, newest first (#9).
+/// Episodes of all followed shows, newest first (#9, #66).
 class InboxScreen extends ConsumerWidget {
   const InboxScreen({super.key});
 
@@ -85,82 +89,288 @@ class _MarkAllSeenButton extends ConsumerWidget {
   }
 }
 
-class _InboxBody extends ConsumerWidget {
+class _InboxBody extends ConsumerStatefulWidget {
   const _InboxBody({required this.controller});
 
   final ScrollController controller;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_InboxBody> createState() => _InboxBodyState();
+}
+
+class _InboxBodyState extends ConsumerState<_InboxBody>
+    with SingleTickerProviderStateMixin {
+  static const _animStorageKey = 'inbox-animated-in';
+  static const _entranceDuration = Duration(milliseconds: 580);
+
+  late final AnimationController _entrance = AnimationController(
+    vsync: this,
+    duration: _entranceDuration,
+  );
+
+  bool _depsInitialized = false;
+  bool _sawSkeleton = false;
+  bool _hasAnimatedIn = false;
+  bool _useEntrance = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_depsInitialized) {
+      _depsInitialized = true;
+      final saved = PageStorage.maybeOf(
+        context,
+      )?.readState(context, identifier: _animStorageKey) as bool?;
+      _hasAnimatedIn = saved ?? false;
+      if (_hasAnimatedIn || context.reduceMotion) {
+        _entrance.value = 1;
+      }
+    } else if (context.reduceMotion && _entrance.isAnimating) {
+      _entrance.value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _entrance.dispose();
+    super.dispose();
+  }
+
+  void _markAnimatedIn({required bool animate}) {
+    if (_hasAnimatedIn) return;
+    _hasAnimatedIn = true;
+    PageStorage.maybeOf(context)
+        ?.writeState(context, true, identifier: _animStorageKey);
+    if (animate && !context.reduceMotion) {
+      _useEntrance = true;
+      unawaited(_entrance.forward());
+    } else {
+      _entrance.value = 1;
+    }
+  }
+
+  List<InboxItem> _applyFilter(
+    List<InboxItem> items,
+    InboxFilter filter,
+    Map<String, DownloadInfo> downloads,
+  ) => switch (filter) {
+    InboxFilter.all => items,
+    InboxFilter.unplayed => [
+      for (final item in items)
+        if (!(item.entry.state?.played ?? false)) item,
+    ],
+    InboxFilter.downloaded => [
+      for (final item in items)
+        if (downloads[item.episode.id]?.isComplete ?? false) item,
+    ],
+  };
+
+  String _bucketLabel(AppLocalizations l10n, DateBucket bucket) =>
+      switch (bucket) {
+        DateBucket.today => l10n.inboxDateToday,
+        DateBucket.thisWeek => l10n.inboxDateThisWeek,
+        DateBucket.earlier => l10n.inboxDateEarlier,
+      };
+
+  Widget _emptyForFilter(
+    AppLocalizations l10n,
+    InboxFilter filter, {
+    required VoidCallback showAll,
+  }) => switch (filter) {
+    InboxFilter.all => EmptyState(
+      icon: Icons.inbox_rounded,
+      title: l10n.inboxEmptyTitle,
+      message: l10n.inboxNoEpisodesMessage,
+      celebrate: true,
+    ),
+    InboxFilter.unplayed => EmptyState(
+      icon: Icons.check_circle_outline_rounded,
+      title: l10n.inboxUnplayedEmptyTitle,
+      message: l10n.inboxUnplayedEmptyMessage,
+      actionLabel: l10n.inboxFilterShowAll,
+      onAction: showAll,
+    ),
+    InboxFilter.downloaded => EmptyState(
+      icon: Icons.download_for_offline_outlined,
+      title: l10n.inboxDownloadedEmptyTitle,
+      message: l10n.inboxDownloadedEmptyMessage,
+      actionLabel: l10n.inboxFilterShowAll,
+      onAction: showAll,
+    ),
+  };
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = context.l10n;
     final inbox = ref.watch(inboxProvider);
     final subscriptions = ref.watch(subscriptionsProvider);
     final refresh = ref.watch(feedRefreshProvider);
     final limit = ref.watch(inboxLimitProvider);
+    final filter = ref.watch(inboxFilterProvider);
+    final downloads = ref.watch(downloadsMapProvider);
+    final now = ref.watch(clockProvider)();
     final items = inbox.value ?? const <InboxItem>[];
 
     void retry() => unawaited(ref.read(feedRefreshProvider.notifier).refresh());
+    void selectFilter(InboxFilter f) =>
+        ref.read(inboxFilterProvider.notifier).select(f);
 
-    final Widget content;
-    var header = false;
-    if (items.isNotEmpty) {
-      header = true;
-      content = SliverList.builder(
-        itemCount: items.length,
-        // Keeps a row's state when new episodes push it down.
-        findChildIndexCallback: (key) {
-          final i = items.indexWhere(
-            (item) => ValueKey(item.episode.id) == key,
-          );
-          return i < 0 ? null : i;
-        },
-        itemBuilder: (context, i) {
-          if (i == items.length - 1 && items.length == limit) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (context.mounted && ref.read(inboxLimitProvider) == limit) {
-                ref.read(inboxLimitProvider.notifier).more();
-              }
-            });
-          }
-          return InboxEpisodeRow(
-            key: ValueKey(items[i].episode.id),
-            item: items[i],
-          );
-        },
-      );
-    } else if (inbox.hasError) {
-      content = _fill(
-        ErrorState(
-          error: inbox.error!,
-          onRetry: () => ref.invalidate(inboxProvider),
+    var showHeader = false;
+    late final List<Widget> Function(double inset) buildBodySlivers;
+
+    if (inbox.hasError && items.isEmpty) {
+      buildBodySlivers = (inset) => [
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: inset),
+          sliver: _fill(
+            ErrorState(
+              error: inbox.error!,
+              onRetry: () => ref.invalidate(inboxProvider),
+            ),
+          ),
         ),
-      );
+      ];
     } else if (!inbox.hasValue || !subscriptions.hasValue) {
-      content = _skeleton;
-    } else if (subscriptions.requireValue.isEmpty) {
-      content = _fill(
-        EmptyState(
-          icon: Icons.inbox_rounded,
-          title: l10n.inboxNoShowsTitle,
-          message: l10n.inboxEmptyMessage,
-          actionLabel: l10n.inboxDiscoverShows,
-          onAction: () => context.go(Routes.home),
+      _sawSkeleton = true;
+      buildBodySlivers = (inset) => [
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: inset),
+          sliver: _skeleton,
         ),
-      );
-    } else if (refresh.running && refresh.lastRefreshed == null) {
-      content = _skeleton;
-    } else if (refresh.failure != null) {
-      content = _fill(ErrorState(error: refresh.failure!, onRetry: retry));
+      ];
+    } else if (items.isEmpty && subscriptions.requireValue.isEmpty) {
+      _markAnimatedIn(animate: false);
+      buildBodySlivers = (inset) => [
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: inset),
+          sliver: _fill(
+            EmptyState(
+              icon: Icons.inbox_rounded,
+              title: l10n.inboxNoShowsTitle,
+              message: l10n.inboxEmptyMessage,
+              actionLabel: l10n.inboxDiscoverShows,
+              onAction: () => context.go(Routes.home),
+            ),
+          ),
+        ),
+      ];
+    } else if (items.isEmpty &&
+        refresh.running &&
+        refresh.lastRefreshed == null) {
+      _sawSkeleton = true;
+      buildBodySlivers = (inset) => [
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: inset),
+          sliver: _skeleton,
+        ),
+      ];
+    } else if (items.isEmpty && refresh.failure != null) {
+      _markAnimatedIn(animate: false);
+      buildBodySlivers = (inset) => [
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: inset),
+          sliver: _fill(ErrorState(error: refresh.failure!, onRetry: retry)),
+        ),
+      ];
+    } else if (filter == InboxFilter.downloaded &&
+        !downloads.hasValue &&
+        items.isNotEmpty) {
+      showHeader = true;
+      _sawSkeleton = true;
+      buildBodySlivers = (inset) => [
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: inset),
+          sliver: _skeleton,
+        ),
+      ];
     } else {
-      header = true;
-      content = _fill(
-        EmptyState(
-          icon: Icons.inbox_rounded,
-          title: l10n.inboxEmptyTitle,
-          message: l10n.inboxNoEpisodesMessage,
-          celebrate: true,
-        ),
+      showHeader = true;
+      final filtered = _applyFilter(
+        items,
+        filter,
+        downloads.value ?? const <String, DownloadInfo>{},
       );
+      if (filtered.isEmpty) {
+        _markAnimatedIn(animate: false);
+        buildBodySlivers = (inset) => [
+          SliverPadding(
+            padding: EdgeInsets.symmetric(horizontal: inset),
+            sliver: _fill(
+              _emptyForFilter(
+                l10n,
+                filter,
+                showAll: () => selectFilter(InboxFilter.all),
+              ),
+            ),
+          ),
+        ];
+      } else {
+        _markAnimatedIn(animate: _sawSkeleton);
+        final sections = groupByDateBucket(
+          filtered,
+          dateOf: (item) => item.episode.publishedAt,
+          now: now,
+        );
+        buildBodySlivers = (inset) {
+          final slivers = <Widget>[];
+          var startIndex = 0;
+          for (final section in sections) {
+            final sectionStart = startIndex;
+            final sectionItems = section.items;
+            slivers.add(
+              SliverPadding(
+                padding: EdgeInsets.symmetric(horizontal: inset),
+                sliver: SliverMainAxisGroup(
+                  slivers: [
+                    PinnedHeaderSliver(
+                      child: _StaggeredEntrance(
+                        animation: _entrance,
+                        index: sectionStart,
+                        enabled: _useEntrance,
+                        child: _DateHeader(
+                          label: _bucketLabel(l10n, section.bucket),
+                        ),
+                      ),
+                    ),
+                    SliverList.builder(
+                      itemCount: sectionItems.length,
+                      // Keeps a row's state when new episodes push it down.
+                      findChildIndexCallback: (key) {
+                        final i = sectionItems.indexWhere(
+                          (item) => ValueKey(item.episode.id) == key,
+                        );
+                        return i < 0 ? null : i;
+                      },
+                      itemBuilder: (context, i) {
+                        final item = sectionItems[i];
+                        final globalIndex = sectionStart + i;
+                        if (globalIndex == filtered.length - 1 &&
+                            items.length == limit) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (context.mounted &&
+                                ref.read(inboxLimitProvider) == limit) {
+                              ref.read(inboxLimitProvider.notifier).more();
+                            }
+                          });
+                        }
+                        return _StaggeredEntrance(
+                          key: ValueKey(item.episode.id),
+                          animation: _entrance,
+                          index: globalIndex,
+                          enabled: _useEntrance,
+                          child: InboxEpisodeRow(item: item),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            );
+            startIndex += sectionItems.length;
+          }
+          return slivers;
+        };
+      }
     }
 
     return LayoutBuilder(
@@ -170,21 +380,28 @@ class _InboxBody extends ConsumerWidget {
           (constraints.maxWidth - Sizes.maxContentWidth) / 2,
         );
         return CustomScrollView(
-          controller: controller,
+          controller: widget.controller,
           // Pull to refresh works on short and empty lists too.
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            if (header)
+            if (showHeader) ...[
+              SliverPadding(
+                padding: EdgeInsets.symmetric(horizontal: inset),
+                sliver: SliverToBoxAdapter(
+                  child: _InboxFilterBar(
+                    selected: filter,
+                    onSelected: selectFilter,
+                  ),
+                ),
+              ),
               SliverPadding(
                 padding: EdgeInsets.symmetric(horizontal: inset),
                 sliver: SliverToBoxAdapter(
                   child: _RefreshHeader(state: refresh, onRetry: retry),
                 ),
               ),
-            SliverPadding(
-              padding: EdgeInsets.symmetric(horizontal: inset),
-              sliver: content,
-            ),
+            ],
+            ...buildBodySlivers(inset),
             const SliverToBoxAdapter(child: SizedBox(height: Space.xxxl)),
           ],
         );
@@ -198,6 +415,178 @@ class _InboxBody extends ConsumerWidget {
   static const Widget _skeleton = SliverToBoxAdapter(
     child: SizedBox(height: 480, child: LoadingSkeleton()),
   );
+}
+
+class _InboxFilterBar extends StatelessWidget {
+  const _InboxFilterBar({required this.selected, required this.onSelected});
+
+  final InboxFilter selected;
+  final ValueChanged<InboxFilter> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    String labelFor(InboxFilter filter) => switch (filter) {
+      InboxFilter.all => l10n.inboxFilterAll,
+      InboxFilter.unplayed => l10n.inboxFilterUnplayed,
+      InboxFilter.downloaded => l10n.inboxFilterDownloaded,
+    };
+    return SingleChildScrollView(
+      key: const PageStorageKey('inbox-filters'),
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(
+        Space.lg,
+        Space.xs,
+        Space.lg,
+        Space.sm,
+      ),
+      child: Row(
+        children: [
+          for (final filter in InboxFilter.values) ...[
+            if (filter != InboxFilter.values.first)
+              const SizedBox(width: Space.sm),
+            FilterChip(
+              label: Text(labelFor(filter)),
+              selected: filter == selected,
+              onSelected: (_) {
+                if (filter == selected) return;
+                unawaited(AppHaptics.selectionClick());
+                onSelected(filter);
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DateHeader extends StatelessWidget {
+  const _DateHeader({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      header: true,
+      label: label,
+      child: Material(
+        color: context.colors.surface,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            Space.lg,
+            Space.md,
+            Space.lg,
+            Space.xs,
+          ),
+          child: SizedBox(
+            width: double.infinity,
+            child: ExcludeSemantics(
+              child: Text(
+                label.toUpperCase(),
+                style: context.text.labelMedium?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Fades and slides up the first [maxStaggeredItems] items on initial load
+/// (DESIGN_SYSTEM 9.5).
+class _StaggeredEntrance extends StatefulWidget {
+  const _StaggeredEntrance({
+    super.key,
+    required this.animation,
+    required this.index,
+    required this.enabled,
+    required this.child,
+  });
+
+  static const maxStaggeredItems = 8;
+  static const _totalMs = 580;
+  static const _delayMs = 40;
+  static const _itemMs = 300;
+  static const _slideOffset = 16.0;
+
+  final Animation<double> animation;
+  final int index;
+  final bool enabled;
+  final Widget child;
+
+  @override
+  State<_StaggeredEntrance> createState() => _StaggeredEntranceState();
+}
+
+class _StaggeredEntranceState extends State<_StaggeredEntrance> {
+  CurvedAnimation? _curved;
+
+  bool get _active =>
+      widget.enabled && widget.index < _StaggeredEntrance.maxStaggeredItems;
+
+  void _syncAnimation() {
+    _curved?.dispose();
+    _curved = null;
+    if (!_active) return;
+    final start =
+        (widget.index * _StaggeredEntrance._delayMs) /
+        _StaggeredEntrance._totalMs;
+    final end =
+        (widget.index * _StaggeredEntrance._delayMs +
+            _StaggeredEntrance._itemMs) /
+        _StaggeredEntrance._totalMs;
+    _curved = CurvedAnimation(
+      parent: widget.animation,
+      curve: Interval(start, end, curve: Easing.emphasizedDecelerate),
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _syncAnimation();
+  }
+
+  @override
+  void didUpdateWidget(covariant _StaggeredEntrance oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation ||
+        oldWidget.index != widget.index ||
+        oldWidget.enabled != widget.enabled) {
+      _syncAnimation();
+    }
+  }
+
+  @override
+  void dispose() {
+    _curved?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final curved = _curved;
+    if (curved == null) return widget.child;
+    return FadeTransition(
+      opacity: curved,
+      child: AnimatedBuilder(
+        animation: curved,
+        builder: (context, child) => Transform.translate(
+          offset: Offset(
+            0,
+            _StaggeredEntrance._slideOffset * (1 - curved.value),
+          ),
+          child: child,
+        ),
+        child: widget.child,
+      ),
+    );
+  }
 }
 
 /// When the list was last refreshed, the progress of a running refresh, and
