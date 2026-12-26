@@ -235,7 +235,7 @@ class _InboxEpisodeRowState extends ConsumerState<InboxEpisodeRow>
           source: item.podcastTitle,
           description: e.description,
           publishedAt: e.publishedAt,
-          duration: e.duration ?? s?.duration,
+          duration: item.entry.duration,
           position: s?.position,
           status: played && playStatus == EpisodePlayStatus.idle
               ? EpisodePlayStatus.played

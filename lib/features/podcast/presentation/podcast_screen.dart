@@ -649,7 +649,7 @@ class EpisodeListItem extends ConsumerWidget {
       title: e.title,
       description: e.description,
       publishedAt: e.publishedAt,
-      duration: e.duration ?? s?.duration,
+      duration: item.duration,
       position: s?.position,
       status: played && status == EpisodePlayStatus.idle
           ? EpisodePlayStatus.played
