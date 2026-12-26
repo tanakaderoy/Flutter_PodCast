@@ -386,9 +386,10 @@ audio_service `PlaybackState` (controls: rewind, play/pause, fastForward; `syste
 seekBackward}`; `androidCompactActionIndices: [0, 1, 2]`) and sets `mediaItem` from the `Episode`
 (`MediaItem(id: episode.id, title, album: podcast title, artist: author, artUri, duration, extras: {'feedUrl': ...})`).
 `fastForward`/`rewind` use skip intervals from preferences (default +30 s / -10 s; configurable in Settings).
-A changed interval applies to the next skip and, on Android, to the control labels at once. `AudioServiceConfig`'s
-`fastForwardInterval`/`rewindInterval` are read only at startup, so the numbers on the iOS lock screen stay as they
-were until the app restarts.
+A changed interval applies to the next skip and to the system controls at once. The iOS lock screen has its own copy of
+`AudioServiceConfig`'s `fastForwardInterval`/`rewindInterval` and reads it only when a skip command is switched on, so
+on a change the handler sends the intervals again (`sendSkipIntervals`, through `audio_service_platform_interface`)
+and publishes its controls once without the two skips.
 The source is `AudioSource.uri(Uri.parse(audioUrl))` or `AudioSource.file(path)` when a completed download exists
 (#8: `PlaybackEngine.playEpisode` asks a `LocalFileResolver` injected into the handler; foundation passes a resolver
 that returns null).
