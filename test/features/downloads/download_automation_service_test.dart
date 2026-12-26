@@ -37,6 +37,7 @@ void main() {
     currentPlayingId = null;
     store = InMemoryKeyValueStore(onboardingDone: true);
     prefs = AppPreferences(store);
+    await prefs.ensureAutoDeleteSince(DateTime.utc(2026));
     downloadRepo = FakeDownloadRepository();
     downloadEngine = FakeDownloadEngine();
     downloadFiles = FakeDownloadFiles();
@@ -175,6 +176,76 @@ void main() {
     );
   });
 
+  test('the first cleanup spares what was played before it', () async {
+    final fresh = AppPreferences(InMemoryKeyValueStore());
+    final e = testEpisode(feedA, 1);
+    downloadRepo.feeds[e.id] = feedA;
+    downloadRepo.rows[e.id] = DownloadInfo(
+      episodeId: e.id,
+      status: DownloadStatus.complete,
+      updatedAt: now.subtract(const Duration(days: 5)),
+    );
+    downloadRepo.played.add(e.id);
+    downloadRepo.playedAt[e.id] = now.subtract(const Duration(days: 3));
+    final first = DownloadAutomationService(
+      downloads: manager,
+      downloadRepo: downloadRepo,
+      podcastRepo: podcastRepo,
+      settingsRepo: settingsRepo,
+      libraryRepo: libraryRepo,
+      inboxRepo: inboxRepo,
+      queueRepo: queueRepo,
+      prefs: fresh,
+      currentlyPlayingEpisodeId: () => null,
+      clock: () => now,
+    );
+
+    expect(await first.runCleanup(), (removed: 0, failed: 0));
+    expect(fresh.autoDeleteSince, now);
+    now = now.add(const Duration(days: 30));
+    expect(await first.runCleanup(), (removed: 0, failed: 0));
+    expect(fresh.autoDeleteSince, now.subtract(const Duration(days: 30)));
+  });
+
+  test(
+    'a download the user asks for is manual, automatic ones are not',
+    () async {
+      final e1 = testEpisode(feedA, 1);
+      final e2 = testEpisode(feedA, 2);
+      await libraryRepo.subscribe(showA);
+      podcastRepo.put(showA, [e1, e2]);
+      await settingsRepo.setAutoDownload(feedA, true);
+      await manager.download(e2);
+
+      await service.autoDownloadNewEpisodes([
+        for (final e in [e1, e2])
+          NewEpisode(id: e.id, title: e.title, podcastTitle: showA.title),
+      ]);
+      expect(downloadRepo.rows[e1.id]!.automatic, isTrue);
+      expect(downloadRepo.rows[e2.id]!.automatic, isFalse);
+
+      await manager.download(e1);
+      expect(downloadRepo.rows[e1.id]!.automatic, isFalse);
+    },
+  );
+
+  test('one failing auto-download does not stop the others', () async {
+    final e1 = testEpisode(feedA, 1);
+    final e2 = testEpisode(feedA, 2);
+    await libraryRepo.subscribe(showA);
+    podcastRepo.put(showA, [e1, e2]);
+    await settingsRepo.setAutoDownload(feedA, true);
+    // Newest first, so e2 is tried first.
+    downloadRepo.failUpsertOf = e2.id;
+
+    final queued = await service.autoDownloadNewEpisodes([
+      for (final e in [e1, e2])
+        NewEpisode(id: e.id, title: e.title, podcastTitle: showA.title),
+    ]);
+    expect(queued, 1);
+    expect(downloadEngine.requests.single.url.toString(), e1.audioUrl);
+  });
+
   testWidgets('FeedRefreshController queues auto-downloads and runs cleanup', (
     tester,
   ) async {
@@ -221,6 +292,7 @@ void main() {
         values: {
           'last_feed_refresh_at': DateTime.now().millisecondsSinceEpoch,
           'download_wifi_only': true,
+          'auto_delete_since': DateTime.utc(2026).millisecondsSinceEpoch,
         },
       ),
     );

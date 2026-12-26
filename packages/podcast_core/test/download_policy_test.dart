@@ -179,19 +179,24 @@ void main() {
       bool isPlayed = false,
       DateTime? playedAt,
       bool isSubscribed = true,
+      bool isAutomatic = true,
+      DateTime? noticedAt,
     }) => DownloadedEpisodeSnapshot(
       episodeId: id,
       feedUrl: feedUrl,
       publishedAt: publishedAt,
-      downloadedAt: downloadedAt ?? DateTime.utc(2026, 2, 1),
+      downloadedAt: downloadedAt ?? DateTime.utc(2026, 1, 1),
       isPlayed: isPlayed,
       playedAt: playedAt,
       isSubscribed: isSubscribed,
+      isAutomatic: isAutomatic,
+      playedNoticedAt: noticedAt,
     );
 
     test('deletes played episodes only after 24h grace period', () {
       final decisions = selectDownloadsToDelete(
         now: now,
+        autoDeleteSince: DateTime.utc(2026),
         autoDeletePlayed: true,
         downloads: [
           snap(
@@ -236,6 +241,7 @@ void main() {
     test('does not delete played episodes when autoDeletePlayed is off', () {
       final decisions = selectDownloadsToDelete(
         now: now,
+        autoDeleteSince: DateTime.utc(2026),
         autoDeletePlayed: false,
         downloads: [
           snap(
@@ -252,6 +258,7 @@ void main() {
     test('keeps latest N downloaded episodes per podcast', () {
       final decisions = selectDownloadsToDelete(
         now: now,
+        autoDeleteSince: DateTime.utc(2026),
         autoDeletePlayed: false,
         globalKeepLatest: const KeepLatestSetting.count(10),
         podcastKeepLatestOverrides: const {
@@ -285,6 +292,7 @@ void main() {
     test('expired played episode does not steal a keep-latest slot', () {
       final decisions = selectDownloadsToDelete(
         now: now,
+        autoDeleteSince: DateTime.utc(2026),
         autoDeletePlayed: true,
         globalKeepLatest: const KeepLatestSetting.count(3),
         downloads: [
@@ -311,6 +319,7 @@ void main() {
     test('never deletes episodes in Up Next or currently playing', () {
       final decisions = selectDownloadsToDelete(
         now: now,
+        autoDeleteSince: DateTime.utc(2026),
         autoDeletePlayed: true,
         globalKeepLatest: const KeepLatestSetting.count(1),
         queuedEpisodeIds: {'queued-played', 'queued-old'},
@@ -345,6 +354,7 @@ void main() {
     test('unsubscribed shows without explicit override are not trimmed by global keep-latest', () {
       final decisions = selectDownloadsToDelete(
         now: now,
+        autoDeleteSince: DateTime.utc(2026),
         autoDeletePlayed: false,
         globalKeepLatest: const KeepLatestSetting.count(1),
         downloads: [
@@ -362,6 +372,77 @@ void main() {
       );
 
       expect(decisions, isEmpty);
+    });
+
+    List<String> deleted(
+      List<DownloadedEpisodeSnapshot> downloads, {
+      DateTime? since,
+    }) => [
+      for (final d in selectDownloadsToDelete(
+        now: now,
+        autoDeletePlayed: true,
+        autoDeleteSince: since ?? DateTime.utc(2026),
+        globalKeepLatest: const KeepLatestSetting.count(1),
+        downloads: downloads,
+      ))
+        d.episodeId,
+    ];
+
+    test('never deletes for a play from before auto-delete arrived', () {
+      final played = now.subtract(const Duration(days: 3));
+      final download = snap('old', isPlayed: true, playedAt: played);
+
+      expect(
+        deleted([download], since: played.add(const Duration(seconds: 1))),
+        isEmpty,
+      );
+      expect(deleted([download], since: played), ['old']);
+    });
+
+    test('keeps a download made after the episode was played', () {
+      expect(
+        deleted([
+          snap(
+            'again',
+            isPlayed: true,
+            playedAt: now.subtract(const Duration(days: 3)),
+            downloadedAt: now.subtract(const Duration(days: 2)),
+          ),
+        ]),
+        isEmpty,
+      );
+    });
+
+    test('the grace period of a synced play starts when it arrived', () {
+      DownloadedEpisodeSnapshot synced(Duration ago) => snap(
+        'synced',
+        isPlayed: true,
+        playedAt: now.subtract(const Duration(days: 3)),
+        noticedAt: now.subtract(ago),
+      );
+
+      expect(deleted([synced(const Duration(hours: 1))]), isEmpty);
+      expect(deleted([synced(const Duration(hours: 24))]), ['synced']);
+    });
+
+    test('keep latest neither counts nor deletes manual downloads', () {
+      expect(
+        deleted([
+          snap(
+            'manual-new',
+            publishedAt: DateTime.utc(2026, 2, 9),
+            isAutomatic: false,
+          ),
+          snap('auto-new', publishedAt: DateTime.utc(2026, 2, 8)),
+          snap('auto-old', publishedAt: DateTime.utc(2026, 2, 7)),
+          snap(
+            'manual-old',
+            publishedAt: DateTime.utc(2026, 2, 1),
+            isAutomatic: false,
+          ),
+        ]),
+        ['auto-old'],
+      );
     });
   });
 }

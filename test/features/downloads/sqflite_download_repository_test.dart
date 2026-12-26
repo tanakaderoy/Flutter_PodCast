@@ -3,6 +3,8 @@ import 'package:pod_cast_app/core/database/table_change_bus.dart';
 import 'package:pod_cast_app/features/downloads/data/sqflite_download_repository.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_mappers.dart';
+import 'package:pod_cast_app/features/sync/data/sqflite_sync_store.dart';
+import 'package:pod_cast_app/features/sync/domain/sync_records.dart';
 import 'package:podcast_core/podcast_core.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -189,7 +191,115 @@ void main() {
       expect(snap.feedUrl, feed);
       expect(snap.isPlayed, isTrue);
       expect(snap.playedAt, DateTime.utc(2026, 2, 1));
+      expect(snap.isAutomatic, isFalse);
       expect(snap.isSubscribed, isTrue);
     },
   );
+
+  group('automatic deletion', () {
+    Future<void> setState({required bool played, required DateTime at}) =>
+        db.insert('episode_state', {
+          'episode_id': ep1.id,
+          'feed_url': feed,
+          'position_ms': 0,
+          'played': played ? 1 : 0,
+          'updated_at': at.millisecondsSinceEpoch,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+    Future<void> download(DateTime at) => repo.upsert(
+      info(ep1, DownloadStatus.complete, done: 5).copyWith(updatedAt: at),
+    );
+
+    Future<List<CleanupDecision>> cleanup(DateTime now) async =>
+        selectDownloadsToDelete(
+          downloads: await repo.completeDownloadSnapshots(),
+          now: now,
+          autoDeletePlayed: true,
+          autoDeleteSince: DateTime.utc(2026),
+        );
+
+    /// A played state arriving from another device.
+    Future<void> sync(DateTime at, {int positionMs = 0}) =>
+        SqfliteSyncStore(db, bus).merge('u', SyncKind.progress, [
+          ProgressRecord(
+            episodeId: ep1.id,
+            feedUrl: feed,
+            positionMs: positionMs,
+            played: true,
+            updatedAt: at.millisecondsSinceEpoch,
+          ),
+        ]);
+
+    final downloaded = DateTime.utc(2026, 2, 1);
+    final after = downloaded.add(const Duration(days: 1));
+    final muchLater = DateTime.utc(2100);
+
+    test('the automatic flag is stored', () async {
+      await repo.upsert(
+        info(ep1, DownloadStatus.complete).copyWith(automatic: true),
+      );
+      expect((await repo.get(ep1.id))!.automatic, isTrue);
+      expect(
+        (await repo.completeDownloadSnapshots()).single.isAutomatic,
+        isTrue,
+      );
+    });
+
+    test('a play after the download counts', () async {
+      await download(downloaded);
+      await setState(played: false, at: downloaded);
+      await setState(played: true, at: after);
+
+      expect(await cleanup(muchLater), hasLength(1));
+    });
+
+    test('a download of an already played episode stays, also when the '
+        'played state changes later', () async {
+      await setState(
+        played: true,
+        at: downloaded.subtract(const Duration(days: 1)),
+      );
+      await download(downloaded);
+      // Saved again as played, and a newer copy from another device.
+      await setState(played: true, at: after);
+      await sync(after.add(const Duration(days: 1)), positionMs: 7);
+
+      expect(await cleanup(muchLater), isEmpty);
+    });
+
+    test('a synced play gets its grace period from when it arrived', () async {
+      await download(downloaded);
+      await sync(after);
+      final arrived = DateTime.now().toUtc();
+
+      expect(await cleanup(arrived.add(const Duration(hours: 23))), isEmpty);
+      expect(
+        await cleanup(arrived.add(const Duration(hours: 25))),
+        hasLength(1),
+      );
+    });
+
+    test('playing it again starts over', () async {
+      await setState(
+        played: true,
+        at: downloaded.subtract(const Duration(days: 1)),
+      );
+      await download(downloaded);
+      await setState(played: false, at: after);
+      expect(await cleanup(muchLater), isEmpty);
+      await db.update(
+        'episode_state',
+        {
+          'played': 1,
+          'updated_at': after
+              .add(const Duration(hours: 1))
+              .millisecondsSinceEpoch,
+        },
+        where: 'episode_id = ?',
+        whereArgs: [ep1.id],
+      );
+
+      expect(await cleanup(muchLater), hasLength(1));
+    });
+  });
 }

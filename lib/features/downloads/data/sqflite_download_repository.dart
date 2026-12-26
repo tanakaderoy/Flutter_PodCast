@@ -30,6 +30,7 @@ final class SqfliteDownloadRepository implements DownloadRepository {
       r['updated_at']! as int,
       isUtc: true,
     ),
+    automatic: r['automatic'] == 1,
   );
 
   static Map<String, Object?> _row(DownloadInfo i) => {
@@ -41,6 +42,7 @@ final class SqfliteDownloadRepository implements DownloadRepository {
     'bytes_done': i.bytesDone,
     'error': i.error?.name,
     'updated_at': i.updatedAt.millisecondsSinceEpoch,
+    'automatic': i.automatic ? 1 : 0,
   };
 
   @override
@@ -54,7 +56,7 @@ final class SqfliteDownloadRepository implements DownloadRepository {
   Future<List<DownloadEntry>> _entries() async {
     final rows = await _db.rawQuery(
       'SELECT d.episode_id, d.task_id, d.status, d.file_path, d.bytes_total, '
-      'd.bytes_done, d.error, d.updated_at, e.* '
+      'd.bytes_done, d.error, d.updated_at, d.automatic, e.* '
       'FROM downloads d JOIN episodes e ON e.id = d.episode_id '
       'ORDER BY d.updated_at DESC',
     );
@@ -133,39 +135,29 @@ final class SqfliteDownloadRepository implements DownloadRepository {
   Future<List<DownloadedEpisodeSnapshot>> completeDownloadSnapshots() async {
     final rows = await _db.rawQuery(
       'SELECT d.episode_id, e.feed_url, d.updated_at AS downloaded_at, '
-      'e.published_at, s.played, s.updated_at AS state_updated_at, '
+      'd.automatic, e.published_at, s.played, m.played_at, m.noticed_at, '
       'p.subscribed '
       'FROM downloads d '
       'JOIN episodes e ON e.id = d.episode_id '
       'JOIN podcasts p ON p.feed_url = e.feed_url '
       'LEFT JOIN episode_state s ON s.episode_id = d.episode_id '
+      'LEFT JOIN played_marks m ON m.episode_id = d.episode_id '
       'WHERE d.status = ?',
       [DownloadStatus.complete.index],
     );
+    DateTime? time(Object? ms) =>
+        ms is int ? DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true) : null;
     return [
       for (final r in rows)
         DownloadedEpisodeSnapshot(
           episodeId: r['episode_id']! as String,
           feedUrl: r['feed_url']! as String,
-          downloadedAt: DateTime.fromMillisecondsSinceEpoch(
-            r['downloaded_at']! as int,
-            isUtc: true,
-          ),
-          publishedAt: switch (r['published_at']) {
-            final int ms => DateTime.fromMillisecondsSinceEpoch(
-              ms,
-              isUtc: true,
-            ),
-            _ => null,
-          },
+          downloadedAt: time(r['downloaded_at'])!,
+          publishedAt: time(r['published_at']),
           isPlayed: r['played'] == 1,
-          playedAt: switch ((r['played'] == 1, r['state_updated_at'])) {
-            (true, final int ms) => DateTime.fromMillisecondsSinceEpoch(
-              ms,
-              isUtc: true,
-            ),
-            _ => null,
-          },
+          playedAt: time(r['played_at']),
+          playedNoticedAt: time(r['noticed_at']),
+          isAutomatic: r['automatic'] == 1,
           isSubscribed: r['subscribed'] == 1,
         ),
     ];

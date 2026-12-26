@@ -162,7 +162,9 @@ final class DownloadedEpisodeSnapshot {
     this.publishedAt,
     this.isPlayed = false,
     this.playedAt,
+    this.playedNoticedAt,
     this.isSubscribed = true,
+    this.isAutomatic = false,
   });
 
   final String episodeId;
@@ -170,8 +172,18 @@ final class DownloadedEpisodeSnapshot {
   final DateTime downloadedAt;
   final DateTime? publishedAt;
   final bool isPlayed;
+
+  /// When the episode went from not played to played; null when that was never
+  /// seen (played before this was tracked).
   final DateTime? playedAt;
+
+  /// When this device learned of the play, later than [playedAt] for one synced
+  /// from another device. The grace period starts at the later of the two.
+  final DateTime? playedNoticedAt;
   final bool isSubscribed;
+
+  /// Started by auto-download, not by the user.
+  final bool isAutomatic;
 }
 
 /// Why automatic storage cleanup chose to delete a downloaded episode.
@@ -200,12 +212,17 @@ final class CleanupDecision {
 
 /// Returns which completed [downloads] should be deleted automatically.
 ///
+/// A played episode is only deleted when it was played after it was downloaded
+/// and not before [autoDeleteSince]. "Keep latest" only counts and removes
+/// automatic downloads.
+///
 /// Episodes in [queuedEpisodeIds] (Up Next) or matching
 /// [currentlyPlayingEpisodeId] are never returned.
 List<CleanupDecision> selectDownloadsToDelete({
   required List<DownloadedEpisodeSnapshot> downloads,
   required DateTime now,
   required bool autoDeletePlayed,
+  required DateTime autoDeleteSince,
   Duration playedGracePeriod = kPlayedDeleteGracePeriod,
   KeepLatestSetting globalKeepLatest = const KeepLatestSetting.all(),
   Map<String, KeepLatestSetting> podcastKeepLatestOverrides = const {},
@@ -222,7 +239,15 @@ List<CleanupDecision> selectDownloadsToDelete({
       if (protected.contains(d.episodeId)) continue;
       final playedAt = d.playedAt;
       if (!d.isPlayed || playedAt == null) continue;
-      if (now.difference(playedAt) >= playedGracePeriod) {
+      if (playedAt.isBefore(d.downloadedAt) ||
+          playedAt.isBefore(autoDeleteSince)) {
+        continue;
+      }
+      final noticedAt = d.playedNoticedAt;
+      final graceFrom = noticedAt != null && noticedAt.isAfter(playedAt)
+          ? noticedAt
+          : playedAt;
+      if (now.difference(graceFrom) >= playedGracePeriod) {
         decisions[d.episodeId] = CleanupDecision(
           episodeId: d.episodeId,
           reason: CleanupReason.playedGraceExpired,
@@ -235,7 +260,7 @@ List<CleanupDecision> selectDownloadsToDelete({
   for (final d in downloads) {
     // Episodes already slated for played-grace deletion should not occupy a
     // keep-latest slot and push out an unplayed episode.
-    if (decisions.containsKey(d.episodeId)) continue;
+    if (!d.isAutomatic || decisions.containsKey(d.episodeId)) continue;
     (byFeed[d.feedUrl] ??= []).add(d);
   }
 

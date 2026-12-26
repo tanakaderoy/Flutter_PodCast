@@ -1,3 +1,4 @@
+import 'package:logging/logging.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_manager.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
@@ -25,6 +26,8 @@ final class DownloadAutomationService {
     required this._clock,
   });
 
+  static final _log = Logger('DownloadAutomationService');
+
   final DownloadManager _downloads;
   final DownloadRepository _downloadRepo;
   final PodcastRepository _podcastRepo;
@@ -39,7 +42,8 @@ final class DownloadAutomationService {
   /// Evaluates [newEpisodes] found by a refresh and queues eligible episodes
   /// for download via [DownloadManager] (which enforces Wi-Fi-only).
   ///
-  /// Returns how many episodes were queued.
+  /// Returns how many episodes were queued. One that fails does not stop the
+  /// others.
   Future<int> autoDownloadNewEpisodes(List<NewEpisode> newEpisodes) async {
     if (newEpisodes.isEmpty) return 0;
 
@@ -93,19 +97,25 @@ final class DownloadAutomationService {
     );
     if (selectedIds.isEmpty) return 0;
 
+    var queued = 0;
     for (final id in selectedIds) {
       final episode = episodesById[id];
-      if (episode != null) {
-        await _downloads.download(episode);
+      if (episode == null) continue;
+      try {
+        await _downloads.download(episode, automatic: true);
+        queued++;
+      } on Object catch (e, s) {
+        _log.warning('Auto-download of $id failed', e, s);
       }
     }
-    return selectedIds.length;
+    return queued;
   }
 
   /// Applies automatic storage cleanup (played + 24h grace and per-podcast
   /// keep-latest limits), never deleting episodes in Up Next or currently
   /// playing.
   Future<DownloadRemoval> runCleanup() async {
+    final since = await _prefs.ensureAutoDeleteSince(_clock());
     final snapshots = await _downloadRepo.completeDownloadSnapshots();
     if (snapshots.isEmpty) return (removed: 0, failed: 0);
 
@@ -120,6 +130,7 @@ final class DownloadAutomationService {
       downloads: snapshots,
       now: _clock().toUtc(),
       autoDeletePlayed: _prefs.autoDeletePlayedDownloads,
+      autoDeleteSince: since,
       globalKeepLatest: _prefs.keepLatestDownloads,
       podcastKeepLatestOverrides: overrides,
       queuedEpisodeIds: queued,

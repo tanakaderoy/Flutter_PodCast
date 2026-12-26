@@ -32,6 +32,7 @@ final class AppPreferences {
   static const _autoDownloadDefault = 'auto_download_default';
   static const _keepLatestDownloads = 'keep_latest_downloads';
   static const _autoDeletePlayedDownloads = 'auto_delete_played_downloads';
+  static const _autoDeleteSince = 'auto_delete_since';
   static const _reduceAnimations = 'reduce_animations';
   static const _hapticFeedback = 'haptic_feedback';
   static const _lastFeedRefreshAt = 'last_feed_refresh_at';
@@ -96,6 +97,24 @@ final class AppPreferences {
       _store.getBool(_autoDeletePlayedDownloads) ?? true;
   Future<void> setAutoDeletePlayedDownloads(bool value) =>
       _store.setBool(_autoDeletePlayedDownloads, value);
+
+  /// Only plays from this time on are deleted automatically, so updating the
+  /// app never removes what was already played. Null until
+  /// [ensureAutoDeleteSince] ran.
+  DateTime? get autoDeleteSince {
+    final ms = _store.getInt(_autoDeleteSince);
+    return ms == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+  }
+
+  /// Stores [now] as [autoDeleteSince] the first time only.
+  Future<DateTime> ensureAutoDeleteSince(DateTime now) async {
+    final since = autoDeleteSince;
+    if (since != null) return since;
+    await _store.setInt(_autoDeleteSince, now.millisecondsSinceEpoch);
+    return autoDeleteSince!;
+  }
 
   bool get reduceAnimations => _store.getBool(_reduceAnimations) ?? false;
   Future<void> setReduceAnimations(bool value) =>

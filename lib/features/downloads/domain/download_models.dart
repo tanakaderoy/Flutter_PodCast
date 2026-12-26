@@ -39,6 +39,7 @@ final class DownloadInfo {
     this.bytesTotal,
     this.bytesDone = 0,
     this.error,
+    this.automatic = false,
   });
 
   final String episodeId;
@@ -55,6 +56,9 @@ final class DownloadInfo {
   final int bytesDone;
   final DownloadErrorKind? error;
   final DateTime updatedAt;
+
+  /// Started by auto-download; false once the user asks for it too.
+  final bool automatic;
 
   /// Queued, running or paused: a task exists or can be resumed.
   bool get isActive =>
@@ -80,6 +84,7 @@ final class DownloadInfo {
     DownloadErrorKind? error,
     bool clearError = false,
     DateTime? updatedAt,
+    bool? automatic,
   }) => DownloadInfo(
     episodeId: episodeId,
     taskId: taskId ?? this.taskId,
@@ -89,6 +94,7 @@ final class DownloadInfo {
     bytesDone: bytesDone ?? this.bytesDone,
     error: clearError ? null : (error ?? this.error),
     updatedAt: updatedAt ?? this.updatedAt,
+    automatic: automatic ?? this.automatic,
   );
 
   @override
@@ -101,7 +107,8 @@ final class DownloadInfo {
       other.bytesTotal == bytesTotal &&
       other.bytesDone == bytesDone &&
       other.error == error &&
-      other.updatedAt == updatedAt;
+      other.updatedAt == updatedAt &&
+      other.automatic == automatic;
 
   @override
   int get hashCode => Object.hash(
@@ -113,6 +120,7 @@ final class DownloadInfo {
     bytesDone,
     error,
     updatedAt,
+    automatic,
   );
 
   @override

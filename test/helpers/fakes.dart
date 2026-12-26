@@ -469,6 +469,7 @@ class FakeDownloadRepository implements DownloadRepository {
 
   /// Played timestamps for [completeDownloadSnapshots].
   final playedAt = <String, DateTime>{};
+  final playedNoticedAt = <String, DateTime>{};
 
   /// Subscribed feeds for [completeDownloadSnapshots]; empty treats all as subscribed.
   final subscribedFeeds = <String>{};
@@ -518,6 +519,8 @@ class FakeDownloadRepository implements DownloadRepository {
           publishedAt: entryEpisodes[i.episodeId]?.publishedAt,
           isPlayed: played.contains(i.episodeId),
           playedAt: played.contains(i.episodeId) ? playedAt[i.episodeId] : null,
+          playedNoticedAt: playedNoticedAt[i.episodeId],
+          isAutomatic: i.automatic,
           isSubscribed:
               subscribedFeeds.isEmpty ||
               subscribedFeeds.contains(
@@ -535,6 +538,9 @@ class FakeDownloadRepository implements DownloadRepository {
 
   /// Makes [all] throw.
   var failAll = false;
+
+  /// Makes [upsert] throw for this episode.
+  String? failUpsertOf;
 
   @override
   Future<List<DownloadInfo>> all() async =>
@@ -561,6 +567,7 @@ class FakeDownloadRepository implements DownloadRepository {
 
   @override
   Future<void> upsert(DownloadInfo info) async {
+    if (info.episodeId == failUpsertOf) throw StateError('cannot write');
     rows[info.episodeId] = info;
     _changes.add(null);
   }

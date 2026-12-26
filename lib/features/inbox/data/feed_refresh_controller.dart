@@ -118,15 +118,20 @@ class FeedRefreshController extends Notifier<FeedRefreshState> {
 
   Future<void> _runAutomation(List<NewEpisode> newEpisodes) async {
     if (!ref.mounted) return;
-    try {
-      final automation = ref.read(downloadAutomationProvider);
-      if (newEpisodes.isNotEmpty) {
-        await automation.autoDownloadNewEpisodes(newEpisodes);
+    if (newEpisodes.isNotEmpty) {
+      try {
+        await ref
+            .read(downloadAutomationProvider)
+            .autoDownloadNewEpisodes(newEpisodes);
+      } on Object catch (e, s) {
+        _log.warning('Auto-download failed', e, s);
       }
-      if (!ref.mounted) return;
-      await automation.runCleanup();
+    }
+    if (!ref.mounted) return;
+    try {
+      await ref.read(downloadAutomationProvider).runCleanup();
     } on Object catch (e, s) {
-      _log.warning('Download automation failed', e, s);
+      _log.warning('Download cleanup failed', e, s);
     }
   }
 
