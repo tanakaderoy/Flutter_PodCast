@@ -103,12 +103,18 @@ class DownloadManager {
     return await _files.exists(path) ? path : null;
   }
 
-  /// Starts, resumes or retries the download of [episode].
-  Future<void> download(Episode episode) => _serial(() => _download(episode));
+  /// Starts, resumes or retries the download of [episode]. [automatic] marks
+  /// one the user did not ask for; a download the user asked for stays theirs.
+  Future<void> download(Episode episode, {bool automatic = false}) =>
+      _serial(() => _download(episode, automatic));
 
-  Future<void> _download(Episode episode) async {
-    final existing = await _repo.get(episode.id);
+  Future<void> _download(Episode episode, bool automatic) async {
+    var existing = await _repo.get(episode.id);
     if (existing != null) {
+      if (!automatic && existing.automatic) {
+        existing = existing.copyWith(automatic: false);
+        await _repo.upsert(existing);
+      }
       if (existing.status == DownloadStatus.queued ||
           existing.status == DownloadStatus.running) {
         return;
@@ -137,6 +143,7 @@ class DownloadManager {
       bytesTotal: episode.lengthBytes,
       taskId: _newTaskId(),
       updatedAt: now,
+      automatic: automatic && (existing?.automatic ?? true),
     );
     if (url == null) {
       await _repo.upsert(
@@ -201,6 +208,13 @@ class DownloadManager {
     final ids = await _repo.playedEpisodeIds();
     return _removeEach([for (final id in ids) ?await _repo.get(id)]);
   });
+
+  /// Removes downloads for the specified [episodeIds].
+  Future<DownloadRemoval> removeIds(Iterable<String> episodeIds) =>
+      _serial(() async {
+        final targets = [for (final id in episodeIds) ?await _repo.get(id)];
+        return _removeEach(targets);
+      });
 
   Future<DownloadRemoval> _removeEach(List<DownloadInfo> downloads) async {
     var removed = 0;

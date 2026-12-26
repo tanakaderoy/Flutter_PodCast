@@ -6,6 +6,7 @@ import 'package:pod_cast_app/features/inbox/data/local_episode_notifier.dart';
 import 'package:pod_cast_app/features/inbox/data/sqflite_inbox_repository.dart';
 import 'package:pod_cast_app/features/inbox/domain/episode_notifier.dart';
 import 'package:pod_cast_app/features/inbox/domain/inbox_repository.dart';
+import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 
 final inboxRepositoryProvider = Provider<InboxRepository>(
   (ref) => SqfliteInboxRepository(
@@ -30,10 +31,20 @@ final inboxLimitProvider = NotifierProvider<InboxLimit, int>(InboxLimit.new);
 
 class InboxLimit extends Notifier<int> {
   @override
-  int build() => kInboxPageSize;
+  int build() {
+    // Each filter starts at the first page.
+    ref.watch(inboxFilterProvider);
+    return kInboxPageSize;
+  }
 
   void more() => state += kInboxPageSize;
 }
+
+/// The stored played state and position of one episode.
+final episodeStateProvider = StreamProvider.autoDispose
+    .family<EpisodeState?, String>(
+      (ref, id) => ref.watch(inboxRepositoryProvider).watchState(id),
+    );
 
 final newEpisodeCountProvider = StreamProvider<int>(
   (ref) => ref.watch(inboxRepositoryProvider).watchNewCount(),
@@ -53,8 +64,23 @@ class InboxHighlight extends Notifier<Set<String>> {
   void done(String id) => state = {...state}..remove(id);
 }
 
-final inboxProvider = StreamProvider<List<InboxItem>>(
-  (ref) => ref
-      .watch(inboxRepositoryProvider)
-      .watch(limit: ref.watch(inboxLimitProvider)),
-);
+/// The Inbox under one filter. A family, so that the list of one filter is
+/// never shown under another.
+final inboxProvider = StreamProvider.autoDispose
+    .family<List<InboxItem>, InboxFilter>(
+      (ref, filter) => ref
+          .watch(inboxRepositoryProvider)
+          .watch(limit: ref.watch(inboxLimitProvider), filter: filter),
+    );
+
+final inboxFilterProvider =
+    NotifierProvider<InboxFilterController, InboxFilter>(
+      InboxFilterController.new,
+    );
+
+class InboxFilterController extends Notifier<InboxFilter> {
+  @override
+  InboxFilter build() => InboxFilter.all;
+
+  void select(InboxFilter filter) => state = filter;
+}

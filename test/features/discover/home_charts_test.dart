@@ -6,6 +6,7 @@ import 'package:pod_cast_app/core/network/http_providers.dart';
 import 'package:pod_cast_app/ui/components/skeleton.dart';
 import 'package:podcast_core/podcast_core.dart';
 
+import '../../helpers/announced.dart';
 import '../../helpers/fake_chart_cache.dart';
 import '../../helpers/fakes.dart';
 import '../../helpers/pump_app.dart';
@@ -130,6 +131,14 @@ void main() {
     await pick(tester, 'Comedy');
     expect(find.text('Chart 50'), findsOneWidget);
     expect(find.text('No charts here yet'), findsNothing);
+  });
+
+  testWidgets('an empty chart is announced', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpApp(tester, size: const Size(412, 1400));
+    await settle(tester);
+    expectAnnounced(tester, 'No charts here yet\nCheck back later.');
+    semantics.dispose();
   });
 
   testWidgets('retrying the saved chart spins, and asks only once', (

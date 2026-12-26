@@ -4,6 +4,7 @@ import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
 import 'package:pod_cast_app/core/utils/format_duration.dart';
 import 'package:pod_cast_app/l10n/gen/app_localizations.dart';
+import 'package:podcast_core/podcast_core.dart';
 
 void main() {
   test('defaults', () {
@@ -15,12 +16,15 @@ void main() {
     expect(p.skipBackSeconds, 10);
     expect(p.playbackSpeed, 1.0);
     expect(p.downloadWifiOnly, isTrue);
+    expect(p.autoDownloadDefault, isFalse);
+    expect(p.keepLatestDownloads, const KeepLatestSetting.all());
+    expect(p.autoDeletePlayedDownloads, isTrue);
     expect(p.reduceAnimations, isFalse);
     expect(p.hapticFeedback, isTrue);
-    expect(p.lastPushedAt('u'), 0);
+    expect(p.lastSyncedAt('u'), isNull);
   });
 
-  test('round trips and per-uid cursors', () async {
+  test('round trips and per-uid sync time', () async {
     final store = InMemoryKeyValueStore();
     final p = AppPreferences(store);
     await p.setThemeMode(ThemeMode.dark);
@@ -29,25 +33,28 @@ void main() {
     await p.setSkipForwardSeconds(45);
     await p.setPlaybackSpeed(1.25);
     await p.setDownloadWifiOnly(false);
+    await p.setAutoDownloadDefault(true);
+    await p.setKeepLatestDownloads(const KeepLatestSetting.count(3));
+    await p.setAutoDeletePlayedDownloads(false);
     await p.setReduceAnimations(true);
     await p.setHapticFeedback(false);
-    await p.setLastPushedAt('a', 5);
-    await p.setLastPulledAt('a', 6);
+    await p.setLastSyncedAt('a', DateTime(2026, 3));
     expect(p.themeMode, ThemeMode.dark);
     expect(p.useWallpaperColors, isTrue);
     expect(p.skipBackSeconds, 15);
     expect(p.skipForwardSeconds, 45);
     expect(p.playbackSpeed, 1.25);
     expect(p.downloadWifiOnly, isFalse);
+    expect(p.autoDownloadDefault, isTrue);
+    expect(p.keepLatestDownloads, const KeepLatestSetting.count(3));
+    expect(p.autoDeletePlayedDownloads, isFalse);
     expect(p.reduceAnimations, isTrue);
     expect(p.hapticFeedback, isFalse);
     expect(store.getBool('download_wifi_only'), isFalse);
     expect(store.getBool('reduce_animations'), isTrue);
     expect(store.getBool('haptic_feedback'), isFalse);
-    expect(p.lastPushedAt('a'), 5);
-    expect(p.lastPushedAt('b'), 0);
-    await p.clearSyncCursors('a');
-    expect(p.lastPulledAt('a'), 0);
+    expect(p.lastSyncedAt('a'), DateTime(2026, 3));
+    expect(p.lastSyncedAt('b'), isNull);
   });
 
   test('duration formatting', () {

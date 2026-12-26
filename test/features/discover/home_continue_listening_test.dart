@@ -129,7 +129,7 @@ void main() {
     await settle(tester);
 
     expect(engine.calls, ['playEpisode:${episode.id}']);
-    expect(engine.lastStartAt, const Duration(minutes: 7));
+    expect(engine.lastStartAt, const Duration(minutes: 6, seconds: 58));
     expect(
       routerOf(container).routerDelegate.currentConfiguration.uri.path,
       '/home',

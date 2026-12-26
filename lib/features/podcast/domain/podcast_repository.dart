@@ -53,6 +53,10 @@ final class EpisodeWithState {
   final Episode episode;
   final EpisodeState? state;
 
+  /// The length measured while playing, which the player shows. The feed's
+  /// can be wrong, so it only stands in until then.
+  Duration? get duration => state?.duration ?? episode.duration;
+
   @override
   bool operator ==(Object other) =>
       other is EpisodeWithState &&
@@ -74,6 +78,11 @@ abstract interface class PodcastRepository {
   /// Stores minimal metadata (e.g. from search) so a header can render
   /// before the feed is fetched. Never overwrites existing rows.
   Future<void> ensurePodcast(Podcast podcast);
+
+  /// Stores minimal podcast and episode metadata (e.g. from episode search)
+  /// so Episode detail, playback, queue and downloads work before the feed is
+  /// fetched. Never overwrites existing rows.
+  Future<void> ensureEpisode(Podcast podcast, Episode episode);
 
   Stream<Podcast?> watchPodcast(String feedUrl);
   Stream<List<EpisodeWithState>> watchEpisodes(String feedUrl);

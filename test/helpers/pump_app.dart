@@ -16,6 +16,7 @@ import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/queue/data/queue_providers.dart';
+import 'package:pod_cast_app/features/transcripts/data/network_status.dart';
 
 import 'fake_chart_cache.dart';
 import 'fakes.dart';
@@ -33,17 +34,20 @@ Future<ProviderContainer> pumpApp(
   FakeProgressStore? progress,
   FakeLibraryRepository? library,
   FakeDownloadRepository? downloads,
+  FakePodcastSettingsRepository? podcastSettings,
   FakeDownloadEngine? downloadEngine,
   FakeDownloadFiles? downloadFiles,
   FakeQueueRepository? queue,
   FakeContinueListeningRepository? continueListening,
   FakeInboxRepository? inbox,
   FakeEpisodeNotifier? notifier,
+  FakeNetworkStatus? network,
   Size size = const Size(412, 892),
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  final downloadRepository = downloads ?? FakeDownloadRepository();
   final container = ProviderContainer.test(
     retry: (_, _) => null,
     overrides: [
@@ -74,8 +78,9 @@ Future<ProviderContainer> pumpApp(
       continueListeningRepositoryProvider.overrideWithValue(
         continueListening ?? FakeContinueListeningRepository(),
       ),
-      downloadRepositoryProvider.overrideWithValue(
-        downloads ?? FakeDownloadRepository(),
+      downloadRepositoryProvider.overrideWithValue(downloadRepository),
+      podcastSettingsRepositoryProvider.overrideWithValue(
+        podcastSettings ?? FakePodcastSettingsRepository(),
       ),
       downloadEngineProvider.overrideWithValue(
         downloadEngine ?? FakeDownloadEngine(),
@@ -83,10 +88,13 @@ Future<ProviderContainer> pumpApp(
       downloadFilesProvider.overrideWithValue(
         downloadFiles ?? FakeDownloadFiles(),
       ),
-      inboxRepositoryProvider.overrideWithValue(inbox ?? FakeInboxRepository()),
+      inboxRepositoryProvider.overrideWithValue(
+        (inbox ?? FakeInboxRepository())..downloads = downloadRepository,
+      ),
       episodeNotifierProvider.overrideWithValue(
         notifier ?? FakeEpisodeNotifier(),
       ),
+      networkStatusProvider.overrideWithValue(network ?? FakeNetworkStatus()),
       ...overrides,
     ],
   );

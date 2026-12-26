@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/layout/window_layout.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
@@ -23,6 +24,7 @@ Future<void> confirmDeleteDownload(
   final manager = ref.read(downloadManagerProvider);
   final ok = await showDialog<bool>(
     context: context,
+    anchorPoint: foldAnchorPoint,
     builder: (context) => AlertDialog(
       title: Text(l10n.downloadDeleteTitle),
       content: Text(l10n.downloadDeleteMessage),
@@ -57,10 +59,12 @@ class DownloadButton extends ConsumerWidget {
     super.key,
     required this.episode,
     this.labeled = false,
+    this.onBeforeDownload,
   });
 
   final Episode episode;
   final bool labeled;
+  final Future<void> Function()? onBeforeDownload;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -73,7 +77,12 @@ class DownloadButton extends ConsumerWidget {
     final fraction = info?.fraction;
     final percent = fraction == null ? null : (fraction * 100).round();
 
-    void download() => unawaited(_run(() => manager.download(episode)));
+    void download() => unawaited(
+      _run(() async {
+        await onBeforeDownload?.call();
+        await manager.download(episode);
+      }),
+    );
     void cancel() => unawaited(_run(() => manager.cancel(episode.id)));
 
     final Widget icon;

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:cloud_firestore/cloud_firestore.dart' hide Transaction;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -52,6 +53,7 @@ Future<void> bootstrap() async {
   final bus = TableChangeBus();
   final appPrefs = AppPreferences(SharedPrefsKeyValueStore(prefs));
   AppHaptics.enabled = appPrefs.hapticFeedback;
+  await appPrefs.ensureAutoDeleteSince(DateTime.now());
   final downloads = DownloadManager(
     repo: SqfliteDownloadRepository(db, bus),
     engine: BackgroundDownloadEngine(),
@@ -183,6 +185,10 @@ Future<bool> _initFirebase() async {
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
+    );
+    // The app's own database is the offline copy (ARCHITECTURE 9.1).
+    FirebaseFirestore.instance.settings = const Settings(
+      persistenceEnabled: false,
     );
     return true;
   } on Object catch (e) {

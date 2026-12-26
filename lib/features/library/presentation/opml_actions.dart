@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/l10n/failure_l10n.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/layout/window_layout.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
@@ -54,6 +55,7 @@ Future<void> importOpmlWithUi(BuildContext context, WidgetRef ref) async {
   final progress = ValueNotifier<OpmlImportProgress?>(null);
   final dialogRoute = DialogRoute<void>(
     context: navigator.context,
+    anchorPoint: foldAnchorPoint,
     barrierDismissible: false,
     builder: (dialogContext) => _OpmlProgressDialog(progress: progress),
   );
@@ -94,6 +96,7 @@ Future<void> importOpmlWithUi(BuildContext context, WidgetRef ref) async {
       if (navigator.mounted) {
         await showDialog<void>(
           context: navigator.context,
+          anchorPoint: foldAnchorPoint,
           builder: (dialogContext) => _OpmlImportSummaryDialog(summary: value),
         );
       }

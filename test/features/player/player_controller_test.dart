@@ -49,7 +49,7 @@ void main() {
     store.states[id] = saved(id, 90);
     await c.read(playerControllerProvider.notifier).playEpisode(id);
     expect(engine.calls, ['playEpisode:$id']);
-    expect(engine.lastStartAt, const Duration(seconds: 90));
+    expect(engine.lastStartAt, const Duration(seconds: 88));
     expect(engine.currentNowPlaying!.podcast!.title, 'Show');
   });
 
@@ -82,7 +82,7 @@ void main() {
     expect(engine.calls, ['restoreEpisode:${ep.id}']);
     expect(engine.currentNowPlaying?.episode.id, ep.id);
     expect(engine.currentSnapshot.playing, isFalse);
-    expect(engine.currentSnapshot.position, const Duration(seconds: 42));
+    expect(engine.currentSnapshot.position, const Duration(seconds: 40));
   });
 
   test('restores a played episode at the start', () async {

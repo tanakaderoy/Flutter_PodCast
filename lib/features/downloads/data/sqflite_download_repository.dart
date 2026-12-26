@@ -30,6 +30,7 @@ final class SqfliteDownloadRepository implements DownloadRepository {
       r['updated_at']! as int,
       isUtc: true,
     ),
+    automatic: r['automatic'] == 1,
   );
 
   static Map<String, Object?> _row(DownloadInfo i) => {
@@ -41,6 +42,7 @@ final class SqfliteDownloadRepository implements DownloadRepository {
     'bytes_done': i.bytesDone,
     'error': i.error?.name,
     'updated_at': i.updatedAt.millisecondsSinceEpoch,
+    'automatic': i.automatic ? 1 : 0,
   };
 
   @override
@@ -54,7 +56,7 @@ final class SqfliteDownloadRepository implements DownloadRepository {
   Future<List<DownloadEntry>> _entries() async {
     final rows = await _db.rawQuery(
       'SELECT d.episode_id, d.task_id, d.status, d.file_path, d.bytes_total, '
-      'd.bytes_done, d.error, d.updated_at, e.* '
+      'd.bytes_done, d.error, d.updated_at, d.automatic, e.* '
       'FROM downloads d JOIN episodes e ON e.id = d.episode_id '
       'ORDER BY d.updated_at DESC',
     );
@@ -99,6 +101,67 @@ final class SqfliteDownloadRepository implements DownloadRepository {
           playedCount: rows.first['played']! as int,
         );
       });
+
+  @override
+  Stream<List<PodcastStorageUsage>> watchStorageByPodcast() =>
+      _bus.watch(_tables, () async {
+        final rows = await _db.rawQuery(
+          'SELECT e.feed_url, '
+          "COALESCE(p.title, '') AS p_title, "
+          'p.artwork_url AS p_artwork_url, '
+          'COUNT(*) AS n, '
+          'COALESCE(SUM(d.bytes_done), 0) AS bytes '
+          'FROM downloads d '
+          'JOIN episodes e ON e.id = d.episode_id '
+          'LEFT JOIN podcasts p ON p.feed_url = e.feed_url '
+          'WHERE d.status = ? '
+          'GROUP BY e.feed_url '
+          'ORDER BY bytes DESC, n DESC, p_title COLLATE NOCASE ASC',
+          [DownloadStatus.complete.index],
+        );
+        return [
+          for (final r in rows)
+            PodcastStorageUsage(
+              feedUrl: r['feed_url']! as String,
+              title: r['p_title'] as String? ?? '',
+              artworkUrl: r['p_artwork_url'] as String?,
+              episodeCount: r['n']! as int,
+              bytes: r['bytes']! as int,
+            ),
+        ];
+      });
+
+  @override
+  Future<List<DownloadedEpisodeSnapshot>> completeDownloadSnapshots() async {
+    final rows = await _db.rawQuery(
+      'SELECT d.episode_id, e.feed_url, d.updated_at AS downloaded_at, '
+      'd.automatic, e.published_at, s.played, m.played_at, m.noticed_at, '
+      'p.subscribed '
+      'FROM downloads d '
+      'JOIN episodes e ON e.id = d.episode_id '
+      'JOIN podcasts p ON p.feed_url = e.feed_url '
+      'LEFT JOIN episode_state s ON s.episode_id = d.episode_id '
+      'LEFT JOIN played_marks m ON m.episode_id = d.episode_id '
+      'WHERE d.status = ?',
+      [DownloadStatus.complete.index],
+    );
+    DateTime? time(Object? ms) =>
+        ms is int ? DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true) : null;
+    return [
+      for (final r in rows)
+        DownloadedEpisodeSnapshot(
+          episodeId: r['episode_id']! as String,
+          feedUrl: r['feed_url']! as String,
+          downloadedAt: time(r['downloaded_at'])!,
+          publishedAt: time(r['published_at']),
+          isPlayed: r['played'] == 1,
+          playedAt: time(r['played_at']),
+          playedNoticedAt: time(r['noticed_at']),
+          isAutomatic: r['automatic'] == 1,
+          isSubscribed: r['subscribed'] == 1,
+        ),
+    ];
+  }
 
   @override
   Future<List<String>> playedEpisodeIds() async {

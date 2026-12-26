@@ -100,6 +100,9 @@ class PodcastAudioHandler extends BaseAudioHandler
   NowPlaying? _current;
   PlayerSnapshot _snapshot = PlayerSnapshot.idle;
   DateTime? _lastSave;
+
+  /// Episode and player position of the last save.
+  (String, Duration)? _saved;
   bool _sourceLoaded = false;
   bool _completed = false;
 
@@ -356,6 +359,16 @@ class PodcastAudioHandler extends BaseAudioHandler
       }
       return;
     }
+    // Pressed while the end is still being handled: playing on from there would
+    // stay stuck. After a seek back [_completed] is unset.
+    if (_completed && _player.processingState == ProcessingState.completed) {
+      // Not paused, so what follows the end goes ahead.
+      if (_player.playing) return;
+      // Paused, which called that off: start over.
+      _seeks++;
+      _lastPosition = Duration.zero;
+      unawaited(_quietly(() => _player.seek(Duration.zero)));
+    }
     _completed = false;
     _lastSave = _clock();
     unawaited(_player.play());
@@ -450,20 +463,50 @@ class PodcastAudioHandler extends BaseAudioHandler
   Future<void> saveProgress() async {
     final now = _current;
     if (now == null || !_sourceLoaded || _completed) return;
-    await _save(now, _position, _duration);
+    final position = _position;
+    // Not listened to since: saving again would only make this device's
+    // position look newer than one synced from another device.
+    if (_saved == (now.episode.id, position)) return;
+    await _save(now, position, _duration);
+  }
+
+  @override
+  Future<void> adoptPosition(String episodeId, Duration position) async {
+    if (_current?.episode.id != episodeId || _loading || _snapshot.playing) {
+      return;
+    }
+    _lastPosition = position;
+    _saved = (episodeId, position);
+    if (_sourceLoaded) {
+      _completed = false;
+      await _quietly(() => _player.seek(position));
+    }
+    _publish();
   }
 
   // ---- internals ------------------------------------------------------------
 
-  Future<void> _save(NowPlaying now, Duration position, Duration? duration) {
+  Future<void> _save(
+    NowPlaying now,
+    Duration position,
+    Duration? duration,
+  ) async {
     final played = ProgressPolicy.isPlayed(
       position: position,
       duration: duration,
     );
-    return _write(now, played ? Duration.zero : position, duration, played);
+    if (await _write(
+      now,
+      played ? Duration.zero : position,
+      duration,
+      played,
+    )) {
+      _saved = (now.episode.id, position);
+    }
   }
 
-  Future<void> _write(
+  /// Returns whether it was stored.
+  Future<bool> _write(
     NowPlaying now,
     Duration position,
     Duration? duration,
@@ -471,6 +514,7 @@ class PodcastAudioHandler extends BaseAudioHandler
   ) async {
     final t = _clock().toUtc();
     _lastSave = t;
+    _saved = null;
     try {
       await _store.save(
         EpisodeState(
@@ -483,8 +527,10 @@ class PodcastAudioHandler extends BaseAudioHandler
           updatedAt: t,
         ),
       );
+      return true;
     } on Exception catch (e) {
       _log.warning('Saving progress failed', e);
+      return false;
     }
   }
 

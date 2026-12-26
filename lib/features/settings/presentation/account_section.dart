@@ -6,6 +6,7 @@ import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/account/data/auth_providers.dart';
 import 'package:pod_cast_app/features/settings/presentation/settings_section_card.dart';
+import 'package:pod_cast_app/features/sync/presentation/sync_status_line.dart';
 import 'package:pod_cast_app/ui/components/user_avatar.dart';
 
 /// Account entry card showing the signed-in user or a sign-in prompt.
@@ -41,7 +42,13 @@ class AccountSection extends ConsumerWidget {
                 )
               : UserAvatar(user: user, radius: 24),
           title: Text(title),
-          subtitle: subtitle == null ? null : Text(subtitle),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (subtitle != null) Text(subtitle),
+              if (user != null) const SyncStatusLine(),
+            ],
+          ),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => context.push(Routes.account),
         ),

@@ -19,16 +19,14 @@ class ErrorState extends StatelessWidget {
       final Failure f => failureMessage(l10n, f),
       _ => l10n.errorGenericMessage,
     };
-    return Semantics(
-      liveRegion: true,
-      child: EmptyState(
-        icon: offline ? Icons.cloud_off_rounded : Icons.error_outline_rounded,
-        title: offline ? l10n.errorOfflineTitle : l10n.errorGenericTitle,
-        message: message,
-        actionLabel: onRetry == null ? null : l10n.commonRetry,
-        onAction: onRetry,
-        isError: true,
-      ),
+    return EmptyState(
+      icon: offline ? Icons.cloud_off_rounded : Icons.error_outline_rounded,
+      title: offline ? l10n.errorOfflineTitle : l10n.errorGenericTitle,
+      message: message,
+      actionLabel: onRetry == null ? null : l10n.commonRetry,
+      onAction: onRetry,
+      isError: true,
+      announce: true,
     );
   }
 }

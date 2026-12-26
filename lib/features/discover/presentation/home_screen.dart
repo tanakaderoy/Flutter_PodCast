@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/app/open_detail.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/network/http_providers.dart';
@@ -14,6 +15,7 @@ import 'package:pod_cast_app/features/discover/presentation/continue_listening_s
 import 'package:pod_cast_app/features/discover/presentation/discover_providers.dart';
 import 'package:pod_cast_app/features/discover/presentation/open_podcast.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
+import 'package:pod_cast_app/features/podcast/presentation/podcast_actions_sheet.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/brand_mark.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
@@ -382,7 +384,10 @@ Widget _rankedGrid(
           author: entries[i].author,
           artworkUrl: entries[i].artworkUrl,
           rank: firstRank + i,
+          heroTag: 'art-${entries[i].itunesId}',
           onTap: () => openChartEntry(context, ref, entries[i]),
+          onLongPress: () =>
+              unawaited(showChartPodcastActionsSheet(context, ref, entries[i])),
         ),
       ),
     ),
@@ -427,15 +432,13 @@ class _EmptyChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      liveRegion: true,
-      child: EmptyState(
-        icon: Icons.podcasts_rounded,
-        title: context.l10n.homeChartsEmptyTitle,
-        message: context.l10n.homeChartsEmptyMessage,
-        actionLabel: onRetry == null ? null : context.l10n.commonRetry,
-        onAction: onRetry,
-      ),
+    return EmptyState(
+      icon: Icons.podcasts_rounded,
+      title: context.l10n.homeChartsEmptyTitle,
+      message: context.l10n.homeChartsEmptyMessage,
+      actionLabel: onRetry == null ? null : context.l10n.commonRetry,
+      onAction: onRetry,
+      announce: true,
     );
   }
 }
@@ -506,13 +509,13 @@ class _StaleNotice extends StatelessWidget {
   }
 }
 
-class _YourShowsRow extends StatelessWidget {
+class _YourShowsRow extends ConsumerWidget {
   const _YourShowsRow({required this.shows});
 
   final List<Podcast> shows;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final rowHeight = PodcastCard.rowExtent(context: context);
     return SizedBox(
       height: rowHeight,
@@ -524,19 +527,25 @@ class _YourShowsRow extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(width: Space.md),
         itemBuilder: (context, i) {
           final show = shows[i];
+          final heroTag = 'art-recent-${show.feedUrl}';
           return PodcastCard(
             key: ValueKey(show.feedUrl),
             width: Sizes.artCardCompact,
             title: show.title,
             author: show.author,
             artworkUrl: show.artworkUrl,
-            onTap: () => context.push(
+            heroTag: heroTag,
+            onTap: () => openDetail(
+              context,
               Routes.podcast(
                 show.feedUrl,
                 itunesId: show.itunesId,
                 base: Routes.home,
+                heroTag: heroTag,
               ),
             ),
+            onLongPress: () =>
+                unawaited(showPodcastActionsSheet(context, ref, podcast: show)),
           );
         },
       ),

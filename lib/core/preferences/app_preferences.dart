@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:podcast_core/podcast_core.dart';
 
 /// Supported skip-back intervals in seconds (DESIGN_SYSTEM 8.9).
 const kSkipBackOptions = <int>[5, 10, 15, 30];
@@ -28,12 +31,21 @@ final class AppPreferences {
   static const _speed = 'playback_speed';
   static const _continuousPlayback = 'continuous_playback';
   static const _downloadWifiOnly = 'download_wifi_only';
+  static const _autoDownloadDefault = 'auto_download_default';
+  static const _keepLatestDownloads = 'keep_latest_downloads';
+  static const _autoDeletePlayedDownloads = 'auto_delete_played_downloads';
+  static const _autoDeleteSince = 'auto_delete_since';
   static const _reduceAnimations = 'reduce_animations';
   static const _hapticFeedback = 'haptic_feedback';
   static const _lastFeedRefreshAt = 'last_feed_refresh_at';
   static const _newEpisodeNotifications = 'new_episode_notifications';
-  static const _lastPushedAt = 'sync_last_pushed_at';
-  static const _lastPulledAt = 'sync_last_pulled_at';
+  static const _lastSyncedAt = 'sync_last_synced_at';
+  static const _syncAccount = 'sync_account';
+  static const _syncDeleting = 'sync_deleting_account';
+  static const _recentSearches = 'recent_searches';
+  static const _librarySort = 'library_sort';
+
+  static const maxRecentSearches = 10;
 
   bool get onboardingDone => _store.getBool(_onboardingDone) ?? false;
   Future<void> setOnboardingDone(bool value) =>
@@ -71,6 +83,45 @@ final class AppPreferences {
   Future<void> setDownloadWifiOnly(bool value) =>
       _store.setBool(_downloadWifiOnly, value);
 
+  /// Global default for auto-downloading new episodes of followed shows (off).
+  bool get autoDownloadDefault => _store.getBool(_autoDownloadDefault) ?? false;
+  Future<void> setAutoDownloadDefault(bool value) =>
+      _store.setBool(_autoDownloadDefault, value);
+
+  /// Global default for how many downloaded episodes to keep per show (all).
+  KeepLatestSetting get keepLatestDownloads {
+    final stored = _store.getInt(_keepLatestDownloads);
+    if (stored == null || stored <= 0) return const KeepLatestSetting.all();
+    return KeepLatestSetting.count(stored);
+  }
+
+  Future<void> setKeepLatestDownloads(KeepLatestSetting value) =>
+      _store.setInt(_keepLatestDownloads, value.count ?? 0);
+
+  /// Automatically delete downloads 24h after an episode is marked played (on).
+  bool get autoDeletePlayedDownloads =>
+      _store.getBool(_autoDeletePlayedDownloads) ?? true;
+  Future<void> setAutoDeletePlayedDownloads(bool value) =>
+      _store.setBool(_autoDeletePlayedDownloads, value);
+
+  /// Only plays from this time on are deleted automatically, so updating the
+  /// app never removes what was already played. Null until
+  /// [ensureAutoDeleteSince] ran.
+  DateTime? get autoDeleteSince {
+    final ms = _store.getInt(_autoDeleteSince);
+    return ms == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+  }
+
+  /// Stores [now] as [autoDeleteSince] the first time only.
+  Future<DateTime> ensureAutoDeleteSince(DateTime now) async {
+    final since = autoDeleteSince;
+    if (since != null) return since;
+    await _store.setInt(_autoDeleteSince, now.millisecondsSinceEpoch);
+    return autoDeleteSince!;
+  }
+
   bool get reduceAnimations => _store.getBool(_reduceAnimations) ?? false;
   Future<void> setReduceAnimations(bool value) =>
       _store.setBool(_reduceAnimations, value);
@@ -94,19 +145,48 @@ final class AppPreferences {
   Future<void> setNewEpisodeNotifications(bool value) =>
       _store.setBool(_newEpisodeNotifications, value);
 
-  /// Sync cursors, keyed by user id (ticket #19).
-  int lastPushedAt(String uid) => _store.getInt('$_lastPushedAt.$uid') ?? 0;
-  Future<void> setLastPushedAt(String uid, int ms) =>
-      _store.setInt('$_lastPushedAt.$uid', ms);
-  int lastPulledAt(String uid) => _store.getInt('$_lastPulledAt.$uid') ?? 0;
-  Future<void> setLastPulledAt(String uid, int ms) =>
-      _store.setInt('$_lastPulledAt.$uid', ms);
-
-  /// Clears the sync cursors of [uid] (on sign-out).
-  Future<void> clearSyncCursors(String uid) async {
-    await _store.remove('$_lastPushedAt.$uid');
-    await _store.remove('$_lastPulledAt.$uid');
+  /// When the library of account [uid] was last synced; null if never.
+  DateTime? lastSyncedAt(String uid) {
+    final ms = _store.getInt('$_lastSyncedAt.$uid');
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
   }
+
+  Future<void> setLastSyncedAt(String uid, DateTime at) =>
+      _store.setInt('$_lastSyncedAt.$uid', at.millisecondsSinceEpoch);
+
+  /// Id of the account this device's library was last synced with.
+  String? get syncAccount => _store.getString(_syncAccount);
+  Future<void> setSyncAccount(String uid) =>
+      _store.setString(_syncAccount, uid);
+
+  /// Id of the account whose cloud data is being deleted. Set until it is
+  /// signed out, so nothing goes up again if the app closes halfway.
+  String? get syncDeletingAccount => _store.getString(_syncDeleting);
+  Future<void> setSyncDeletingAccount(String? uid) => uid == null
+      ? _store.remove(_syncDeleting)
+      : _store.setString(_syncDeleting, uid);
+
+  /// Recent search queries, newest first (max [maxRecentSearches]).
+  List<String> get recentSearches {
+    final raw = _store.getString(_recentSearches);
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List<Object?>) return const [];
+      return decoded.whereType<String>().take(maxRecentSearches).toList();
+    } on FormatException {
+      return const [];
+    }
+  }
+
+  Future<void> setRecentSearches(List<String> queries) => _store.setString(
+    _recentSearches,
+    jsonEncode(queries.take(maxRecentSearches).toList()),
+  );
+
+  String? get librarySortName => _store.getString(_librarySort);
+  Future<void> setLibrarySortName(String name) =>
+      _store.setString(_librarySort, name);
 }
 
 /// Overridden in `bootstrap` and in tests.

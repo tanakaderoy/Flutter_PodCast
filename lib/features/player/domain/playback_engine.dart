@@ -32,6 +32,10 @@ abstract interface class PlaybackEngine {
     Duration position,
     Duration? duration,
   });
+
+  /// Moves [episodeId], if it is the current episode and not playing, to
+  /// [position]: it was played further on another device.
+  Future<void> adoptPosition(String episodeId, Duration position);
   Future<void> play();
   Future<void> pause();
   Future<void> stop();

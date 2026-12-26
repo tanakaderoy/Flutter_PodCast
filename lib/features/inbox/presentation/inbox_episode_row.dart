@@ -2,11 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/app/open_detail.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/layout/window_layout.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
@@ -14,8 +15,10 @@ import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
 import 'package:pod_cast_app/features/downloads/presentation/download_button.dart';
 import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
 import 'package:pod_cast_app/features/inbox/domain/inbox_repository.dart';
+import 'package:pod_cast_app/features/inbox/presentation/played_actions.dart';
 import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
+import 'package:pod_cast_app/features/podcast/presentation/episode_actions_sheet.dart';
 import 'package:pod_cast_app/features/queue/data/queue_providers.dart';
 import 'package:pod_cast_app/features/queue/presentation/queue_snackbar.dart';
 import 'package:pod_cast_app/ui/components/episode_row.dart';
@@ -116,21 +119,6 @@ class _InboxEpisodeRowState extends ConsumerState<InboxEpisodeRow>
       }
     }
 
-    Future<void> markPlayed() async {
-      final snack = queueSnackbar(context);
-      final inbox = ref.read(inboxRepositoryProvider);
-      try {
-        final previous = await inbox.markPlayed(e);
-        snack(
-          l10n.inboxMarkedPlayed,
-          onUndo: () => inbox.restoreState(e.id, previous),
-        );
-      } on Object catch (error, stack) {
-        _log.warning('Could not mark ${e.id} played', error, stack);
-        snack(l10n.inboxActionFailed);
-      }
-    }
-
     Future<void> startDownload() async {
       final snack = queueSnackbar(context);
       final manager = ref.read(downloadManagerProvider);
@@ -186,14 +174,29 @@ class _InboxEpisodeRowState extends ConsumerState<InboxEpisodeRow>
             foreground: colors.onSecondaryContainer,
             onInvoke: () => unawaited(addToQueue()),
           );
-    final playedAction = loaded || played
+    final playedAction = loaded
         ? null
         : SwipeAction(
-            icon: Icons.check_circle_outline_rounded,
-            label: l10n.inboxMarkPlayed,
+            icon: played
+                ? Icons.remove_done_rounded
+                : Icons.check_circle_outline_rounded,
+            label: played ? l10n.episodeMarkUnplayed : l10n.inboxMarkPlayed,
             color: colors.tertiaryContainer,
             foreground: colors.onTertiaryContainer,
-            onInvoke: () => unawaited(markPlayed()),
+            onInvoke: () => unawaited(
+              PlayedActions.of(context, ref).setPlayed(e, played: !played),
+            ),
+          );
+    // In the menu and for screen readers only: too broad for a swipe.
+    final olderAction = e.publishedAt == null
+        ? null
+        : SwipeAction(
+            icon: Icons.done_all_rounded,
+            label: l10n.episodeMarkOlderPlayed,
+            color: colors.tertiaryContainer,
+            foreground: colors.onTertiaryContainer,
+            onInvoke: () =>
+                unawaited(PlayedActions.of(context, ref).markOlderPlayed(e)),
           );
     final downloadAction =
         switch (download) {
@@ -211,6 +214,7 @@ class _InboxEpisodeRowState extends ConsumerState<InboxEpisodeRow>
     final actions = [
       ?queueAction,
       ?playedAction,
+      ?olderAction,
       ?downloadAction,
       archiveAction,
     ];
@@ -233,14 +237,23 @@ class _InboxEpisodeRowState extends ConsumerState<InboxEpisodeRow>
           source: item.podcastTitle,
           description: e.description,
           publishedAt: e.publishedAt,
-          duration: e.duration ?? s?.duration,
+          duration: item.entry.duration,
           position: s?.position,
           status: played && playStatus == EpisodePlayStatus.idle
               ? EpisodePlayStatus.played
               : playStatus,
           artworkUrl: item.artworkUrl ?? '',
-          onTap: () => context.push(Routes.episode(e.id, base: Routes.inbox)),
+          onTap: () =>
+              openDetail(context, Routes.episode(e.id, base: Routes.inbox)),
           onPlay: () => togglePlayback(context, ref, e.id),
+          onLongPress: () => unawaited(
+            showEpisodeActionsSheet(
+              context,
+              ref,
+              episode: e,
+              onArchive: () => unawaited(archive()),
+            ),
+          ),
           semanticActions: {
             for (final a in actions)
               CustomSemanticsAction(label: a.label): a.onInvoke,
@@ -276,6 +289,7 @@ class _InboxEpisodeRowState extends ConsumerState<InboxEpisodeRow>
   ) async {
     final chosen = await showModalBottomSheet<SwipeAction>(
       context: context,
+      anchorPoint: foldAnchorPoint,
       useRootNavigator: true,
       useSafeArea: true,
       isScrollControlled: true,

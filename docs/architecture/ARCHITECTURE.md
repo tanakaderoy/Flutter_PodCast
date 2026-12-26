@@ -59,7 +59,7 @@ salvageable as code; we keep the **applicationId**, the **launcher icons**, the 
 | D6 | Models | **Hand-written immutable classes** (`final` fields, `const` ctors, `copyWith`, `==`/`hashCode` via `Object.hash`), `fromJson`/`toMap` by hand | No codegen (see section 1). Sealed classes + switch for unions. |
 | D7 | Errors | `Result<T>` sealed type in `podcast_core` for repository boundaries; `AsyncValue` in UI | Repos never throw across the boundary for expected failures (network, parse). Notifiers map `Failure` into `AsyncError` or UI state. |
 | D8 | Local persistence | **sqflite ^2.4.8** with hand-written SQL, versioned migrations, and a tiny table-change bus for reactive `watch*` streams | Drift is better ergonomically but requires `build_runner` (D6 rationale). Isar/Hive are effectively unmaintained or in flux. Relational data (podcasts/episodes/state/queue/downloads) suits SQL. |
-| D9 | Key-value settings | **shared_preferences ^2.5.6** (`SharedPreferencesWithCache`) | Speed, skip intervals, theme mode, sync cursors. Small, typed wrapper `AppPreferences`. |
+| D9 | Key-value settings | **shared_preferences ^2.5.6** (`SharedPreferencesWithCache`) | Speed, skip intervals, theme mode, last sync time. Small, typed wrapper `AppPreferences`. |
 | D10 | Firebase | **Optional** Google sign-in (Firebase Auth) + **Firestore sync** of subscriptions and playback progress. **Drop Crashlytics, Performance, Analytics.** | Owner decision. The app is offline-first and fully functional signed-out; sync is an add-on behind a `SyncRepository` interface with a no-op implementation. See section 9. |
 | D11 | Firebase config | **Hand-written `lib/firebase_options.dart`** (values from the existing `google-services.json`/`GoogleService-Info.plist`), **no google-services Gradle plugin** | `flutterfire configure` cannot run here. Avoids an extra Gradle plugin on AGP 9. `google_sign_in` gets `serverClientId` explicitly. |
 | D12 | Images | `cached_network_image` ^4.1.2 | Artwork everywhere; disk cache. |
@@ -156,7 +156,7 @@ Notifiers `<Thing>Controller`. Imports are `package:pod_cast_app/...` (no relati
 - **Podcast key = `feedUrl`** (normalized: trimmed, `http(s)` kept as-is, no trailing whitespace). iTunes id is optional
   metadata (`itunesId`) because OPML/URL-added feeds have none.
 - **Episode key = `EpisodeId.of(feedUrl, guid ?? enclosureUrl)`** = `'$feedUrl|$guidOrUrl'`. Stable across refreshes,
-  unique across feeds. Firestore doc ids use `base64Url(utf8(id))` without padding (section 9).
+  unique across feeds. Firestore doc ids are a hash of it (section 9).
 
 ### 5.2 Models (in `podcast_core`)
 
@@ -254,6 +254,10 @@ CREATE TABLE downloads (
   updated_at INTEGER NOT NULL
 );
 ```
+
+Later versions: 2 adds download indexes, 3 rewrites feed URLs to their canonical form, 4 adds
+`episode_chapters` (#16: `episode_id`, `url`, `chapters` JSON, `fetched_at`; cascades with the episode), and 5 adds
+`sync_base` and `sync_cursors` for cloud sync (#19, section 9.4).
 
 All PM tables exist from v1 so the M1/M2 tickets don't each need a migration. Further changes go in
 `migrations.dart` as `Migration(toVersion: n, statements: [...])`; `onUpgrade` runs every migration with
@@ -417,7 +421,10 @@ final handler = await AudioService.init(
 - Handler saves `EpisodeState` (position, duration, `updated_at = now`) **every 5 s while playing**, and immediately on
   pause, seek, stop, `onTaskRemoved`, and app lifecycle `paused` (an `AppLifecycleListener` in `PodcastApp`).
 - On `processingState == completed` or position >= duration - 30 s (whichever first): mark `played = 1`, position 0.
-- `playEpisode` without `startAt` resumes from the stored position if not played and > 5 s.
+- `playEpisode` without `startAt` resumes 2 s before the stored position if not played and > 5 s. Queued episodes and
+  the restore on launch do the same.
+- Marking played or unplayed (and "Mark all older as played") goes through `InboxRepository`, sets position 0 and keeps
+  `last_played_at`. It is not offered for the episode in the player, whose progress the handler writes.
 - `onTaskRemoved`: pause + save (keeps the notification for resumption per `androidStopForegroundOnPause`).
 - On cold start, `PlayerController.build` restores the last `NowPlaying` (episode with greatest `last_played_at`) into the
   handler **paused** (`restoreEpisode`: no audio is loaded, so it works offline; Play loads it) so the mini-player shows and the lock screen can resume.
@@ -463,7 +470,7 @@ No Crashlytics, Performance, or Analytics (removed with their Gradle plugins).
 - `lib/core/config/firebase_config.dart`: `const kGoogleServerClientId = '<web client id: oauth_client with client_type 3 in google-services.json>'`
   and `kGoogleIosClientId` (`CLIENT_ID` from the plist).
 - `bootstrap.dart`: `try { await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform); firebaseAvailable = true; } catch (e, s) { log; firebaseAvailable = false; }`.
-  When unavailable, `syncRepositoryProvider` resolves to `NoopSyncRepository` and the Account tile shows "Sync unavailable".
+  When unavailable, `syncRepositoryProvider` resolves to `NoopSyncRepository` and the sign-in button is disabled.
 - Firestore: `FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: false);` (our DB is the cache).
 
 ### 9.2 Auth flow (`features/account`)
@@ -489,66 +496,64 @@ Settings > Account. Signed out: explanation + "Sign in with Google". Signed in: 
 ### 9.3 Firestore data model
 
 ```
-users/{uid}/subscriptions/{docId}   docId = base64Url(utf8(feedUrl)) without '='
+users/{uid}/subscriptions/{docId}   docId = sha256(feedUrl), hex
     { feedUrl: string, title: string, artworkUrl: string|null, itunesId: int|null,
-      subscribed: bool, updatedAt: int (epoch ms, client clock) }
-users/{uid}/progress/{docId}        docId = base64Url(utf8(episodeId)) without '='
+      subscribed: bool, subscribedAt: int|null,
+      updatedAt: int (epoch ms, client clock), syncedAt: server timestamp }
+users/{uid}/progress/{docId}        docId = sha256(episodeId), hex
     { episodeId: string, feedUrl: string, positionMs: int, durationMs: int|null,
-      played: bool, updatedAt: int }
+      played: bool, lastPlayedAt: int|null, updatedAt: int, syncedAt: server timestamp }
 ```
 
-Unsubscribe = `subscribed: false` (a tombstone), never a delete, so LWW works across devices.
+Unsubscribe = `subscribed: false` (a tombstone), never a delete, so LWW works across devices. Document ids are hashes
+because episode ids can be longer than Firestore allows. Downloads, Up next and settings are not synced.
 
 ### 9.4 Sync algorithm: last-write-wins by `updatedAt`
 
-```dart
-abstract interface class SyncRepository {
-  Stream<SyncStatus> get status;              // idle | syncing | error(Failure) | disabled ; lastSyncedAt
-  Future<void> syncNow();                     // push then pull
-  void scheduleSync();                        // debounced (10 s) after local changes
-}
-```
+`updatedAt` decides which version of a record wins. `syncedAt` (server time of the write) only decides what a device
+still has to read, so a change uploaded late by an offline device is not missed.
 
-`FirestoreSyncRepository` (in `features/sync/data`), active only while a user is signed in:
+Layers in `features/sync`: `CloudSyncRepository` (when to sync) → `SyncEngine` (pull, merge, push) →
+`SqfliteSyncStore` (local) and `RemoteSyncStore` (Firestore; a fake in tests).
 
-1. **Push:** select local `podcasts` rows with `subscription_updated_at > lastPushedAt[uid]` and `episode_state` rows with
-   `updated_at > lastPushedAt[uid]`; write in `WriteBatch`es of <= 400 docs with `SetOptions(merge: true)`. Then set
-   `lastPushedAt` to the max pushed `updatedAt`.
-2. **Pull:** `collection.where('updatedAt', isGreaterThan: lastPulledAt[uid])` for both collections; for each remote doc
-   apply **only if `remote.updatedAt > local.updated_at`** (or local row missing). Pulled subscriptions for unknown feeds
-   insert a minimal `podcasts` row (feedUrl/title/artwork) and trigger `PodcastRepository.refresh`. Applying remote data
-   must **not** bump local `updated_at` past the remote value (write the remote value as-is) so it is not echoed back.
-3. Cursors (`lastPushedAt`, `lastPulledAt`) are stored per uid in `AppPreferences`.
-4. **Triggers:** sign-in (full pull: cursors start at 0), app resume, `scheduleSync()` after subscribe/unsubscribe and
-   after pause/complete progress saves (not the 5 s ticks), and at the end of a feed refresh run (#9).
-5. Progress precision: a remote position within 5 s of local is ignored (avoids churn).
-6. Sync runs only on the main isolate (not in the WorkManager isolate).
+1. **What is pending:** `sync_base` holds, per account, the `updated_at` of each record as last seen in the cloud. A
+   local record with a different `updated_at` (or no entry) is pending. This is the outbox: it needs no hooks in the
+   code that writes, and survives restarts and long offline periods.
+2. **Pull first:** read documents with `syncedAt` from the cursor (`sync_cursors`) on and merge each: the newer
+   `updatedAt` wins, the cloud on a tie. The remote time is stored as is, so nothing is echoed. Records, `sync_base` and
+   the cursor change in one transaction. Newly followed shows are then fetched from RSS. Writes can become visible
+   slightly out of order, so the last 2 minutes before the cursor are read once more, on the first sync at least
+   2 minutes later. Reading them every time would cost a whole bulk upload on each start.
+3. **Then push** pending records in transactions of 25 that skip any document already newer in the cloud; those are
+   merged instead.
+4. **First merge of a record**, whichever version is newer: a blank one (unplayed, under 5 s) never replaces real
+   progress, and an unfollow made here never replaces a followed show in the cloud. An unfollow already in the cloud
+   still wins over an older follow.
+5. **Changes carrying an older time:** undoing a mark restores the old row, and device clocks differ. A local change to
+   a record already seen in the cloud is stamped later than the version it replaces.
+6. **Triggers:** sign-in, app start and resume (pull + push); Firestore listeners while the app is on screen; local
+   changes after 2 s. Positions go up on pause, stop and episode change, and at most every 30 s while playing. After a
+   failure it tries again after 10 s, backing off to once a minute, while on screen.
+7. **Player:** a paused episode moves to a newer synced position, and is not saved again until it is listened to.
+   Otherwise closing the app would make an old position the newest.
+8. **Another account:** the app remembers which account the library was last synced with. After signing in with a
+   different one, nothing is sent or merged until the user agrees to combine the two; declining signs out. On agreeing,
+   `sync_base` and the cursors of that account are cleared, so rule 4 applies to every record.
+9. **Sign-out** stops syncing and keeps local data, `sync_base` included. **Delete cloud data** deletes both
+   collections, then signs out; if the app closes halfway, it finishes on the next start before anything else. Another device still signed in notices on its next sync that documents are missing and
+   backs up its own library again.
+10. Sync runs only on the main isolate.
 
-Clock skew is accepted (LWW with client clocks; worst case a slightly older position wins). Documented trade-off.
+Clock skew is accepted: with changes made on two devices that have not seen each other's, a fast clock wins.
 
-**Legacy data (optional, one-time):** the 2020 app stored favorites at `FavPodCasts/{email}/PodCasts/*` (iTunes JSON with
-`feedUrl`). On the first sign-in on a device, `LegacyFavoritesImporter` reads that collection once, subscribes locally,
-and sets a pref flag `legacyImportDone[uid]`. Failure is silent (logged).
+**Legacy data:** the 2020 app stored favorites at `FavPodCasts/{email}/PodCasts/*`. The rules still allow their owner to
+read them, but there is no importer.
 
-### 9.5 Security rules (deploy via Firebase console > Firestore > Rules)
+### 9.5 Security rules
 
-```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
-    }
-    // Legacy 2020 favorites: read-only, owner by email, for the one-time import.
-    match /FavPodCasts/{email}/PodCasts/{doc} {
-      allow read: if request.auth != null && request.auth.token.email == email
-                  && request.auth.token.email_verified == true;
-      allow write: if false;
-    }
-    match /{document=**} { allow read, write: if false; }
-  }
-}
-```
+The rules are in [`firestore.rules`](../../firestore.rules), with emulator tests in `firebase/`. A signed-in user can read
+and write only their own `subscriptions` and `progress`; everything else is denied. After a change the maintainer
+deploys them (Firebase console > Firestore > Rules).
 
 ### 9.6 Owner checklist (Firebase console, one-time)
 
@@ -697,7 +702,7 @@ local analyzer is available. `flutter analyze` treats infos as failures in CI, s
 | DB migrations, DAOs, repositories | `test/core/database`, `test/features/*/data` | `sqflite_common_ffi` (`databaseFactoryFfi`, `inMemoryDatabasePath`) | **Yes** (`flutter test` on desktop hosts; CI only on an Android host) |
 | Controllers / providers | `test/features/*/presentation` | `ProviderContainer.test(overrides: [...])`, fakes | **Yes** (`flutter test`) |
 | Widgets | `test/features/*/presentation`, `test/app` | `pumpApp(tester, overrides:)` helper with `FakePlaybackEngine`, in-memory repos, `FakeAuthRepository`, `NoopSyncRepository` | **Yes** (`flutter test`) |
-| Sync logic | `test/features/sync` (not yet added) | `FakeRemoteStore` behind a `RemoteSyncStore` interface (Firestore impl is a thin adapter, not unit tested) | **Yes** (`flutter test`) |
+| Sync logic | `test/features/sync` | `FakeRemoteSyncStore` behind the `RemoteSyncStore` interface (Firestore impl is a thin adapter, not unit tested) | **Yes** (`flutter test`) |
 | Goldens | optional, later | `matchesGoldenFile` on Linux CI only | - |
 
 Rules: fakes over mocks (`mocktail` only for verifying interactions); no real network in tests (`http` is always
@@ -746,4 +751,4 @@ New dependencies are added **in the ticket that needs them**, with the version c
 | Android 14+ foreground-service restrictions when resuming from background | `androidStopForegroundOnPause: true` + notification resume; documented in audio_service README; test on device per PR checklist. |
 | `google_fonts` trying to load fonts in widget tests | Fonts are bundled assets (available to `flutter test`); keep `allowRuntimeFetching = false` also in `test/flutter_test_config.dart`. If tests still flake, `AppTheme` accepts a `textTheme` override used by `pumpApp`. |
 | Design doc snippets import `package:flutter/material.dart` | Engineer swaps to `material_ui` when transcribing (MIGRATION_PLAN step 6). |
-| Legacy users lose Firestore favorites | One-time `LegacyFavoritesImporter` on first sign-in (9.4). |
+| Legacy users lose Firestore favorites | Still readable by their owner (9.4); no importer yet. |

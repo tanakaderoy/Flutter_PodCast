@@ -20,9 +20,12 @@ final class QueuedEpisode {
 
   /// Listening time left, or null if the length is unknown.
   Duration? get remaining {
-    final total = episode.duration ?? state?.duration;
+    // Measured before feed, as in [EpisodeWithState.duration].
+    final total = state?.duration ?? episode.duration;
     if (total == null) return null;
-    final left = total - (startAt ?? Duration.zero);
+    // Counted from the saved position: the resume rewind is not time left.
+    final heard = startAt == null ? Duration.zero : state!.position;
+    final left = total - heard;
     return left.isNegative ? Duration.zero : left;
   }
 

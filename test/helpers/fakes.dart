@@ -10,6 +10,8 @@ import 'package:pod_cast_app/features/discover/domain/continue_listening_reposit
 import 'package:pod_cast_app/features/downloads/domain/download_engine.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_repository.dart';
+import 'package:pod_cast_app/features/downloads/domain/podcast_download_settings.dart';
+import 'package:pod_cast_app/features/downloads/domain/podcast_settings_repository.dart';
 import 'package:pod_cast_app/features/inbox/domain/episode_notifier.dart';
 import 'package:pod_cast_app/features/inbox/domain/inbox_repository.dart';
 import 'package:pod_cast_app/features/library/domain/library_repository.dart';
@@ -18,6 +20,8 @@ import 'package:pod_cast_app/features/player/domain/playback_engine.dart';
 import 'package:pod_cast_app/features/player/domain/progress_store.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 import 'package:pod_cast_app/features/queue/domain/queue_repository.dart';
+import 'package:pod_cast_app/features/sync/domain/sync_repository.dart';
+import 'package:pod_cast_app/features/transcripts/data/network_status.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 /// In-memory [ItunesApi].
@@ -25,6 +29,7 @@ class FakeItunesApi implements ItunesApi {
   FakeItunesApi({
     this.charts = const Ok([]),
     this.searchResults = const {},
+    this.episodeSearchResults = const {},
     this.lookups = const {},
   });
 
@@ -39,8 +44,10 @@ class FakeItunesApi implements ItunesApi {
   /// When set, chart requests wait for this before answering.
   Completer<void>? chartGate;
   Map<String, Result<List<PodcastSearchResult>>> searchResults;
+  Map<String, Result<List<EpisodeSearchResult>>> episodeSearchResults;
   Map<int, PodcastSearchResult> lookups;
   final searches = <String>[];
+  final episodeSearches = <String>[];
 
   /// When set, searches wait for this before answering.
   Completer<void>? gate;
@@ -63,6 +70,16 @@ class FakeItunesApi implements ItunesApi {
     searches.add(term);
     await gate?.future;
     return searchResults[term] ?? const Ok([]);
+  }
+
+  @override
+  Future<Result<List<EpisodeSearchResult>>> searchEpisodes(
+    String term, {
+    int limit = 50,
+  }) async {
+    episodeSearches.add(term);
+    await gate?.future;
+    return episodeSearchResults[term] ?? const Ok([]);
   }
 
   @override
@@ -108,6 +125,16 @@ class FakePodcastRepository implements PodcastRepository {
   @override
   Future<void> ensurePodcast(Podcast podcast) async {
     podcasts.putIfAbsent(podcast.feedUrl, () => podcast);
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> ensureEpisode(Podcast podcast, Episode episode) async {
+    podcasts.putIfAbsent(podcast.feedUrl, () => podcast);
+    final list = episodes.putIfAbsent(podcast.feedUrl, () => []);
+    if (!list.any((e) => e.episode.id == episode.id)) {
+      list.add(EpisodeWithState(episode));
+    }
     _changes.add(null);
   }
 
@@ -217,6 +244,10 @@ class FakePlaybackEngine implements PlaybackEngine {
   }
 
   @override
+  Future<void> adoptPosition(String episodeId, Duration position) async =>
+      calls.add('adopt:$episodeId:$position');
+
+  @override
   Future<void> play() async {
     calls.add('play');
     emit(_snapshot.copyWith(playing: true));
@@ -274,7 +305,9 @@ class FakeLibraryRepository implements LibraryRepository {
   final subscribed = <String, Podcast>{};
   final subscribedAt = <String, int>{};
   final lastPlayedAt = <String, int>{};
+  final latestEpisodeAt = <String, int>{};
   final unplayed = <String, int>{};
+  final history = <HistoryEntry>[];
   var _seq = 0;
   final _changes = StreamController<void>.broadcast();
 
@@ -286,8 +319,57 @@ class FakeLibraryRepository implements LibraryRepository {
       _watch(() => subscribed.values.toList().reversed.toList());
 
   @override
+  Stream<List<Podcast>> watchLibraryShows(LibrarySort sort) => _watch(() {
+    final items = subscribed.values.toList();
+    switch (sort) {
+      case LibrarySort.recentlyUpdated:
+        int updated(Podcast p) => math.max(
+          latestEpisodeAt[p.feedUrl] ?? 0,
+          subscribedAt[p.feedUrl] ?? 0,
+        );
+        items.sort((a, b) {
+          final cmp = updated(b).compareTo(updated(a));
+          if (cmp != 0) return cmp;
+          return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+        });
+      case LibrarySort.titleAZ:
+        items.sort(
+          (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+        );
+      case LibrarySort.recentlyPlayed:
+        int played(Podcast p) => math.max(
+          lastPlayedAt[p.feedUrl] ?? 0,
+          subscribedAt[p.feedUrl] ?? 0,
+        );
+        items.sort((a, b) {
+          final cmp = played(b).compareTo(played(a));
+          if (cmp != 0) return cmp;
+          return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+        });
+    }
+    return items;
+  });
+
+  @override
   Future<List<Podcast>> subscriptions() async =>
       subscribed.values.toList().reversed.toList();
+
+  @override
+  Stream<List<HistoryEntry>> watchHistory({int limit = 200}) =>
+      _watch(() => history.take(limit).toList());
+
+  @override
+  Future<void> clearHistory({String? exceptEpisodeId}) async {
+    history.removeWhere((h) => h.episode.id != exceptEpisodeId);
+    _changes.add(null);
+  }
+
+  void setHistory(List<HistoryEntry> entries) {
+    history
+      ..clear()
+      ..addAll(entries);
+    _changes.add(null);
+  }
 
   @override
   Stream<Map<String, int>> watchUnplayedCounts() => _watch(() => {...unplayed});
@@ -368,7 +450,62 @@ class FakeAuthRepository implements AuthRepository {
   }
 }
 
+/// Scriptable [SyncRepository].
+class FakeSyncRepository implements SyncRepository {
+  FakeSyncRepository([this._status = const SyncStatus(SyncPhase.idle)]);
+
+  SyncStatus _status;
+  final _changes = StreamController<void>.broadcast();
+  Result<void> deleteResult = const Ok(null);
+  int syncs = 0;
+  int deletes = 0;
+  int confirmations = 0;
+
+  set current(SyncStatus value) {
+    _status = value;
+    _changes.add(null);
+  }
+
+  @override
+  Stream<SyncStatus> get status =>
+      currentThen(() => _status, _changes.stream.map((_) => _status));
+
+  @override
+  Future<void> syncNow() async => syncs++;
+
+  @override
+  void scheduleSync() {}
+
+  @override
+  Future<void> confirmAccount() async {
+    confirmations++;
+    current = const SyncStatus(SyncPhase.idle);
+  }
+
+  @override
+  Future<Result<void>> deleteCloudData() async {
+    deletes++;
+    return deleteResult;
+  }
+}
+
 /// In-memory [DownloadRepository].
+class FakeNetworkStatus implements NetworkStatus {
+  bool unmetered = true;
+  final _changes = StreamController<void>.broadcast(sync: true);
+
+  @override
+  Future<bool> isUnmetered() async => unmetered;
+
+  @override
+  Stream<void> get changes => _changes.stream;
+
+  void connect({required bool unmetered}) {
+    this.unmetered = unmetered;
+    _changes.add(null);
+  }
+}
+
 class FakeDownloadRepository implements DownloadRepository {
   final rows = <String, DownloadInfo>{};
   final feeds = <String, String>{}; // episodeId -> feedUrl
@@ -401,6 +538,16 @@ class FakeDownloadRepository implements DownloadRepository {
   /// Episodes shown by [watchEntries].
   final entryEpisodes = <String, Episode>{};
 
+  /// Optional podcast metadata for [watchStorageByPodcast].
+  final podcasts = <String, Podcast>{};
+
+  /// Played timestamps for [completeDownloadSnapshots].
+  final playedAt = <String, DateTime>{};
+  final playedNoticedAt = <String, DateTime>{};
+
+  /// Subscribed feeds for [completeDownloadSnapshots]; empty treats all as subscribed.
+  final subscribedFeeds = <String>{};
+
   @override
   Stream<DownloadUsage> watchUsage() => _watch(() {
     final done = rows.values.where((i) => i.isComplete);
@@ -412,6 +559,51 @@ class FakeDownloadRepository implements DownloadRepository {
   });
 
   @override
+  Stream<List<PodcastStorageUsage>> watchStorageByPodcast() => _watch(() {
+    final byFeed = <String, ({int count, int bytes})>{};
+    for (final i in rows.values) {
+      if (!i.isComplete) continue;
+      final feed = feeds[i.episodeId] ?? entryEpisodes[i.episodeId]?.feedUrl;
+      if (feed == null) continue;
+      final prev = byFeed[feed] ?? (count: 0, bytes: 0);
+      byFeed[feed] = (count: prev.count + 1, bytes: prev.bytes + i.bytesDone);
+    }
+    final items = [
+      for (final e in byFeed.entries)
+        PodcastStorageUsage(
+          feedUrl: e.key,
+          title: podcasts[e.key]?.title ?? e.key,
+          artworkUrl: podcasts[e.key]?.artworkUrl,
+          episodeCount: e.value.count,
+          bytes: e.value.bytes,
+        ),
+    ]..sort((a, b) => b.bytes.compareTo(a.bytes));
+    return items;
+  });
+
+  @override
+  Future<List<DownloadedEpisodeSnapshot>> completeDownloadSnapshots() async => [
+    for (final i in rows.values)
+      if (i.isComplete)
+        DownloadedEpisodeSnapshot(
+          episodeId: i.episodeId,
+          feedUrl:
+              feeds[i.episodeId] ?? entryEpisodes[i.episodeId]?.feedUrl ?? '',
+          downloadedAt: i.updatedAt,
+          publishedAt: entryEpisodes[i.episodeId]?.publishedAt,
+          isPlayed: played.contains(i.episodeId),
+          playedAt: played.contains(i.episodeId) ? playedAt[i.episodeId] : null,
+          playedNoticedAt: playedNoticedAt[i.episodeId],
+          isAutomatic: i.automatic,
+          isSubscribed:
+              subscribedFeeds.isEmpty ||
+              subscribedFeeds.contains(
+                feeds[i.episodeId] ?? entryEpisodes[i.episodeId]?.feedUrl,
+              ),
+        ),
+  ];
+
+  @override
   Future<DownloadInfo?> get(String episodeId) async => rows[episodeId];
 
   @override
@@ -420,6 +612,9 @@ class FakeDownloadRepository implements DownloadRepository {
 
   /// Makes [all] throw.
   var failAll = false;
+
+  /// Makes [upsert] throw for this episode.
+  String? failUpsertOf;
 
   @override
   Future<List<DownloadInfo>> all() async =>
@@ -446,6 +641,7 @@ class FakeDownloadRepository implements DownloadRepository {
 
   @override
   Future<void> upsert(DownloadInfo info) async {
+    if (info.episodeId == failUpsertOf) throw StateError('cannot write');
     rows[info.episodeId] = info;
     _changes.add(null);
   }
@@ -453,6 +649,64 @@ class FakeDownloadRepository implements DownloadRepository {
   @override
   Future<void> delete(String episodeId) async {
     rows.remove(episodeId);
+    _changes.add(null);
+  }
+}
+
+/// In-memory [PodcastSettingsRepository].
+class FakePodcastSettingsRepository implements PodcastSettingsRepository {
+  final settings = <String, PodcastDownloadSettings>{};
+  final _changes = StreamController<void>.broadcast(sync: true);
+
+  Stream<T> _watch<T>(T Function() read) =>
+      currentThen(read, _changes.stream.map((_) => read()));
+
+  @override
+  Stream<Map<String, PodcastDownloadSettings>> watchAll() =>
+      _watch(() => Map.of(settings));
+
+  @override
+  Stream<PodcastDownloadSettings?> watchForPodcast(String feedUrl) =>
+      _watch(() => settings[SafeUrl.canonicalFeedUrl(feedUrl)]);
+
+  @override
+  Future<Map<String, PodcastDownloadSettings>> all() async => Map.of(settings);
+
+  @override
+  Future<PodcastDownloadSettings?> getForPodcast(String feedUrl) async =>
+      settings[SafeUrl.canonicalFeedUrl(feedUrl)];
+
+  @override
+  Future<void> setAutoDownload(String feedUrl, bool? value) async {
+    final key = SafeUrl.canonicalFeedUrl(feedUrl);
+    final current = settings[key] ?? PodcastDownloadSettings(feedUrl: key);
+    final next = PodcastDownloadSettings(
+      feedUrl: key,
+      autoDownload: value,
+      keepLatest: current.keepLatest,
+    );
+    if (next.isDefault) {
+      settings.remove(key);
+    } else {
+      settings[key] = next;
+    }
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> setKeepLatest(String feedUrl, KeepLatestSetting? value) async {
+    final key = SafeUrl.canonicalFeedUrl(feedUrl);
+    final current = settings[key] ?? PodcastDownloadSettings(feedUrl: key);
+    final next = PodcastDownloadSettings(
+      feedUrl: key,
+      autoDownload: current.autoDownload,
+      keepLatest: value,
+    );
+    if (next.isDefault) {
+      settings.remove(key);
+    } else {
+      settings[key] = next;
+    }
     _changes.add(null);
   }
 }
@@ -683,7 +937,7 @@ class FakeInboxRepository implements InboxRepository {
   /// Feeds that have never been fetched.
   final unfetched = <String>{};
 
-  /// States stored by [markPlayed] and [restoreState].
+  /// States stored by marks and [undoMarks].
   final states = <String, EpisodeState>{};
 
   set items(List<InboxItem> value) {
@@ -695,9 +949,13 @@ class FakeInboxRepository implements InboxRepository {
   final fresh = <String>{};
   final archived = <String>{};
 
-  List<InboxItem> _read(int limit) => [
+  List<InboxItem> _read(int limit, InboxFilter filter) => [
     for (final i
-        in _items.where((i) => !archived.contains(i.episode.id)).take(limit))
+        in _items
+            .where(
+              (i) => !archived.contains(i.episode.id) && _matches(i, filter),
+            )
+            .take(limit))
       InboxItem(
         EpisodeWithState(i.episode, states[i.episode.id]),
         podcastTitle: i.podcastTitle,
@@ -745,8 +1003,40 @@ class FakeInboxRepository implements InboxRepository {
   }
 
   @override
-  Stream<List<InboxItem>> watch({required int limit}) =>
-      currentThen(() => _read(limit), _changes.stream.map((_) => _read(limit)));
+  Stream<List<InboxItem>> watch({
+    required int limit,
+    InboxFilter filter = InboxFilter.all,
+  }) {
+    watchCalls.add((filter, limit));
+    List<InboxItem> read() => _read(limit, filter);
+    return currentThen(
+      read,
+      Stream<void>.multi((out) {
+        final subs = [
+          _changes.stream.listen(out.addSync),
+          ?downloads?._changes.stream.listen(out.addSync),
+        ];
+        out.onCancel = () async {
+          for (final sub in subs) {
+            await sub.cancel();
+          }
+        };
+      }).map((_) => read()),
+    );
+  }
+
+  /// The filter and limit of each [watch] call.
+  final watchCalls = <(InboxFilter, int)>[];
+
+  /// Where the Downloaded filter looks.
+  FakeDownloadRepository? downloads;
+
+  bool _matches(InboxItem i, InboxFilter filter) => switch (filter) {
+    InboxFilter.all => true,
+    InboxFilter.unplayed => !(states[i.episode.id]?.played ?? false),
+    InboxFilter.downloaded =>
+      downloads?.rows[i.episode.id]?.isComplete ?? false,
+  };
 
   @override
   Future<FeedMark> mark(String feedUrl) async =>
@@ -760,24 +1050,86 @@ class FakeInboxRepository implements InboxRepository {
   }) async => added[feedUrl] ?? const [];
 
   @override
-  Future<EpisodeState?> markPlayed(Episode episode) async {
+  Future<MarkUndo> markPlayed(Episode episode) async =>
+      _mark(episode, played: true);
+
+  @override
+  Future<MarkUndo> markUnplayed(Episode episode) async =>
+      _mark(episode, played: false);
+
+  MarkUndo _mark(Episode episode, {required bool played}) {
     final previous = states[episode.id];
-    states[episode.id] = EpisodeState(
+    final written = states[episode.id] = EpisodeState(
       episodeId: episode.id,
       feedUrl: episode.feedUrl,
       position: Duration.zero,
-      played: true,
+      played: played,
       updatedAt: DateTime.utc(2026),
     );
     _changes.add(null);
-    return previous;
+    return (previous: previous, written: written);
+  }
+
+  /// The shows' episodes, for [markOlderPlayed].
+  final catalogue = <Episode>[];
+
+  /// The episode id and exception of each [markOlderPlayed] call.
+  final olderCalls = <(String, String?)>[];
+
+  @override
+  Future<Map<String, MarkUndo>> markOlderPlayed(
+    Episode episode, {
+    String? exceptId,
+  }) async {
+    olderCalls.add((episode.id, exceptId));
+    final published = episode.publishedAt;
+    return {
+      for (final e in catalogue)
+        if (published != null &&
+            e.feedUrl == episode.feedUrl &&
+            e.id != exceptId &&
+            (e.publishedAt?.isBefore(published) ?? false) &&
+            !(states[e.id]?.played ?? false))
+          e.id: _mark(e, played: true),
+    };
   }
 
   @override
-  Future<void> restoreState(String episodeId, EpisodeState? previous) async {
-    previous == null ? states.remove(episodeId) : states[episodeId] = previous;
+  Future<Map<String, MarkUndo>> markAllPlayed(
+    String feedUrl, {
+    String? exceptId,
+  }) async {
+    final key = SafeUrl.canonicalFeedUrl(feedUrl);
+    return {
+      for (final e in catalogue)
+        if (e.feedUrl == key &&
+            e.id != exceptId &&
+            !(states[e.id]?.played ?? false))
+          e.id: _mark(e, played: true),
+    };
+  }
+
+  @override
+  Future<void> undoMarks(Map<String, MarkUndo> marks) async {
+    for (final MapEntry(key: id, value: mark) in marks.entries) {
+      if (states[id] != mark.written) continue;
+      if (mark.previous case final previous?) {
+        states[id] = previous;
+      } else {
+        states.remove(id);
+      }
+    }
     _changes.add(null);
   }
+
+  @override
+  Future<EpisodeState?> state(String episodeId) async => states[episodeId];
+
+  @override
+  Stream<EpisodeState?> watchState(String episodeId) => currentThen(
+    () => states[episodeId],
+    _changes.stream.map((_) => states[episodeId]),
+  );
 }
 
 /// Records notifications and answers the permission request with [granted].

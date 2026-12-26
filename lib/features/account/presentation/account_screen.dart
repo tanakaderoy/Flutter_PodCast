@@ -3,12 +3,16 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/layout/window_layout.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
+import 'package:pod_cast_app/core/widgets/app_snackbar.dart';
 import 'package:pod_cast_app/core/widgets/async_value_view.dart';
 import 'package:pod_cast_app/features/account/data/auth_providers.dart';
 import 'package:pod_cast_app/features/account/domain/auth_repository.dart';
 import 'package:pod_cast_app/features/account/presentation/sign_in.dart';
+import 'package:pod_cast_app/features/sync/data/sync_providers.dart';
+import 'package:pod_cast_app/features/sync/presentation/sync_status_line.dart';
 import 'package:pod_cast_app/ui/components/user_avatar.dart';
 
 /// Settings > Account (DESIGN_SYSTEM 11.11). Signing in is optional.
@@ -98,17 +102,93 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           ),
         ],
       ),
-      const SizedBox(height: Space.xl),
+      const SizedBox(height: Space.lg),
+      const SyncStatusLine(),
+      const SizedBox(height: Space.lg),
       Text(context.l10n.accountSyncNote, style: context.text.bodyMedium),
       const SizedBox(height: Space.xl),
-      OutlinedButton(
+      FilledButton.tonal(
         onPressed: _busy
             ? null
-            : () => unawaited(
-                _run(() => ref.read(authRepositoryProvider).signOut()),
-              ),
+            : () => unawaited(ref.read(syncRepositoryProvider).syncNow()),
+        child: Text(context.l10n.accountSyncNow),
+      ),
+      const SizedBox(height: Space.md),
+      OutlinedButton(
+        onPressed: _busy ? null : () => unawaited(_run(_signOut)),
         child: Text(context.l10n.accountSignOut),
       ),
+      const SizedBox(height: Space.md),
+      TextButton(
+        style: TextButton.styleFrom(foregroundColor: context.colors.error),
+        onPressed: _busy ? null : () => unawaited(_run(_deleteCloudData)),
+        child: Text(context.l10n.accountDeleteCloud),
+      ),
     ];
+  }
+
+  Future<void> _signOut() async {
+    final auth = ref.read(authRepositoryProvider);
+    final l10n = context.l10n;
+    final confirmed = await _confirm(
+      title: l10n.accountSignOutTitle,
+      message: l10n.accountSignOutMessage,
+      action: l10n.accountSignOut,
+    );
+    if (confirmed) await auth.signOut();
+  }
+
+  Future<void> _deleteCloudData() async {
+    final sync = ref.read(syncRepositoryProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    final accessible = MediaQuery.accessibleNavigationOf(context);
+    final l10n = context.l10n;
+    final confirmed = await _confirm(
+      title: l10n.accountDeleteCloudTitle,
+      message: l10n.accountDeleteCloudMessage,
+      action: l10n.settingsDeleteAction,
+      destructive: true,
+    );
+    if (!confirmed) return;
+    final deleted = await sync.deleteCloudData();
+    showAppSnackBar(
+      messenger,
+      deleted.isOk
+          ? l10n.accountDeleteCloudDone
+          : l10n.accountDeleteCloudFailed,
+      accessible: accessible,
+    );
+  }
+
+  Future<bool> _confirm({
+    required String title,
+    required String message,
+    required String action,
+    bool destructive = false,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      anchorPoint: foldAnchorPoint,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(dialogContext.l10n.settingsCancelAction),
+          ),
+          TextButton(
+            style: destructive
+                ? TextButton.styleFrom(
+                    foregroundColor: dialogContext.colors.error,
+                  )
+                : null,
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
   }
 }

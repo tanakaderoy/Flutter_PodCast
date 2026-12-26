@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pod_cast_app/core/database/app_database.dart';
+import 'package:pod_cast_app/core/database/migrations.dart';
 import 'package:pod_cast_app/core/database/table_change_bus.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -12,7 +15,7 @@ void main() {
 
   test('schema creates all tables and indexes', () async {
     final rows = await db.rawQuery(
-      "SELECT type, name FROM sqlite_master WHERE type IN ('table','index')",
+      "SELECT type, name FROM sqlite_master WHERE type IN ('table','index','trigger')",
     );
     final names = rows.map((r) => r['name']).toSet();
     expect(
@@ -23,13 +26,173 @@ void main() {
         'episode_state',
         'queue_entries',
         'downloads',
+        'podcast_settings',
         'episodes_feed_pub',
         'episodes_pub',
         'downloads_task',
         'downloads_status',
+        'episode_chapters',
+        'sync_base',
+        'sync_cursors',
+        'played_marks',
+        'episode_state_played_insert',
+        'episode_state_played_update',
       ]),
     );
-    expect(await db.getVersion(), 3);
+    expect(await db.getVersion(), kSchemaVersion);
+  });
+
+  for (final from in [3, 4, 5]) {
+    test('upgrading a v$from database adds what is missing and keeps '
+        'data', () async {
+      sqfliteFfiInit();
+      final dir = await Directory.systemTemp.createTemp('podcast_db');
+      addTearDown(() => dir.delete(recursive: true));
+      final path = '${dir.path}/podcasts.db';
+      final factory = databaseFactoryFfiNoIsolate;
+      final old = await AppDatabase.open(
+        factory: factory,
+        path: path,
+        version: from,
+      );
+      await old.insert('podcasts', {
+        'feed_url': 'https://a.test/f',
+        'title': 'Show',
+        'subscribed': 1,
+      });
+      await old.insert('episodes', {
+        'id': 'e',
+        'feed_url': 'https://a.test/f',
+        'title': 'Episode',
+        'audio_url': 'https://a.test/e.mp3',
+        'first_seen_at': 0,
+      });
+      await old.insert('episode_state', {
+        'episode_id': 'e',
+        'feed_url': 'https://a.test/f',
+        'position_ms': 60000,
+        'updated_at': 1,
+      });
+      final chapters = {
+        'episode_id': 'e',
+        'url': 'https://a.test/c.json',
+        'chapters': '[]',
+        'fetched_at': 1,
+      };
+      if (from >= 4) await old.insert('episode_chapters', chapters);
+      await old.insert('downloads', {
+        'episode_id': 'e',
+        'status': 3,
+        'updated_at': 1,
+      });
+      await old.close();
+
+      final db = await AppDatabase.open(factory: factory, path: path);
+      addTearDown(db.close);
+      expect(await db.getVersion(), kSchemaVersion);
+      expect((await db.query('podcasts')).single['subscribed'], 1);
+      expect((await db.query('episode_state')).single['position_ms'], 60000);
+      expect(
+        await db.query('episode_chapters'),
+        from >= 4 ? [chapters] : isEmpty,
+      );
+      expect(await db.query('sync_base'), isEmpty);
+      expect(await db.query('sync_cursors'), isEmpty);
+      expect(await db.query('podcast_settings'), isEmpty);
+      // What was downloaded before counts as the user's own.
+      expect((await db.query('downloads')).single['automatic'], 0);
+      // Plays from before are never up for automatic deletion.
+      expect(await db.query('played_marks'), isEmpty);
+    });
+  }
+
+  test('a database that went from 6 back to 5 opens at 6 again', () async {
+    sqfliteFfiInit();
+    final dir = await Directory.systemTemp.createTemp('podcast_db');
+    addTearDown(() => dir.delete(recursive: true));
+    Future<Database> open(int version) => AppDatabase.open(
+      factory: databaseFactoryFfiNoIsolate,
+      path: '${dir.path}/podcasts.db',
+      version: version,
+    );
+
+    final v6 = await open(6);
+    await v6.insert('podcasts', {
+      'feed_url': 'https://a.test/f',
+      'title': 'Show',
+    });
+    await v6.insert('podcast_settings', {
+      'feed_url': 'https://a.test/f',
+      'keep_latest': 3,
+    });
+    await v6.insert('episodes', {
+      'id': 'e',
+      'feed_url': 'https://a.test/f',
+      'title': 'Episode',
+      'audio_url': 'https://a.test/e.mp3',
+      'first_seen_at': 0,
+    });
+    await v6.insert('downloads', {
+      'episode_id': 'e',
+      'status': 3,
+      'updated_at': 1,
+      'automatic': 1,
+    });
+    await v6.insert('episode_state', {
+      'episode_id': 'e',
+      'feed_url': 'https://a.test/f',
+      'played': 1,
+      'updated_at': 7,
+    });
+    await v6.close();
+
+    await (await open(5)).close();
+
+    final again = await open(6);
+    addTearDown(again.close);
+    expect(await again.getVersion(), 6);
+    expect((await again.query('podcast_settings')).single['keep_latest'], 3);
+    expect((await again.query('downloads')).single['automatic'], 1);
+    expect((await again.query('played_marks')).single['played_at'], 7);
+  });
+
+  test('a database that went from 5 back to 4 opens at 5 again', () async {
+    sqfliteFfiInit();
+    final dir = await Directory.systemTemp.createTemp('podcast_db');
+    addTearDown(() => dir.delete(recursive: true));
+    Future<Database> open(int version) => AppDatabase.open(
+      factory: databaseFactoryFfiNoIsolate,
+      path: '${dir.path}/podcasts.db',
+      version: version,
+    );
+    final base = {'uid': 'u', 'kind': 0, 'record_id': 'r', 'updated_at': 1};
+    final cursor = {
+      'uid': 'u',
+      'kind': 0,
+      'pulled_at': 1,
+      'reached_at': 2,
+      'verify_from': null,
+    };
+
+    final v5 = await open(5);
+    await v5.insert('sync_base', base);
+    await v5.insert('sync_cursors', cursor);
+    await v5.close();
+
+    final v4 = await open(4);
+    expect(await v4.getVersion(), 4);
+    await v4.insert('podcasts', {
+      'feed_url': 'https://a.test/f',
+      'title': 'Followed on v4',
+    });
+    await v4.close();
+
+    final again = await open(5);
+    addTearDown(again.close);
+    expect(await again.getVersion(), 5);
+    expect(await again.query('podcasts'), hasLength(1));
+    expect(await again.query('sync_base'), [base]);
+    expect(await again.query('sync_cursors'), [cursor]);
   });
 
   test(
@@ -483,6 +646,56 @@ void main() {
       },
     );
   });
+
+  test(
+    'v3 -> v6 migration adds podcast_settings and keeps existing data',
+    () async {
+      sqfliteFfiInit();
+      final old = await databaseFactoryFfiNoIsolate.openDatabase(
+        inMemoryDatabasePath,
+        options: OpenDatabaseOptions(
+          version: 3,
+          singleInstance: false,
+          onConfigure: (d) => d.execute('PRAGMA foreign_keys = ON'),
+          onCreate: (d, v) => AppDatabase.migrate(d, 0, 3),
+        ),
+      );
+      const feed = 'https://feeds.example.com/show.xml';
+      await old.insert('podcasts', {
+        'feed_url': feed,
+        'title': 'Show',
+        'subscribed': 1,
+      });
+      await old.insert('episodes', {
+        'id': '$feed|1',
+        'feed_url': feed,
+        'title': 'Ep 1',
+        'audio_url': 'https://cdn.example.com/1.mp3',
+        'first_seen_at': 1,
+      });
+      await old.insert('downloads', {
+        'episode_id': '$feed|1',
+        'status': 3,
+        'updated_at': 1,
+      });
+
+      await AppDatabase.migrate(old, 3, kSchemaVersion);
+      expect(await old.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      expect(await old.query('podcasts'), hasLength(1));
+      expect(await old.query('downloads'), hasLength(1));
+
+      await old.insert('podcast_settings', {
+        'feed_url': feed,
+        'auto_download': 1,
+        'keep_latest': 3,
+      });
+      expect(await old.query('podcast_settings'), hasLength(1));
+
+      await old.delete('podcasts', where: 'feed_url = ?', whereArgs: [feed]);
+      expect(await old.query('podcast_settings'), isEmpty);
+      await old.close();
+    },
+  );
 
   test('foreign keys cascade from podcasts to episodes', () async {
     await db.insert('podcasts', {'feed_url': 'f', 'title': 't'});

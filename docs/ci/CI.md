@@ -30,13 +30,15 @@ A `changes` job runs first and `.github/scripts/changed_areas.sh` picks what els
 
 | Changed files (whole PR, or the pushed commits) | Analyze & test | Build APK | Firestore rules |
 |---|---|---|---|
-| Docs, Markdown, root screenshots, repo metadata | skipped | skipped | skipped |
+| Docs, Markdown, root screenshots, repo metadata, workflows and CI scripts | skipped | skipped | skipped |
 | Only tests or `analysis_options.yaml` | runs | skipped | skipped |
 | Only `firestore.rules`, `firebase.json`, `firebase/` | skipped | skipped | runs |
-| `ci.yml` or the script itself, manual runs | runs | runs | runs |
+| Manual runs | runs | runs | runs |
 | Anything else | runs | runs | skipped |
 
 Mixed changes run the union. A skipped job counts as passed for required checks. When no APK is built, the PR gets no new comment.
+
+A change to a workflow or CI script is therefore not exercised by its own PR. That includes a `FLUTTER_VERSION` or action version bump. Before merging one that affects the jobs, run everything on the branch: `gh workflow run CI --ref <branch>`.
 
 The main jobs run **in parallel** after checkout and setup: `checks` ("Analyze & test", steps 3 to 5) and `build` ("Build APK", steps 6 and 7). Wall time is the slower of the two instead of their sum. The comment job waits for both.
 
@@ -49,7 +51,7 @@ The main jobs run **in parallel** after checkout and setup: `checks` ("Analyze &
 5. `flutter analyze`, then `flutter test --coverage`, then `dart analyze --fatal-infos` + `dart test` in `packages/podcast_core`. `lcov.info` is uploaded as the `coverage-<run id>` artifact and kept for 7 days. The resolved `pubspec.lock` is uploaded as the `pubspec-lock` artifact, and osv-scanner checks it for known vulnerabilities.
 6. `flutter build apk --release --build-number=$BUILD_NUMBER --target-platform android-arm64 --android-project-arg=preview=true --dart-define=FLAVOR=preview`. PR builds are **arm64 only** (every current Android device), which compiles one ABI instead of three; release builds stay universal. This is the **preview app** (see Signing): release mode, so performance on a device is realistic, but a separate application id.
 7. **Upload**: the APK is renamed `podcast-pr<N>-<sha7>.apk` (pushes use the branch name instead of `pr<N>`). It is uploaded with `archive: false`, so the artifact **is the raw `.apk`, not a zip**. It is kept for 14 days.
-8. **Sticky comment**: a single bot comment, found by the marker `<!-- ci-apk-comment -->`, is created once and then edited on every push. It shows the download link, size, signing status and a link to the run. If the build fails, the comment says so and links the logs.
+8. **Sticky comment**: a single bot comment, found by the marker `<!-- ci-apk-comment -->`, is created once and then edited on every push. It is headed by the latest commit's message and short hash, and shows the download link, size, signing status and a link to the run. If the build fails, the comment says so and links the logs.
 
 ### Why this download link
 

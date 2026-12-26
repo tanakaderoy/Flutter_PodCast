@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/app/open_detail.dart';
 import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
@@ -173,7 +173,8 @@ class _ResumeCard extends ConsumerWidget {
               label: label,
               hint: l10n.episodeRowHint,
               child: InkWell(
-                onTap: () => context.push(
+                onTap: () => openDetail(
+                  context,
                   Routes.episode(item.episodeId, base: Routes.home),
                 ),
                 child: Padding(

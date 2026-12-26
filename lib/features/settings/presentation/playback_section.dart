@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/layout/window_layout.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
@@ -118,6 +119,7 @@ Future<void> _showSkipSheet(
   required Future<void> Function(int seconds) onSelected,
 }) => showModalBottomSheet<void>(
   context: context,
+  anchorPoint: foldAnchorPoint,
   isScrollControlled: true,
   builder: (sheetContext) {
     final l10n = sheetContext.l10n;
@@ -169,6 +171,7 @@ Future<void> _showSkipSheet(
 Future<void> _showSpeedSheet(BuildContext context) =>
     showModalBottomSheet<void>(
       context: context,
+      anchorPoint: foldAnchorPoint,
       isScrollControlled: true,
       builder: (_) => const _PlaybackSpeedSheet(),
     );

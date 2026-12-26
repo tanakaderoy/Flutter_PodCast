@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
+import 'package:pod_cast_app/core/network/connectivity_provider.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/utils/clock.dart';
+import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
 import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
 import 'package:pod_cast_app/features/inbox/domain/feed_refresh_service.dart';
 import 'package:pod_cast_app/features/inbox/domain/inbox_repository.dart';
@@ -93,6 +95,11 @@ class FeedRefreshController extends Notifier<FeedRefreshState> {
         failure: summary.failure,
         lastRefreshed: prefs.lastFeedRefreshAt,
       );
+      if (summary.failure is NetworkFailure) {
+        ref.read(isOfflineProvider.notifier).markOffline();
+      } else if (summary.failed == 0 && summary.total > 0) {
+        ref.read(isOfflineProvider.notifier).markOnline();
+      }
       if (summary.newEpisodes.isNotEmpty) {
         ref.read(inboxHighlightProvider.notifier).show([
           for (final e in summary.newEpisodes) e.id,
@@ -100,6 +107,7 @@ class FeedRefreshController extends Notifier<FeedRefreshState> {
       }
       await _notifyIfAway(summary.newEpisodes);
     }
+    await _runAutomation(summary.newEpisodes);
     return summary;
   }
 
@@ -107,8 +115,30 @@ class FeedRefreshController extends Notifier<FeedRefreshState> {
   Future<void> refreshIfStale() async {
     final last = _prefs.lastFeedRefreshAt;
     final now = ref.read(clockProvider)();
-    if (last != null && now.difference(last) < staleAfter) return;
+    if (last != null && now.difference(last) < staleAfter) {
+      await _runAutomation(const []);
+      return;
+    }
     await refresh();
+  }
+
+  Future<void> _runAutomation(List<NewEpisode> newEpisodes) async {
+    if (!ref.mounted) return;
+    if (newEpisodes.isNotEmpty) {
+      try {
+        await ref
+            .read(downloadAutomationProvider)
+            .autoDownloadNewEpisodes(newEpisodes);
+      } on Object catch (e, s) {
+        _log.warning('Auto-download failed', e, s);
+      }
+    }
+    if (!ref.mounted) return;
+    try {
+      await ref.read(downloadAutomationProvider).runCleanup();
+    } on Object catch (e, s) {
+      _log.warning('Download cleanup failed', e, s);
+    }
   }
 
   /// Notifies about episodes found while the app was not on screen: a

@@ -3,13 +3,20 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pod_cast_app/app/router.dart';
 import 'package:pod_cast_app/core/l10n/l10n.dart';
+import 'package:pod_cast_app/core/layout/window_layout.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/theme/typography.dart';
 import 'package:pod_cast_app/core/utils/format_duration.dart';
+import 'package:pod_cast_app/features/chapters/presentation/chapter_artwork.dart';
+import 'package:pod_cast_app/features/chapters/presentation/chapter_bar.dart';
+import 'package:pod_cast_app/features/chapters/presentation/chapter_providers.dart';
+import 'package:pod_cast_app/features/chapters/presentation/chapter_ticks.dart';
 import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/presentation/now_playing_notes.dart';
 import 'package:pod_cast_app/features/player/presentation/play_pause_button.dart';
@@ -19,8 +26,11 @@ import 'package:pod_cast_app/features/player/presentation/player_providers.dart'
 import 'package:pod_cast_app/features/player/presentation/skip_icon.dart';
 import 'package:pod_cast_app/features/podcast/presentation/share_button.dart';
 import 'package:pod_cast_app/features/queue/presentation/queue_button.dart';
-import 'package:pod_cast_app/ui/components/artwork_image.dart';
+import 'package:pod_cast_app/features/transcripts/presentation/transcript_button.dart';
+import 'package:pod_cast_app/features/transcripts/presentation/transcript_pane.dart';
+import 'package:pod_cast_app/features/transcripts/presentation/transcript_state.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
+import 'package:podcast_core/podcast_core.dart';
 
 /// Height of the bar holding the collapse button.
 const _topBarHeight = kToolbarHeight;
@@ -28,11 +38,40 @@ const _topBarHeight = kToolbarHeight;
 bool _useLandscape(Size body) =>
     body.height < 480 || (body.width > body.height && body.height < 520);
 
-double _portraitArtSize(Size body) {
+/// Gaps tighten on short portrait windows that also hold the chapter bar.
+bool _tightPortrait(Size body) => body.height < 560;
+
+/// The artwork shrinks as far as it takes to keep the play button in the
+/// window (down to 120dp), below a [chapterBar] too if there is one.
+double _portraitArtSize(
+  Size body, {
+  required bool chapterBar,
+  required TextScaler textScaler,
+}) {
   final upper = math.max(0.0, body.height * 0.45);
   final lower = math.min(120.0, upper);
-  return (body.width - Space.xxl * 2).clamp(lower, upper);
+  final art = (body.width - Space.xxl * 2).clamp(lower, upper);
+  final tight = chapterBar && _tightPortrait(body);
+  final gap = tight ? Space.md : Space.xl;
+  final belowArt =
+      gap +
+      (chapterBar ? Sizes.minTouch + Space.sm : 0) +
+      // Two title lines (three without the bar) and the show name.
+      textScaler.scale(chapterBar ? 80 : 108) +
+      gap +
+      68 + // Scrubber and clocks.
+      (tight ? Space.md : Space.lg) +
+      Sizes.playButtonLarge;
+  return math.min(
+    art,
+    math.max(math.min(120.0, art), body.height - Space.xl - belowArt),
+  );
 }
+
+/// Heights under which the landscape column tightens for the chapter bar, and
+/// under which the bar moves below the transport controls.
+const _tightLandscapeHeight = 340.0;
+const _barBelowHeight = 272.0;
 
 bool _veryShort(Size body) => body.height < 260;
 
@@ -47,20 +86,57 @@ double _landscapeArtSize(Size body) {
   return math.max(0.0, math.min(280.0, maxArt));
 }
 
+/// The artwork above the fold in tabletop, in a pane of size [pane]. It is
+/// left of the titles when there is little height, above them otherwise.
+({bool beside, double size}) _tabletopArt(Size pane, TextScaler textScaler) {
+  final stacked =
+      pane.height - Space.lg * 3 - textScaler.scale(80); // Two title lines.
+  if (stacked < 160) {
+    final size = math.min(pane.height - Space.lg * 2, pane.width * 0.4);
+    return (beside: true, size: size.clamp(0.0, 280.0));
+  }
+  final size = math.min(stacked, pane.width - Space.xxl * 2);
+  return (beside: false, size: size.clamp(0.0, 280.0));
+}
+
 /// Where [NowPlayingScreen] lays out its artwork when it fills [size] with
 /// [padding] as the safe-area insets. The player panel flies the mini-player
-/// artwork to this rect while it expands.
+/// artwork to this rect while it expands. [fold] is the horizontal fold of a
+/// tabletop window.
 Rect nowPlayingArtworkRect(
   Size size,
   EdgeInsets padding,
   TextDirection direction, {
   double scrollOffset = 0,
+  bool chapterBar = false,
+  TextScaler textScaler = TextScaler.noScaling,
+  Rect? fold,
 }) {
   final body = Size(
     math.max(0, size.width - padding.horizontal),
     math.max(0, size.height - padding.vertical - _topBarHeight),
   );
   final top = padding.top + _topBarHeight;
+  if (fold != null) {
+    final pane = Size(body.width, math.max(0, fold.top - top));
+    final (:beside, size: art) = _tabletopArt(pane, textScaler);
+    if (!beside) {
+      return Rect.fromLTWH(
+        padding.left + (pane.width - art) / 2,
+        top + Space.lg,
+        art,
+        art,
+      );
+    }
+    return Rect.fromLTWH(
+      direction == TextDirection.ltr
+          ? padding.left + Space.lg
+          : size.width - padding.right - Space.lg - art,
+      top + (pane.height - art) / 2,
+      art,
+      art,
+    );
+  }
   if (_useLandscape(body)) {
     final p = _landscapePadding(body);
     final art = _landscapeArtSize(body);
@@ -70,7 +146,11 @@ Rect nowPlayingArtworkRect(
         : size.width - padding.right - p - art;
     return Rect.fromLTWH(x, y, art, art);
   }
-  final art = _portraitArtSize(body);
+  final art = _portraitArtSize(
+    body,
+    chapterBar: chapterBar,
+    textScaler: textScaler,
+  );
   return Rect.fromLTWH(
     padding.left + (body.width - art) / 2,
     top + Space.xl - scrollOffset,
@@ -95,6 +175,9 @@ class NowPlayingScreen extends ConsumerWidget {
     final controller = ref.read(playerControllerProvider.notifier);
     final panel = PlayerPanelScope.maybeOf(context);
     final showArtwork = panel?.expanded ?? true;
+    final chapterBar = ref.watch(chapterBarVisibleProvider);
+    final window = WindowLayout.of(context);
+    final fold = window.isTabletop ? window.fold.bounds : null;
     return Material(
       type: MaterialType.transparency,
       child: _DragDownToCollapse(
@@ -123,6 +206,8 @@ class NowPlayingScreen extends ConsumerWidget {
                       ),
                     ),
                     const Spacer(),
+                    // Tabletop has its own toggle in the touch half.
+                    if (fold == null) const TranscriptButton(),
                     if (now != null)
                       ShareButton(
                         episode: now.episode,
@@ -139,26 +224,44 @@ class NowPlayingScreen extends ConsumerWidget {
                         title: context.l10n.playerNothingPlayingTitle,
                         message: context.l10n.playerNothingPlayingMessage,
                       )
-                    : LayoutBuilder(
-                        builder: (context, c) {
-                          final body = c.biggest;
-                          return _useLandscape(body)
-                              ? _LandscapeBody(
-                                  body: body,
-                                  now: now,
-                                  playback: playback,
-                                  controller: controller,
-                                  showArtwork: showArtwork,
-                                )
-                              : _PortraitBody(
-                                  body: body,
-                                  now: now,
-                                  playback: playback,
-                                  controller: controller,
-                                  showArtwork: showArtwork,
-                                  scrollController: scrollController,
-                                );
-                        },
+                    : _FadeOnFold(
+                        folded: fold != null,
+                        child: LayoutBuilder(
+                          builder: (context, c) {
+                            final body = c.biggest;
+                            if (fold != null) {
+                              final top =
+                                  MediaQuery.paddingOf(context).top +
+                                  _topBarHeight;
+                              return _TabletopBody(
+                                topHeight: math.max(0, fold.top - top),
+                                gap: fold.height,
+                                now: now,
+                                playback: playback,
+                                controller: controller,
+                                showArtwork: showArtwork,
+                              );
+                            }
+                            return _useLandscape(body)
+                                ? _LandscapeBody(
+                                    body: body,
+                                    now: now,
+                                    playback: playback,
+                                    controller: controller,
+                                    showArtwork: showArtwork,
+                                    chapterBar: chapterBar,
+                                  )
+                                : _PortraitBody(
+                                    body: body,
+                                    now: now,
+                                    playback: playback,
+                                    controller: controller,
+                                    showArtwork: showArtwork,
+                                    scrollController: scrollController,
+                                    chapterBar: chapterBar,
+                                  );
+                          },
+                        ),
                       ),
               ),
             ],
@@ -189,7 +292,7 @@ class _Artwork extends StatelessWidget {
       maintainAnimation: true,
       maintainState: true,
       child: RepaintBoundary(
-        child: ArtworkImage(
+        child: ChapterArtwork(
           url: now.artworkUrl,
           size: size,
           radius: Radii.xl,
@@ -197,6 +300,91 @@ class _Artwork extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// The episode title and show name. Tapping either closes the player and
+/// opens the show.
+class _ShowLink extends StatelessWidget {
+  const _ShowLink({
+    required this.now,
+    required this.titleMaxLines,
+    this.subtitleMaxLines,
+  });
+
+  final NowPlaying now;
+  final int titleMaxLines;
+  final int? subtitleMaxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        onTapHint: context.l10n.playerOpenShowHint,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(Radii.md),
+          onTap: () => _openShow(context, now.episode.feedUrl),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minWidth: double.infinity,
+              minHeight: Sizes.minTouch,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    now.title,
+                    textAlign: TextAlign.center,
+                    maxLines: titleMaxLines,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.text.titleLarge,
+                  ),
+                ),
+                if (now.subtitle.isNotEmpty) ...[
+                  const SizedBox(height: Space.xs),
+                  Text(
+                    now.subtitle,
+                    textAlign: TextAlign.center,
+                    maxLines: subtitleMaxLines,
+                    overflow: subtitleMaxLines == null
+                        ? null
+                        : TextOverflow.ellipsis,
+                    style: context.text.bodyMedium?.copyWith(
+                      color: context.colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Collapses the panel and shows [feedUrl]'s podcast screen on the current
+/// tab, so back returns to the page that was under the player. Nothing is
+/// pushed if that show is already on top.
+void _openShow(BuildContext context, String feedUrl) {
+  PlayerPanelScope.maybeOf(context)?.handle.collapse();
+  final router = GoRouter.of(context);
+  final config = router.routerDelegate.currentConfiguration;
+  // A pushed page's location is not in `config.uri`.
+  final top = config.last;
+  final uri = top is ImperativeRouteMatch ? top.matches.uri : config.uri;
+  final tab = '/${uri.pathSegments.firstOrNull}';
+  final base = shellDestinations.any((d) => d.path == tab) ? tab : Routes.home;
+  final shown =
+      uri.path == '$base${Routes.podcastPath}' &&
+      SafeUrl.canonicalFeedUrl(uri.queryParameters['feedUrl'] ?? '') ==
+          SafeUrl.canonicalFeedUrl(feedUrl);
+  if (!shown) {
+    unawaited(router.push(Routes.podcast(feedUrl, base: base)));
   }
 }
 
@@ -225,6 +413,7 @@ class _PortraitBody extends StatelessWidget {
     required this.playback,
     required this.controller,
     required this.showArtwork,
+    required this.chapterBar,
     this.scrollController,
   });
 
@@ -234,39 +423,32 @@ class _PortraitBody extends StatelessWidget {
   final PlayerController controller;
   final bool showArtwork;
   final ScrollController? scrollController;
+  final bool chapterBar;
 
   @override
   Widget build(BuildContext context) {
+    final tight = chapterBar && _tightPortrait(body);
+    final gap = tight ? Space.md : Space.xl;
     return SingleChildScrollView(
       controller: scrollController,
       padding: const EdgeInsets.all(Space.xl),
       child: Column(
         children: [
-          _Artwork(now: now, size: _portraitArtSize(body), show: showArtwork),
-          const SizedBox(height: Space.xl),
-          Semantics(
-            header: true,
-            child: Text(
-              now.title,
-              textAlign: TextAlign.center,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: context.text.titleLarge,
+          _Artwork(
+            now: now,
+            size: _portraitArtSize(
+              body,
+              chapterBar: chapterBar,
+              textScaler: MediaQuery.textScalerOf(context),
             ),
+            show: showArtwork,
           ),
-          if (now.subtitle.isNotEmpty) ...[
-            const SizedBox(height: Space.xs),
-            Text(
-              now.subtitle,
-              textAlign: TextAlign.center,
-              style: context.text.bodyMedium?.copyWith(
-                color: context.colors.onSurfaceVariant,
-              ),
-            ),
-          ],
-          const SizedBox(height: Space.xl),
+          SizedBox(height: gap),
+          const ChapterBar(padding: EdgeInsets.only(bottom: Space.sm)),
+          _ShowLink(now: now, titleMaxLines: chapterBar ? 2 : 3),
+          SizedBox(height: gap),
           const _ScrubberOrError(),
-          const SizedBox(height: Space.lg),
+          SizedBox(height: tight ? Space.md : Space.lg),
           _TransportRow(
             playback: playback,
             controller: controller,
@@ -297,6 +479,7 @@ class _LandscapeBody extends StatelessWidget {
     required this.playback,
     required this.controller,
     required this.showArtwork,
+    required this.chapterBar,
   });
 
   final Size body;
@@ -304,11 +487,14 @@ class _LandscapeBody extends StatelessWidget {
   final PlaybackSettings playback;
   final PlayerController controller;
   final bool showArtwork;
+  final bool chapterBar;
 
   @override
   Widget build(BuildContext context) {
     final veryShort = _veryShort(body);
-    final playSize = veryShort ? 64.0 : Sizes.playButtonLarge;
+    final tight = chapterBar && body.height < _tightLandscapeHeight;
+    final barBelow = chapterBar && body.height < _barBelowHeight;
+    final playSize = veryShort || tight ? 64.0 : Sizes.playButtonLarge;
     return Padding(
       padding: EdgeInsets.all(_landscapePadding(body)),
       child: Row(
@@ -320,31 +506,15 @@ class _LandscapeBody extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      now.title,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.text.titleLarge,
-                    ),
+                  if (!barBelow) const ChapterBar(),
+                  _ShowLink(
+                    now: now,
+                    titleMaxLines: tight ? 1 : 2,
+                    subtitleMaxLines: 1,
                   ),
-                  if (now.subtitle.isNotEmpty) ...[
-                    const SizedBox(height: Space.xs),
-                    Text(
-                      now.subtitle,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.text.bodyMedium?.copyWith(
-                        color: context.colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                  SizedBox(height: veryShort ? Space.xs : Space.md),
+                  SizedBox(height: veryShort || tight ? Space.xs : Space.md),
                   const _ScrubberOrError(),
-                  SizedBox(height: veryShort ? Space.xs : Space.sm),
+                  SizedBox(height: veryShort || tight ? Space.xs : Space.sm),
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     child: _TransportRow(
@@ -354,6 +524,7 @@ class _LandscapeBody extends StatelessWidget {
                       gap: veryShort ? Space.md : Space.xl,
                     ),
                   ),
+                  if (barBelow) const ChapterBar(),
                   SizedBox(height: veryShort ? 0 : Space.sm),
                   const UpNextButton(),
                   SizedBox(
@@ -371,6 +542,181 @@ class _LandscapeBody extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Fades [child] in when it starts or stops being split over a fold, which
+/// swaps the whole player layout.
+class _FadeOnFold extends StatefulWidget {
+  const _FadeOnFold({required this.folded, required this.child});
+
+  final bool folded;
+  final Widget child;
+
+  @override
+  State<_FadeOnFold> createState() => _FadeOnFoldState();
+}
+
+class _FadeOnFoldState extends State<_FadeOnFold>
+    with SingleTickerProviderStateMixin {
+  late final _fade = AnimationController(vsync: this, value: 1);
+
+  @override
+  void didUpdateWidget(_FadeOnFold old) {
+    super.didUpdateWidget(old);
+    if (old.folded == widget.folded) return;
+    _fade.duration = context.motion(Durations.medium4);
+    unawaited(_fade.forward(from: 0));
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FadeTransition(opacity: _fade, child: widget.child);
+}
+
+/// Propped up half open: what to look at above the fold, what to touch below
+/// it (DESIGN_SYSTEM 7.1).
+class _TabletopBody extends ConsumerStatefulWidget {
+  const _TabletopBody({
+    required this.topHeight,
+    required this.gap,
+    required this.now,
+    required this.playback,
+    required this.controller,
+    required this.showArtwork,
+  });
+
+  /// Height left above the fold.
+  final double topHeight;
+
+  /// Thickness of the hinge.
+  final double gap;
+  final NowPlaying now;
+  final PlaybackSettings playback;
+  final PlayerController controller;
+  final bool showArtwork;
+
+  @override
+  ConsumerState<_TabletopBody> createState() => _TabletopBodyState();
+}
+
+class _TabletopBodyState extends ConsumerState<_TabletopBody> {
+  bool _transcript = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = widget.now;
+    final hasTranscript = ref.watch(nowPlayingTranscriptSourceProvider) != null;
+    return Column(
+      children: [
+        SizedBox(
+          height: widget.topHeight,
+          child: _transcript && hasTranscript
+              ? const _BlockPanelDrag(child: TranscriptPane())
+              : LayoutBuilder(
+                  builder: (context, c) => _view(context, c.biggest),
+                ),
+        ),
+        SizedBox(height: widget.gap),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(
+              horizontal: Space.xl,
+              vertical: Space.md,
+            ),
+            child: Column(
+              children: [
+                const ChapterBar(padding: EdgeInsets.only(bottom: Space.sm)),
+                const _ScrubberOrError(),
+                const SizedBox(height: Space.md),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: _TransportRow(
+                    playback: widget.playback,
+                    controller: widget.controller,
+                    playSize: Sizes.playButtonLarge,
+                    gap: Space.xl,
+                  ),
+                ),
+                const SizedBox(height: Space.md),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: Space.sm,
+                  children: [
+                    const UpNextButton(),
+                    if (hasTranscript)
+                      IconButton(
+                        tooltip: context.l10n.transcriptTitle,
+                        isSelected: _transcript,
+                        icon: const Icon(Icons.subtitles_outlined),
+                        selectedIcon: const Icon(Icons.subtitles_rounded),
+                        onPressed: () =>
+                            setState(() => _transcript = !_transcript),
+                      ),
+                  ],
+                ),
+                SizedBox(
+                  width: double.infinity,
+                  child: _BlockPanelDrag(
+                    child: NowPlayingNotes(
+                      episode: now.episode,
+                      padding: const EdgeInsets.only(top: Space.xl),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Artwork and titles; [nowPlayingArtworkRect] knows where the artwork is.
+  Widget _view(BuildContext context, Size pane) {
+    final (:beside, :size) = _tabletopArt(
+      pane,
+      MediaQuery.textScalerOf(context),
+    );
+    final artwork = _Artwork(
+      now: widget.now,
+      size: size,
+      show: widget.showArtwork,
+    );
+    final titles = Center(
+      child: SingleChildScrollView(
+        child: _ShowLink(
+          now: widget.now,
+          titleMaxLines: 2,
+          subtitleMaxLines: 1,
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+      child: beside
+          ? Row(
+              children: [
+                artwork,
+                const SizedBox(width: Space.xl),
+                Expanded(child: titles),
+              ],
+            )
+          : Column(
+              children: [
+                const SizedBox(height: Space.lg),
+                artwork,
+                Expanded(child: titles),
+              ],
+            ),
     );
   }
 }
@@ -469,6 +815,9 @@ class _ScrubberState extends ConsumerState<_Scrubber> {
 
   double? _dragValue;
 
+  /// The chapter under the thumb while dragging, to tick when it changes.
+  Chapter? _dragChapter;
+
   Duration _clampDuration(Duration value, Duration max) {
     if (value < Duration.zero) return Duration.zero;
     if (value > max) return max;
@@ -497,6 +846,8 @@ class _ScrubberState extends ConsumerState<_Scrubber> {
         ? Duration.zero
         : duration - shown;
     final enabled = totalMs > 0 && duration != null;
+    final chapters = ref.watch(nowPlayingChapterListProvider);
+    final sliderTheme = SliderTheme.of(context);
     final labelStyle = context.text.labelMedium?.copyWith(
       fontFeatures: tabular,
       color: context.colors.onSurfaceVariant,
@@ -551,28 +902,58 @@ class _ScrubberState extends ConsumerState<_Scrubber> {
                     )
                   : null,
               child: ExcludeSemantics(
-                child: Slider(
-                  value: totalMs <= 0 ? 0 : clampedMs,
-                  max: totalMs <= 0 ? 1 : totalMs,
-                  onChangeStart: totalMs <= 0
-                      ? null
-                      : (v) {
-                          unawaited(AppHaptics.selectionClick());
-                          setState(() => _dragValue = v);
-                        },
-                  onChanged: totalMs <= 0
-                      ? null
-                      : (v) => setState(() => _dragValue = v),
-                  onChangeEnd: totalMs <= 0
-                      ? null
-                      : (v) {
-                          setState(() => _dragValue = null);
-                          unawaited(
-                            ref
-                                .read(playerControllerProvider.notifier)
-                                .seekTo(Duration(milliseconds: v.round())),
-                          );
-                        },
+                child: SliderTheme(
+                  data: chapters == null || totalMs <= 0
+                      ? sliderTheme
+                      : sliderTheme.copyWith(
+                          trackShape: ChapterTickTrackShape(
+                            base:
+                                sliderTheme.trackShape ??
+                                const RoundedRectSliderTrackShape(),
+                            fractions: [
+                              for (final c in chapters.tocChapters)
+                                c.start.inMilliseconds / totalMs,
+                            ],
+                            color: context.colors.surface,
+                          ),
+                        ),
+                  child: Slider(
+                    value: totalMs <= 0 ? 0 : clampedMs,
+                    max: totalMs <= 0 ? 1 : totalMs,
+                    onChangeStart: totalMs <= 0
+                        ? null
+                        : (v) {
+                            unawaited(AppHaptics.selectionClick());
+                            _dragChapter = chapters?.chapterAt(
+                              Duration(milliseconds: v.round()),
+                              tocOnly: true,
+                            );
+                            setState(() => _dragValue = v);
+                          },
+                    onChanged: totalMs <= 0
+                        ? null
+                        : (v) {
+                            final chapter = chapters?.chapterAt(
+                              Duration(milliseconds: v.round()),
+                              tocOnly: true,
+                            );
+                            if (chapter != _dragChapter) {
+                              _dragChapter = chapter;
+                              unawaited(AppHaptics.selectionClick());
+                            }
+                            setState(() => _dragValue = v);
+                          },
+                    onChangeEnd: totalMs <= 0
+                        ? null
+                        : (v) {
+                            setState(() => _dragValue = null);
+                            unawaited(
+                              ref
+                                  .read(playerControllerProvider.notifier)
+                                  .seekTo(Duration(milliseconds: v.round())),
+                            );
+                          },
+                  ),
                 ),
               ),
             ),

@@ -8,6 +8,14 @@
   "@commonRetry": {
     "description": "Button that retries a failed load."
   },
+  "paneEmptyTitle": "Pick a show",
+  "@paneEmptyTitle": {
+    "description": "Title of the right half of an unfolded device while nothing is opened from the list on the left."
+  },
+  "paneEmptyMessage": "What you open appears here, next to the list.",
+  "@paneEmptyMessage": {
+    "description": "Message under 'Pick a show'."
+  },
   "commonSeeAll": "See all",
   "@commonSeeAll": {
     "description": "Button on a section header that opens the full list."
@@ -29,424 +37,11 @@
       }
     }
   },
-  "navHome": "Home",
-  "@navHome": {
-    "description": "Bottom navigation / rail label."
-  },
-  "navSearch": "Search",
-  "@navSearch": {
-    "description": "Bottom navigation / rail label."
-  },
-  "navInbox": "Inbox",
-  "@navInbox": {
-    "description": "Bottom navigation / rail label."
-  },
-  "navLibrary": "Library",
-  "@navLibrary": {
-    "description": "Bottom navigation / rail label."
-  },
-  "accountActionTooltip": "Settings and account",
-  "@accountActionTooltip": {
-    "description": "Tooltip of the app bar button that opens settings."
-  },
-  "homeTitle": "Home",
-  "@homeTitle": {
-    "description": "Home tab title."
-  },
-  "homeFeatured": "Featured",
-  "@homeFeatured": {
-    "description": "Home section header."
-  },
-  "homeTopCharts": "Top charts",
-  "@homeTopCharts": {
-    "description": "Home section header."
-  },
-  "inboxTitle": "Inbox",
-  "@inboxTitle": {
-    "description": "Inbox tab title."
-  },
-  "inboxEmptyTitle": "You're all caught up",
-  "@inboxEmptyTitle": {
-    "description": "Inbox empty state title."
-  },
-  "inboxEmptyMessage": "New episodes from shows you follow will land here.",
-  "@inboxEmptyMessage": {
-    "description": "Inbox empty state body."
-  },
-  "libraryTitle": "Library",
-  "@libraryTitle": {
-    "description": "Library tab title."
-  },
-  "libraryEmptyTitle": "No shows yet",
-  "@libraryEmptyTitle": {
-    "description": "Library empty state title."
-  },
-  "libraryEmptyMessage": "Follow a podcast and it will show up here.",
-  "@libraryEmptyMessage": {
-    "description": "Library empty state body."
-  },
-  "libraryEmptyAction": "Discover podcasts",
-  "@libraryEmptyAction": {
-    "description": "Library empty state button."
-  },
-  "searchHint": "Search podcasts",
-  "@searchHint": {
-    "description": "Hint text of the search field."
-  },
-  "searchPromptTitle": "Find a podcast",
-  "@searchPromptTitle": {
-    "description": "Search empty state title before typing."
-  },
-  "searchPromptMessage": "Search by show name or topic.",
-  "@searchPromptMessage": {
-    "description": "Search empty state body before typing."
-  },
-  "searchNoResultsTitle": "No results",
-  "@searchNoResultsTitle": {
-    "description": "Search state title when nothing matched."
-  },
-  "searchNoResultsMessage": "Nothing found for \"{term}\".",
-  "@searchNoResultsMessage": {
-    "description": "Search state body when nothing matched.",
-    "placeholders": {
-      "term": {
-        "type": "String"
-      }
-    }
-  },
-  "settingsTitle": "Settings",
-  "@settingsTitle": {
-    "description": "Settings screen title."
-  },
-  "settingsAccountTitle": "Account",
-  "@settingsAccountTitle": {
-    "description": "Settings row that opens the account screen."
-  },
-  "settingsAccountSubtitle": "Optional sign-in to sync your shows",
-  "@settingsAccountSubtitle": {
-    "description": "Subtitle of the settings account row."
-  },
-  "settingsThemeTitle": "Theme",
-  "@settingsThemeTitle": {
-    "description": "Settings row for choosing light/dark mode."
-  },
-  "settingsThemeSystem": "System",
-  "@settingsThemeSystem": {
-    "description": "Theme option: follow the system."
-  },
-  "settingsThemeLight": "Light",
-  "@settingsThemeLight": {
-    "description": "Theme option: light."
-  },
-  "settingsThemeDark": "Dark",
-  "@settingsThemeDark": {
-    "description": "Theme option: dark."
-  },
-  "welcomeBody": "Follow shows, play episodes in the background and pick up right where you left off. No account needed; sign in only if you want a backup.",
-  "@welcomeBody": {
-    "description": "Onboarding welcome body."
-  },
-  "welcomeContinue": "Continue",
-  "@welcomeContinue": {
-    "description": "Onboarding button."
-  },
-  "accountTitle": "Account",
-  "@accountTitle": {
-    "description": "Account screen title."
-  },
-  "accountBackUpTitle": "Back up your library",
-  "@accountBackUpTitle": {
-    "description": "Account screen heading when signed out."
-  },
-  "accountSignInAvailableBody": "Sign in to keep your subscriptions and listening progress in sync across devices. Everything works without an account.",
-  "@accountSignInAvailableBody": {
-    "description": "Account body when sign-in is available."
-  },
-  "accountSignInUnavailableBody": "Sign-in is not available right now. Everything else works without an account.",
-  "@accountSignInUnavailableBody": {
-    "description": "Account body when sign-in is unavailable."
-  },
-  "accountSignedIn": "Signed in",
-  "@accountSignedIn": {
-    "description": "Fallback name for a signed-in user without a display name."
-  },
-  "accountSyncNote": "Sync arrives in a later update. Signing out keeps everything on this device.",
-  "@accountSyncNote": {
-    "description": "Account note when signed in."
-  },
-  "accountSignOut": "Sign out",
-  "@accountSignOut": {
-    "description": "Sign out button."
-  },
-  "accountSignInWithGoogle": "Sign in with Google",
-  "@accountSignInWithGoogle": {
-    "description": "Google sign-in button."
-  },
-  "accountSignInFailed": "Couldn't sign in. Try again later.",
-  "@accountSignInFailed": {
-    "description": "Snackbar shown when sign-in fails."
-  },
-  "podcastFollowButton": "Follow",
-  "@podcastFollowButton": {
-    "description": "Button to follow a podcast."
-  },
-  "podcastFollowingButton": "Following",
-  "@podcastFollowingButton": {
-    "description": "Button state when the podcast is followed."
-  },
-  "podcastFollowingSnack": "Following {title}",
-  "@podcastFollowingSnack": {
-    "description": "Snackbar after following a podcast.",
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "podcastNoEpisodesTitle": "No episodes",
-  "@podcastNoEpisodesTitle": {
-    "description": "Podcast empty state title."
-  },
-  "podcastNoEpisodesMessage": "This feed has no playable episodes yet.",
-  "@podcastNoEpisodesMessage": {
-    "description": "Podcast empty state body."
-  },
-  "podcastWebsite": "Website",
-  "@podcastWebsite": {
-    "description": "Button that opens the podcast website."
-  },
-  "linkOpenFailed": "Couldn't open that link.",
-  "@linkOpenFailed": {
-    "description": "Snackbar when an external link cannot be opened."
-  },
-  "episodeNotFoundTitle": "Episode not found",
-  "@episodeNotFoundTitle": {
-    "description": "Episode screen empty state title."
-  },
-  "playFailed": "Couldn't play this episode.",
-  "@playFailed": {
-    "description": "Snackbar when an episode fails to start playing."
-  },
-  "episodePlay": "Play",
-  "@episodePlay": {
-    "description": "Play button label."
-  },
-  "episodePause": "Pause",
-  "@episodePause": {
-    "description": "Pause button label."
-  },
-  "episodePage": "Episode page",
-  "@episodePage": {
-    "description": "Button that opens the episode web page."
-  },
-  "episodeStatusPlaying": "Playing",
-  "@episodeStatusPlaying": {
-    "description": "Episode row chip: currently playing."
-  },
-  "episodeStatusPaused": "Paused",
-  "@episodeStatusPaused": {
-    "description": "Episode row chip: paused."
-  },
-  "episodeStatusPlayed": "Played",
-  "@episodeStatusPlayed": {
-    "description": "Episode row chip: finished."
-  },
-  "episodeStatusPlay": "Play",
-  "@episodeStatusPlay": {
-    "description": "Episode row chip: not started, no known duration."
-  },
-  "episodeTimeLeft": "{duration} left",
-  "@episodeTimeLeft": {
-    "description": "Episode row chip with the remaining time.",
-    "placeholders": {
-      "duration": {
-        "type": "String"
-      }
-    }
-  },
-  "playerCloseTooltip": "Close player",
-  "@playerCloseTooltip": {
-    "description": "Tooltip of the button that closes the full player."
-  },
-  "playerNotesHeading": "Episode notes",
-  "@playerNotesHeading": {
-    "description": "Heading above the episode's show notes on Now Playing."
-  },
-  "playerNothingPlayingTitle": "Nothing playing",
-  "@playerNothingPlayingTitle": {
-    "description": "Player empty state title."
-  },
-  "playerNothingPlayingMessage": "Pick an episode to start listening.",
-  "@playerNothingPlayingMessage": {
-    "description": "Player empty state body."
-  },
-  "playerPlayTooltip": "Play",
-  "@playerPlayTooltip": {
-    "description": "Tooltip of the play button."
-  },
-  "playerPauseTooltip": "Pause",
-  "@playerPauseTooltip": {
-    "description": "Tooltip of the pause button."
-  },
-  "playerSkipBackTooltip": "{seconds, plural, =1{Skip back 1 second} other{Skip back {seconds} seconds}}",
-  "@playerSkipBackTooltip": {
-    "description": "Tooltip of the skip-back button.",
-    "placeholders": {
-      "seconds": {
-        "type": "int"
-      }
-    }
-  },
-  "playerSkipForwardTooltip": "{seconds, plural, =1{Skip forward 1 second} other{Skip forward {seconds} seconds}}",
-  "@playerSkipForwardTooltip": {
-    "description": "Tooltip of the skip-forward button.",
-    "placeholders": {
-      "seconds": {
-        "type": "int"
-      }
-    }
-  },
-  "playerPositionSemantics": "{position} of {total}",
-  "@playerPositionSemantics": {
-    "description": "Screen reader value of the seek slider.",
-    "placeholders": {
-      "position": {
-        "type": "String"
-      },
-      "total": {
-        "type": "String"
-      }
-    }
-  },
-  "playerDurationUnknown": "unknown",
-  "@playerDurationUnknown": {
-    "description": "Used as the total in the seek slider value when the length is unknown."
-  },
-  "durationHoursMinutes": "{hours} hr {minutes} min",
-  "@durationHoursMinutes": {
-    "description": "Duration with hours and minutes.",
-    "placeholders": {
-      "hours": {
-        "type": "int"
-      },
-      "minutes": {
-        "type": "int"
-      }
-    }
-  },
-  "durationHours": "{hours} hr",
-  "@durationHours": {
-    "description": "Duration of whole hours.",
-    "placeholders": {
-      "hours": {
-        "type": "int"
-      }
-    }
-  },
-  "durationMinutes": "{minutes} min",
-  "@durationMinutes": {
-    "description": "Duration in minutes.",
-    "placeholders": {
-      "minutes": {
-        "type": "int"
-      }
-    }
-  },
-  "durationSeconds": "{seconds} sec",
-  "@durationSeconds": {
-    "description": "Duration in seconds.",
-    "placeholders": {
-      "seconds": {
-        "type": "int"
-      }
-    }
-  },
-  "errorOfflineTitle": "You're offline",
-  "@errorOfflineTitle": {
-    "description": "Error state title when there is no connection."
-  },
-  "errorGenericTitle": "Couldn't load this",
-  "@errorGenericTitle": {
-    "description": "Error state title for other errors."
-  },
-  "errorGenericMessage": "Something went wrong.",
-  "@errorGenericMessage": {
-    "description": "Fallback error message."
-  },
-  "failureNetwork": "Network error. Check your connection.",
-  "@failureNetwork": {
-    "description": "Message for a network failure."
-  },
-  "failureHttpStatus": "Server error ({statusCode}).",
-  "@failureHttpStatus": {
-    "description": "Message for a non-success HTTP status.",
-    "placeholders": {
-      "statusCode": {
-        "type": "int"
-      }
-    }
-  },
-  "failureParse": "We couldn't read this feed.",
-  "@failureParse": {
-    "description": "Message when a feed cannot be parsed."
-  },
-  "failureTooLarge": "The response was too large.",
-  "@failureTooLarge": {
-    "description": "Message when a response exceeds the size limit."
-  },
-  "failureNotFound": "Not found.",
-  "@failureNotFound": {
-    "description": "Message when an item does not exist."
-  },
-  "failureNotFoundPodcast": "Podcast not found.",
-  "@failureNotFoundPodcast": {
-    "description": "Message when a podcast does not exist."
-  },
-  "failureCanceled": "Canceled.",
-  "@failureCanceled": {
-    "description": "Message when the user canceled."
-  },
-  "placeholderComingSoon": "Coming soon.",
-  "@placeholderComingSoon": {
-    "description": "Body of placeholder screens."
-  },
-  "notificationChannelName": "Playback",
-  "@notificationChannelName": {
-    "description": "Android media notification channel name."
-  },
-  "timestampSemantics": "Play from {time}",
-  "@timestampSemantics": {
-    "description": "Screen reader label of a tappable timestamp in show notes.",
-    "placeholders": {"time": {"type": "String"}}
-  },
   "linkSemantics": "Open link {host}",
   "@linkSemantics": {
     "description": "Screen reader label of a tappable web link in show notes.",
     "placeholders": {"host": {"type": "String"}}
   },
-  "shareTooltip": "Share",
-  "@shareTooltip": {
-    "description": "Tooltip of the share button."
-  },
-  "shareEpisode": "Share episode",
-  "@shareEpisode": {
-    "description": "Menu item that shares the episode."
-  },
-  "shareAtCurrentTime": "Share at {time}",
-  "@shareAtCurrentTime": {
-    "description": "Menu item that shares the episode at the current playback time.",
-    "placeholders": {"time": {"type": "String"}}
-  },
-  "shareHeadline": "{episode} - {podcast}",
-  "@shareHeadline": {
-    "description": "First line of shared text: episode title and podcast name.",
-    "placeholders": {"episode": {"type": "String"}, "podcast": {"type": "String"}}
-  },
-  "shareHeadlineAt": "{headline} (at {time})",
-  "@shareHeadlineAt": {
-    "description": "First line of shared text when sharing at a timestamp.",
-    "placeholders": {"headline": {"type": "String"}, "time": {"type": "String"}}
-  },
   "navHome": "Home",
   "@navHome": {
     "description": "Bottom navigation / rail label."
@@ -588,9 +183,110 @@
   "@accountSignedIn": {
     "description": "Fallback name for a signed-in user without a display name."
   },
-  "accountSyncNote": "Sync arrives in a later update. Signing out keeps everything on this device.",
+  "accountSyncNote": "Your subscriptions, playback positions and played episodes are backed up and kept in sync. Downloads and Up next stay on this device.",
   "@accountSyncNote": {
     "description": "Account note when signed in."
+  },
+  "accountSyncNow": "Sync now",
+  "@accountSyncNow": {
+    "description": "Button that syncs with the cloud right away."
+  },
+  "syncStatusSyncing": "Syncing…",
+  "@syncStatusSyncing": {
+    "description": "Sync status while a sync is running."
+  },
+  "syncStatusWaiting": "Not synced yet",
+  "@syncStatusWaiting": {
+    "description": "Sync status before the first sync."
+  },
+  "syncStatusOffline": "Offline. Will sync when connected",
+  "@syncStatusOffline": {
+    "description": "Sync status when there is no connection."
+  },
+  "syncStatusFailed": "Sync failed. Will try again",
+  "@syncStatusFailed": {
+    "description": "Sync status after an error other than a missing connection."
+  },
+  "syncStatusJustNow": "Synced just now",
+  "@syncStatusJustNow": {
+    "description": "Sync status less than a minute after a sync."
+  },
+  "syncStatusMinutesAgo": "{count, plural, =1{Synced 1 min ago} other{Synced {count} min ago}}",
+  "@syncStatusMinutesAgo": {
+    "description": "Sync status within an hour of the last sync.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncStatusHoursAgo": "{count, plural, =1{Synced 1 hr ago} other{Synced {count} hr ago}}",
+  "@syncStatusHoursAgo": {
+    "description": "Sync status within a day of the last sync.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncStatusOnDate": "Synced {date}",
+  "@syncStatusOnDate": {
+    "description": "Sync status more than a day after the last sync.",
+    "placeholders": {
+      "date": {
+        "type": "DateTime",
+        "format": "yMMMd"
+      }
+    }
+  },
+  "accountSignOutTitle": "Sign out?",
+  "@accountSignOutTitle": {
+    "description": "Title of the sign-out confirmation."
+  },
+  "accountSignOutMessage": "Syncing stops. Your subscriptions, progress and downloads stay on this device, and your backup stays in your account.",
+  "@accountSignOutMessage": {
+    "description": "Body of the sign-out confirmation."
+  },
+  "accountSwitchTitle": "Combine with this account?",
+  "@accountSwitchTitle": {
+    "description": "Title of the dialog shown when signing in with another account than before."
+  },
+  "accountSwitchMessage": "This device's library was last synced with a different account. If you continue, its subscriptions and progress are combined with this account and backed up there.\n\nCancel signs you out and changes nothing.",
+  "@accountSwitchMessage": {
+    "description": "Body of the account switch dialog."
+  },
+  "accountSwitchMessageWithEmail": "This device's library was last synced with a different account. If you continue, its subscriptions and progress are combined with {email} and backed up there.\n\nCancel signs you out and changes nothing.",
+  "@accountSwitchMessageWithEmail": {
+    "description": "Body of the account switch dialog when the new account's email is known.",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSwitchConfirm": "Combine",
+  "@accountSwitchConfirm": {
+    "description": "Button that combines this device's library with the new account."
+  },
+  "accountDeleteCloud": "Delete cloud data",
+  "@accountDeleteCloud": {
+    "description": "Button that deletes the user's cloud backup."
+  },
+  "accountDeleteCloudTitle": "Delete cloud data?",
+  "@accountDeleteCloudTitle": {
+    "description": "Title of the cloud data deletion confirmation."
+  },
+  "accountDeleteCloudMessage": "This deletes the subscriptions and progress backed up in your account, and signs you out. Everything on this device is kept.\n\nOther devices that stay signed in will back up their own library again.",
+  "@accountDeleteCloudMessage": {
+    "description": "Body of the cloud data deletion confirmation."
+  },
+  "accountDeleteCloudDone": "Cloud data deleted",
+  "@accountDeleteCloudDone": {
+    "description": "Snackbar after deleting the cloud backup."
+  },
+  "accountDeleteCloudFailed": "Couldn't delete all cloud data. Check your connection and try again.",
+  "@accountDeleteCloudFailed": {
+    "description": "Snackbar when deleting the cloud backup failed."
   },
   "accountSignOut": "Sign out",
   "@accountSignOut": {
@@ -750,6 +446,10 @@
   "playerCloseTooltip": "Close player",
   "@playerCloseTooltip": {
     "description": "Tooltip of the button that closes the full player."
+  },
+  "playerOpenShowHint": "open show",
+  "@playerOpenShowHint": {
+    "description": "Screen reader action hint on the episode title and show name in Now Playing: tapping opens the podcast"
   },
   "playerNotesHeading": "Episode notes",
   "@playerNotesHeading": {
@@ -1473,7 +1173,7 @@
   "@settingsAccountSignInTitle": {
     "description": "Title of the signed-out account card on Settings."
   },
-  "settingsAccountSignInSubtitle": "Back up subscriptions, progress and queue",
+  "settingsAccountSignInSubtitle": "Back up subscriptions and progress",
   "@settingsAccountSignInSubtitle": {
     "description": "Subtitle of the signed-out account card on Settings."
   },
@@ -1927,6 +1627,35 @@
       }
     }
   },
+  "episodeMarkUnplayed": "Mark unplayed",
+  "@episodeMarkUnplayed": {
+    "description": "Action that marks a played episode as not played."
+  },
+  "episodeMarkedUnplayed": "Marked as unplayed",
+  "@episodeMarkedUnplayed": {
+    "description": "Confirmation after marking an episode unplayed."
+  },
+  "episodeNotMarkedInPlayer": "Not marked: this episode is in the player",
+  "@episodeNotMarkedInPlayer": {
+    "description": "Shown when marking an episode that has just been loaded into the player."
+  },
+  "episodeMarkOlderPlayed": "Mark all older as played",
+  "@episodeMarkOlderPlayed": {
+    "description": "Action that marks every earlier episode of the same show as played."
+  },
+  "episodeMarkedOlderPlayed": "{count, plural, =1{Marked 1 older episode as played} other{Marked {count} older episodes as played}}",
+  "@episodeMarkedOlderPlayed": {
+    "description": "Confirmation after marking older episodes played.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "episodeNoOlderUnplayed": "No older unplayed episodes",
+  "@episodeNoOlderUnplayed": {
+    "description": "Shown when there is nothing older left to mark played."
+  },
   "settingsSectionNotifications": "Notifications",
   "@settingsSectionNotifications": {
     "description": "Settings section title."
@@ -1942,5 +1671,463 @@
   "settingsNotificationsDenied": "Notifications are turned off for this app. Allow them in system settings.",
   "@settingsNotificationsDenied": {
     "description": "Shown when notification permission is refused."
+  },
+  "inboxFilterAll": "All",
+  "@inboxFilterAll": {
+    "description": "Inbox filter chip showing all episodes."
+  },
+  "inboxFilterUnplayed": "Unplayed",
+  "@inboxFilterUnplayed": {
+    "description": "Inbox filter chip showing unplayed episodes only."
+  },
+  "inboxFilterDownloaded": "Downloaded",
+  "@inboxFilterDownloaded": {
+    "description": "Inbox filter chip showing downloaded episodes only."
+  },
+  "inboxDateToday": "Today",
+  "@inboxDateToday": {
+    "description": "Sticky section header in Inbox for episodes published today."
+  },
+  "inboxDateThisWeek": "This week",
+  "@inboxDateThisWeek": {
+    "description": "Sticky section header in Inbox for episodes published earlier this week."
+  },
+  "inboxDateEarlier": "Earlier",
+  "@inboxDateEarlier": {
+    "description": "Sticky section header in Inbox for older or undated episodes."
+  },
+  "inboxUnplayedEmptyTitle": "No unplayed episodes",
+  "@inboxUnplayedEmptyTitle": {
+    "description": "Empty Inbox title when the Unplayed filter hides all episodes."
+  },
+  "inboxUnplayedEmptyMessage": "Episodes you haven't finished yet will appear here.",
+  "@inboxUnplayedEmptyMessage": {
+    "description": "Empty Inbox message when the Unplayed filter hides all episodes."
+  },
+  "inboxDownloadedEmptyTitle": "No downloaded episodes",
+  "@inboxDownloadedEmptyTitle": {
+    "description": "Empty Inbox title when the Downloaded filter hides all episodes."
+  },
+  "inboxDownloadedEmptyMessage": "Downloaded episodes from shows you follow will appear here.",
+  "@inboxDownloadedEmptyMessage": {
+    "description": "Empty Inbox message when the Downloaded filter hides all episodes."
+  },
+  "inboxFilterShowAll": "Show all",
+  "@inboxFilterShowAll": {
+    "description": "Button on a filtered empty Inbox state that switches back to the All filter."
+  },
+  "offlineBannerMessage": "You're offline · Showing downloads",
+  "@offlineBannerMessage": {
+    "description": "Banner message shown under the app bar when the device is offline."
+  },
+  "searchModePodcasts": "Podcasts",
+  "@searchModePodcasts": {
+    "description": "Segmented button label for searching podcasts."
+  },
+  "searchModeEpisodes": "Episodes",
+  "@searchModeEpisodes": {
+    "description": "Segmented button label for searching episodes."
+  },
+  "searchRecentHeading": "Recent",
+  "@searchRecentHeading": {
+    "description": "Section header above recent search queries."
+  },
+  "searchBrowseCategories": "Browse categories",
+  "@searchBrowseCategories": {
+    "description": "Section header above category chips on the Search screen."
+  },
+  "searchFillQueryTooltip": "Fill search query",
+  "@searchFillQueryTooltip": {
+    "description": "Tooltip on the arrow button that copies a recent search into the search box."
+  },
+  "searchRemoveRecentTooltip": "Remove recent search",
+  "@searchRemoveRecentTooltip": {
+    "description": "Label for removing a recent search entry."
+  },
+  "searchNoEpisodesMessage": "No episodes match \"{term}\".",
+  "@searchNoEpisodesMessage": {
+    "description": "Empty state body when an episode search returns no matches.",
+    "placeholders": {
+      "term": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastUnfollowButton": "Unfollow",
+  "@podcastUnfollowButton": {
+    "description": "Action label to unfollow a podcast in menus and sheets."
+  },
+  "podcastMarkAllPlayed": "Mark all played",
+  "@podcastMarkAllPlayed": {
+    "description": "Podcast action to mark every episode of a show as played."
+  },
+  "podcastMarkedAllPlayed": "{count, plural, =1{Marked 1 episode as played} other{Marked {count} episodes as played}}",
+  "@podcastMarkedAllPlayed": {
+    "description": "Snackbar after marking all episodes of a podcast as played.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastNoUnplayedEpisodes": "All episodes are already played",
+  "@podcastNoUnplayedEpisodes": {
+    "description": "Snackbar when marking all episodes played finds nothing unplayed."
+  },
+  "episodeGoToPodcast": "Go to podcast",
+  "@episodeGoToPodcast": {
+    "description": "Episode action sheet item that opens the episode's podcast."
+  },
+  "libraryTabShows": "Shows",
+  "@libraryTabShows": {
+    "description": "Library tab for followed podcasts."
+  },
+  "libraryTabDownloads": "Downloads",
+  "@libraryTabDownloads": {
+    "description": "Library tab for downloaded and active episodes."
+  },
+  "libraryTabHistory": "History",
+  "@libraryTabHistory": {
+    "description": "Library tab for recently played episodes."
+  },
+  "librarySortTooltip": "Sort shows",
+  "@librarySortTooltip": {
+    "description": "Tooltip of the sort button in the Library app bar."
+  },
+  "librarySortRecentlyUpdated": "Recently updated",
+  "@librarySortRecentlyUpdated": {
+    "description": "Sort option ordering followed shows by newest episode."
+  },
+  "librarySortTitleAZ": "A–Z",
+  "@librarySortTitleAZ": {
+    "description": "Sort option ordering followed shows alphabetically."
+  },
+  "librarySortRecentlyPlayed": "Recently played",
+  "@librarySortRecentlyPlayed": {
+    "description": "Sort option ordering followed shows by most recently listened episode."
+  },
+  "libraryDownloadsManage": "Manage",
+  "@libraryDownloadsManage": {
+    "description": "Button in the Library Downloads tab summary opening download settings."
+  },
+  "libraryHistoryEmptyTitle": "No listening history",
+  "@libraryHistoryEmptyTitle": {
+    "description": "Empty state title in the Library History tab."
+  },
+  "libraryHistoryEmptyMessage": "Episodes you play will appear here.",
+  "@libraryHistoryEmptyMessage": {
+    "description": "Empty state body in the Library History tab."
+  },
+  "libraryClearHistory": "Clear history",
+  "@libraryClearHistory": {
+    "description": "Action to clear listening history."
+  },
+  "libraryClearHistoryTitle": "Clear listening history?",
+  "@libraryClearHistoryTitle": {
+    "description": "Confirmation dialog title before clearing listening history."
+  },
+  "libraryClearHistoryMessage": "This removes your listening history. Played episodes and your place in them are kept.",
+  "@libraryClearHistoryMessage": {
+    "description": "Confirmation dialog body before clearing listening history."
+  },
+  "libraryHistoryCleared": "Listening history cleared",
+  "@libraryHistoryCleared": {
+    "description": "Snackbar after clearing listening history."
+  },
+  "libraryHistoryToday": "Today",
+  "@libraryHistoryToday": {
+    "description": "Date group header for episodes played today."
+  },
+  "libraryHistoryYesterday": "Yesterday",
+  "@libraryHistoryYesterday": {
+    "description": "Date group header for episodes played yesterday."
+  },
+  "chaptersTitle": "Chapters",
+  "@chaptersTitle": {
+    "description": "Title of the chapter list, and shown on Now Playing before the first chapter starts."
+  },
+  "chaptersShowList": "Show chapters",
+  "@chaptersShowList": {
+    "description": "Tooltip of the current chapter title, which opens the chapter list."
+  },
+  "chaptersPrevious": "Previous chapter",
+  "@chaptersPrevious": {
+    "description": "Tooltip of the button that jumps back a chapter."
+  },
+  "chaptersNext": "Next chapter",
+  "@chaptersNext": {
+    "description": "Tooltip of the button that jumps to the next chapter."
+  },
+  "chaptersLoading": "Loading chapters…",
+  "@chaptersLoading": {
+    "description": "Shown on Now Playing while the chapter file downloads."
+  },
+  "chaptersLoadFailed": "Couldn't load chapters",
+  "@chaptersLoadFailed": {
+    "description": "Shown on Now Playing when the chapter file cannot be fetched. Next to a Retry button."
+  },
+  "chapterNumbered": "Chapter {number}",
+  "@chapterNumbered": {
+    "description": "Name of a chapter that has no title.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "transcriptTitle": "Transcript",
+  "@transcriptTitle": {
+    "description": "Title of the transcript screen, and tooltip of the button on Now Playing that opens it."
+  },
+  "transcriptSearchHint": "Search transcript",
+  "@transcriptSearchHint": {
+    "description": "Hint of the search field on the transcript screen."
+  },
+  "transcriptSearchClear": "Clear search",
+  "@transcriptSearchClear": {
+    "description": "Tooltip of the button that empties the transcript search field."
+  },
+  "transcriptSearchPrevious": "Previous match",
+  "@transcriptSearchPrevious": {
+    "description": "Tooltip of the button that jumps to the previous search match in the transcript."
+  },
+  "transcriptSearchNext": "Next match",
+  "@transcriptSearchNext": {
+    "description": "Tooltip of the button that jumps to the next search match in the transcript."
+  },
+  "transcriptBackToCurrent": "Back to current",
+  "@transcriptBackToCurrent": {
+    "description": "Button that resumes scrolling the transcript along with playback."
+  },
+  "transcriptLoading": "Loading transcript…",
+  "@transcriptLoading": {
+    "description": "Shown on the transcript screen while the transcript downloads."
+  },
+  "transcriptLoadFailed": "Couldn't load the transcript",
+  "@transcriptLoadFailed": {
+    "description": "Shown when the transcript cannot be fetched and no copy is saved. Above a Retry button."
+  },
+  "transcriptUnavailable": "No transcript for this episode",
+  "@transcriptUnavailable": {
+    "description": "Shown on the transcript screen when the playing episode has no transcript."
+  },
+  "transcriptMatchCount": "{current}/{total}",
+  "@transcriptMatchCount": {
+    "description": "Position of the current search match among all matches in the transcript.",
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsAutoDownloadTitle": "Auto-download new episodes",
+  "@settingsAutoDownloadTitle": {
+    "description": "Settings row for auto-download defaults and per-show rules."
+  },
+  "settingsAutoDownloadOff": "Off",
+  "@settingsAutoDownloadOff": {
+    "description": "Summary when auto-download is disabled everywhere."
+  },
+  "settingsAutoDownloadAll": "All followed shows",
+  "@settingsAutoDownloadAll": {
+    "description": "Summary when auto-download is enabled for all followed shows."
+  },
+  "settingsAutoDownloadCustom": "{count, plural, =1{1 show} other{{count} shows}}",
+  "@settingsAutoDownloadCustom": {
+    "description": "Summary when global auto-download is off and specific shows are enabled.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsAutoDownloadAllExcept": "{count, plural, =1{All except 1 show} other{All except {count} shows}}",
+  "@settingsAutoDownloadAllExcept": {
+    "description": "Summary when global auto-download is on and specific shows are excluded.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsKeepLatestTitle": "Keep latest downloads",
+  "@settingsKeepLatestTitle": {
+    "description": "Settings row for the global keep-latest downloads limit."
+  },
+  "settingsKeepLatestValue": "{count, plural, =0{All episodes} =1{Latest 1 episode} other{Latest {count} episodes}}",
+  "@settingsKeepLatestValue": {
+    "description": "Label describing a keep-latest downloads option.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsKeepLatestShort": "{count, plural, =0{All} =1{1 episode} other{{count} episodes}}",
+  "@settingsKeepLatestShort": {
+    "description": "Compact value label for the keep-latest downloads setting.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsAutoDeletePlayedTitle": "Auto-delete played downloads",
+  "@settingsAutoDeletePlayedTitle": {
+    "description": "Toggle for deleting downloads 24 hours after an episode is marked played."
+  },
+  "settingsAutoDeletePlayedSubtitle": "Remove downloads 24 hours after they are played",
+  "@settingsAutoDeletePlayedSubtitle": {
+    "description": "Subtitle explaining the 24-hour grace period for auto-deleting played downloads."
+  },
+  "autoDownloadScreenTitle": "Auto-download",
+  "@autoDownloadScreenTitle": {
+    "description": "App bar title of the auto-download settings screen."
+  },
+  "autoDownloadDefaultTitle": "Default for followed shows",
+  "@autoDownloadDefaultTitle": {
+    "description": "Switch label for the global auto-download default."
+  },
+  "autoDownloadDefaultSubtitle": "Queue new episodes automatically when shows refresh, respecting Wi-Fi-only",
+  "@autoDownloadDefaultSubtitle": {
+    "description": "Subtitle explaining the global auto-download default."
+  },
+  "autoDownloadPerShowSection": "Per-show rules",
+  "@autoDownloadPerShowSection": {
+    "description": "Section title above followed shows on the auto-download settings screen."
+  },
+  "autoDownloadEmptyTitle": "No followed shows",
+  "@autoDownloadEmptyTitle": {
+    "description": "Empty state title on the auto-download settings screen when no shows are followed."
+  },
+  "autoDownloadEmptyMessage": "Follow podcasts to set per-show auto-download and keep-latest rules.",
+  "@autoDownloadEmptyMessage": {
+    "description": "Empty state body on the auto-download settings screen."
+  },
+  "autoDownloadShowSummary": "{autoLabel} · {keepLabel}",
+  "@autoDownloadShowSummary": {
+    "description": "Summary of a show's auto-download and keep-latest rules.",
+    "placeholders": {
+      "autoLabel": {
+        "type": "String"
+      },
+      "keepLabel": {
+        "type": "String"
+      }
+    }
+  },
+  "autoDownloadRuleDefault": "{enabled, select, true{Default (On)} other{Default (Off)}}",
+  "@autoDownloadRuleDefault": {
+    "description": "Label when a show inherits the global auto-download default.",
+    "placeholders": {
+      "enabled": {
+        "type": "String"
+      }
+    }
+  },
+  "autoDownloadRuleOn": "On",
+  "@autoDownloadRuleOn": {
+    "description": "Label when auto-download is explicitly enabled for a show."
+  },
+  "autoDownloadRuleOff": "Off",
+  "@autoDownloadRuleOff": {
+    "description": "Label when auto-download is explicitly disabled for a show."
+  },
+  "podcastSettingsTitle": "Show settings",
+  "@podcastSettingsTitle": {
+    "description": "Tooltip and sheet header for per-podcast download settings."
+  },
+  "podcastSettingsAutoDownloadTitle": "Auto-download new episodes",
+  "@podcastSettingsAutoDownloadTitle": {
+    "description": "Section heading in the per-podcast settings sheet."
+  },
+  "podcastSettingsUseDefault": "Use default ({value})",
+  "@podcastSettingsUseDefault": {
+    "description": "Option label in per-podcast settings to inherit the global default.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastSettingsAutoDownloadOn": "Always on",
+  "@podcastSettingsAutoDownloadOn": {
+    "description": "Option to always auto-download new episodes for this show."
+  },
+  "podcastSettingsAutoDownloadOff": "Always off",
+  "@podcastSettingsAutoDownloadOff": {
+    "description": "Option to never auto-download new episodes for this show."
+  },
+  "podcastSettingsKeepLatestTitle": "Keep latest downloads",
+  "@podcastSettingsKeepLatestTitle": {
+    "description": "Section heading for keep-latest in the per-podcast settings sheet."
+  },
+  "podcastSettingsKeepLatestAll": "Keep all episodes",
+  "@podcastSettingsKeepLatestAll": {
+    "description": "Option to keep all downloaded episodes without a count limit."
+  },
+  "storageBreakdownTitle": "Storage",
+  "@storageBreakdownTitle": {
+    "description": "App bar title of the storage breakdown screen."
+  },
+  "storageBreakdownByShow": "By show",
+  "@storageBreakdownByShow": {
+    "description": "Section heading above per-podcast storage usage rows."
+  },
+  "storageBreakdownEmptyMessage": "Downloaded episodes will appear here grouped by show.",
+  "@storageBreakdownEmptyMessage": {
+    "description": "Empty state body on the storage breakdown screen."
+  },
+  "storageBreakdownTotalSubtitle": "{count, plural, =0{No downloaded episodes} =1{1 downloaded episode} other{{count} downloaded episodes}}",
+  "@storageBreakdownTotalSubtitle": {
+    "description": "Subtitle on the storage breakdown summary card.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageBreakdownPlayedNote": "{count, plural, =1{1 marked played} other{{count} marked played}}",
+  "@storageBreakdownPlayedNote": {
+    "description": "Shows how many downloaded episodes are already marked played.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageBreakdownUnknownShow": "Unknown show",
+  "@storageBreakdownUnknownShow": {
+    "description": "Fallback title when a downloaded episode's podcast title is missing."
+  },
+  "storageDeletePodcastTooltip": "Delete downloads for {title}",
+  "@storageDeletePodcastTooltip": {
+    "description": "Tooltip of the delete button for one podcast on the storage breakdown screen.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "storageDeletePodcastConfirmTitle": "Delete downloads for {title}?",
+  "@storageDeletePodcastConfirmTitle": {
+    "description": "Confirmation dialog title before deleting all downloads of one show.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "storageDeletePodcastConfirmMessage": "{count, plural, =1{This removes 1 downloaded episode from this device.} other{This removes {count} downloaded episodes from this device.}}",
+  "@storageDeletePodcastConfirmMessage": {
+    "description": "Confirmation dialog body before deleting all downloads of one show.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }
