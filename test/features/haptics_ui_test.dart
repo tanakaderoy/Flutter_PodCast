@@ -117,7 +117,10 @@ void main() {
     final mini = find.byType(MiniPlayer);
 
     await tester.tap(
-      find.descendant(of: mini, matching: find.byTooltip('Skip forward 30 seconds')),
+      find.descendant(
+        of: mini,
+        matching: find.byTooltip('Skip forward 30 seconds'),
+      ),
     );
     await tester.tap(
       find.descendant(of: mini, matching: find.byTooltip('Pause')),
