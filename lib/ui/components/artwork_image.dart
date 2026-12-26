@@ -81,14 +81,11 @@ class ArtworkImage extends StatelessWidget {
               tag: tag,
               // After a flight the source keeps its placeholder while the
               // opened page covers it. Unfolding shows both side by side, so
-              // the artwork has to come back.
-              placeholderBuilder: (context, size, child) =>
-                  PaneScope.of(context).sideBySide
-                  ? child
-                  : SizedBox.fromSize(
-                      size: size,
-                      child: Offstage(child: child),
-                    ),
+              // the artwork has to come back. Everywhere else the default
+              // placeholder keeps the loaded image, so it does not blink.
+              placeholderBuilder: PaneScope.of(context).sideBySide
+                  ? (context, size, child) => child
+                  : null,
               flightShuttleBuilder:
                   (
                     flightContext,

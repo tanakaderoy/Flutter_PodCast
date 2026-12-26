@@ -84,7 +84,10 @@ class WindowLayout {
   bool get usesRail =>
       size.width >= Breakpoints.medium && posture == Posture.flat;
 
-  bool get isExpanded => size.width >= Breakpoints.expanded;
+  /// Room for a detail page beside its list in a flat window. A phone in
+  /// landscape is wide enough but too short.
+  bool get fitsListDetail =>
+      size.width >= Breakpoints.expanded && size.height >= 480;
 
   /// Cover screens and small split-screen windows.
   bool get isSmall => size.width < 360 || size.height < 480;

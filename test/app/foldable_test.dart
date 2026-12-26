@@ -17,6 +17,7 @@ import 'package:pod_cast_app/features/podcast/presentation/episode_screen.dart';
 import 'package:pod_cast_app/features/podcast/presentation/podcast_screen.dart';
 import 'package:pod_cast_app/features/queue/presentation/queue_screen.dart';
 import 'package:pod_cast_app/features/settings/presentation/settings_screen.dart';
+import 'package:pod_cast_app/features/settings/presentation/storage_breakdown_screen.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/podcast_card.dart';
 import 'package:pod_cast_app/ui/components/subscribe_button.dart';
@@ -831,17 +832,81 @@ void main() {
         features: features,
         downloads: _downloaded(testEpisode('fB', 7)),
       );
+      tester.view.padding = const FakeViewPadding(bottom: 48);
+      addTearDown(tester.view.resetPadding);
       unawaited(routerOf(c).push(Routes.settings));
       await settle(tester);
       unawaited(routerOf(c).push(Routes.storageSettings));
       await settle(tester);
       await tester.tap(find.text('Stored Show'));
       await settle(tester);
-      await settle(tester);
       expect(tester.takeException(), isNull);
       expect(_podcast(tester).feedUrl, 'fB');
+      expect(
+        tester.getRect(find.byType(PodcastScreen)).bottom,
+        lessThanOrEqualTo(size.height - 48),
+        reason: 'under the system bar',
+      );
+
+      // An episode opened from there stacks on top as well.
+      await tester.tap(find.text('Episode 40'));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(EpisodeScreen), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.byType(EpisodeScreen), findsNothing);
+      expect(find.byType(PodcastScreen), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(PodcastScreen), findsNothing);
+      expect(find.byType(StorageBreakdownScreen), findsOneWidget);
     });
   }
+
+  testWidgets('a phone in landscape shows a show full screen', (tester) async {
+    await _pump(tester, size: const Size(915, 412));
+    expect(find.byType(NavigationRail), findsOneWidget);
+    await _tapCard(tester, 'Show A');
+    expect(find.byType(LibraryScreen), findsNothing);
+    final rail = tester.getRect(find.byType(NavigationRail));
+    expect(
+      tester.getRect(find.byType(PodcastScreen)).width,
+      closeTo(915 - rail.width, 2),
+    );
+
+    // The same width with more height has room for both.
+    await _refold(tester, const Size(915, 480));
+    expect(find.byType(LibraryScreen), findsOneWidget);
+    expect(find.byType(PodcastScreen), findsOneWidget);
+  });
+
+  testWidgets('card artwork is not rebuilt by its flight on a phone', (
+    tester,
+  ) async {
+    await _pump(tester);
+    Element art() => find
+        .descendant(
+          of: find.ancestor(
+            of: find.text('Show A', skipOffstage: false),
+            matching: find.byType(PodcastCard, skipOffstage: false),
+          ),
+          matching: find.byType(CustomPaint, skipOffstage: false),
+          skipOffstage: false,
+        )
+        .evaluate()
+        .first;
+    final before = art();
+    await _tapCard(tester, 'Show A');
+    await settle(tester);
+    expect(art(), same(before));
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    await settle(tester);
+    expect(art(), same(before));
+  });
 
   testWidgets('predictive back closes only the detail beside the list', (
     tester,

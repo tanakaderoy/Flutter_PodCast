@@ -241,9 +241,11 @@ class _PodcastStorageTile extends StatelessWidget {
         : 0.0;
 
     return InkWell(
-      // Not pushed: the tabs are already under Settings, and a second copy of
-      // them on top would clash.
-      onTap: () => context.go(Routes.podcast(item.feedUrl)),
+      onTap: () => unawaited(
+        context.push(
+          Routes.podcast(item.feedUrl, base: Routes.branchOf(context)),
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: Space.lg,

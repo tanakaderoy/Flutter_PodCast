@@ -68,6 +68,13 @@ void main() {
     expect(layout(inner, horizontalFold(inner, at: 350)).usesRail, isFalse);
   });
 
+  test('list and detail fit side by side only with enough height', () {
+    expect(layout(inner).fitsListDetail, isTrue);
+    expect(layout(const Size(840, 480)).fitsListDetail, isTrue);
+    expect(layout(const Size(915, 412)).fitsListDetail, isFalse);
+    expect(layout(const Size(839, 700)).fitsListDetail, isFalse);
+  });
+
   test('the divider sits on a crease near the middle', () {
     DisplayFeature crease(double at) =>
         verticalFold(inner, at: at, state: DisplayFeatureState.postureFlat);

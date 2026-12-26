@@ -689,7 +689,7 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
           detailCovered: _expanded,
         );
       case Posture.flat:
-        if (!window.isExpanded || widget.rail == null) {
+        if (!window.fitsListDetail || widget.rail == null) {
           return const PaneLayout(mode: PaneMode.single);
         }
         // The list starts after the rail; the divider sits on the crease.
