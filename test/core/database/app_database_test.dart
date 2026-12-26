@@ -27,9 +27,10 @@ void main() {
         'episodes_pub',
         'downloads_task',
         'downloads_status',
+        'episode_chapters',
       ]),
     );
-    expect(await db.getVersion(), 3);
+    expect(await db.getVersion(), 4);
   });
 
   test(

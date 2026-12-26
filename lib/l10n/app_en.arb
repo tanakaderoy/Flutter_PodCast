@@ -1562,5 +1562,38 @@
   "settingsNotificationsDenied": "Notifications are turned off for this app. Allow them in system settings.",
   "@settingsNotificationsDenied": {
     "description": "Shown when notification permission is refused."
+  },
+  "chaptersTitle": "Chapters",
+  "@chaptersTitle": {
+    "description": "Title of the chapter list, and shown on Now Playing before the first chapter starts."
+  },
+  "chaptersShowList": "Show chapters",
+  "@chaptersShowList": {
+    "description": "Tooltip of the current chapter title, which opens the chapter list."
+  },
+  "chaptersPrevious": "Previous chapter",
+  "@chaptersPrevious": {
+    "description": "Tooltip of the button that jumps back a chapter."
+  },
+  "chaptersNext": "Next chapter",
+  "@chaptersNext": {
+    "description": "Tooltip of the button that jumps to the next chapter."
+  },
+  "chaptersLoading": "Loading chapters…",
+  "@chaptersLoading": {
+    "description": "Shown on Now Playing while the chapter file downloads."
+  },
+  "chaptersLoadFailed": "Couldn't load chapters",
+  "@chaptersLoadFailed": {
+    "description": "Shown on Now Playing when the chapter file cannot be fetched. Next to a Retry button."
+  },
+  "chapterNumbered": "Chapter {number}",
+  "@chapterNumbered": {
+    "description": "Name of a chapter that has no title.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
   }
 }

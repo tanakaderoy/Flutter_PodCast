@@ -255,6 +255,9 @@ CREATE TABLE downloads (
 );
 ```
 
+Later versions: 2 adds download indexes, 3 rewrites feed URLs to their canonical form, and 4 adds
+`episode_chapters` (#16: `episode_id`, `url`, `chapters` JSON, `fetched_at`; cascades with the episode).
+
 All PM tables exist from v1 so the M1/M2 tickets don't each need a migration. Further changes go in
 `migrations.dart` as `Migration(toVersion: n, statements: [...])`; `onUpgrade` runs every migration with
 `oldVersion < toVersion <= newVersion` in a transaction. **Never edit a shipped migration.** Each migration
