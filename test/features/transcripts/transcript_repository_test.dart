@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -157,6 +158,34 @@ void main() {
     );
 
     expect(results.last.valueOrNull, plain);
+  });
+
+  test('a word-by-word copy saved earlier is grouped, offline too', () async {
+    api.result = const Ok(
+      Transcript(
+        format: TranscriptFormat.json,
+        cues: [TranscriptCue(start: Duration.zero, text: 'x')],
+      ),
+    );
+    await load();
+    // As saved by the parser that kept one cue per word.
+    final file = await dir.list().single as File;
+    final json = jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
+    json['refs'] = jsonEncode([null, 'https://feeds.test/1.vtt']);
+    json['cues'] = [
+      for (final (i, word) in ['Coming', 'up,', 'more', 'of', 'news.'].indexed)
+        {'startMs': i * 300, 'endMs': i * 300 + 200, 'text': word},
+    ];
+    file.writeAsStringSync(jsonEncode(json));
+    api.result = const Err(ParseFailure('offline'));
+
+    final results = await load();
+
+    final cue = results.single.valueOrNull!.cues.single;
+    expect(cue.text, 'Coming up, more of news.');
+    expect(cue.end, const Duration(milliseconds: 1400));
+    // Online again it is fetched anew, though not a day old.
+    expect(api.calls, 2);
   });
 
   test('saving for offline fetches once', () async {

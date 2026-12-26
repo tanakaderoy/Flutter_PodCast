@@ -96,8 +96,14 @@ final class FileTranscriptRepository implements TranscriptRepository {
     return kept >= 0 && rank(fetched) > kept;
   }
 
-  static String _refsKey(TranscriptSource source) =>
-      jsonEncode([source.language, for (final r in source.refs) r.url]);
+  /// Raised when parsing changes, so saved copies are fetched again.
+  static const _parserVersion = 2;
+
+  static String _refsKey(TranscriptSource source) => jsonEncode([
+    _parserVersion,
+    source.language,
+    for (final r in source.refs) r.url,
+  ]);
 
   /// FNV-1a: a stable, filesystem-safe name. The file also records the episode
   /// id, so a collision reads as not saved.
@@ -121,12 +127,15 @@ final class FileTranscriptRepository implements TranscriptRepository {
       final json =
           jsonDecode(await file.readAsString()) as Map<String, Object?>;
       if (json['episodeId'] != episodeId) return null;
+      final format = TranscriptFormat.values.byName(json['format']! as String);
+      final cues = [
+        for (final c in json['cues']! as List<Object?>)
+          TranscriptCue.fromJson(c! as Map<String, Object?>),
+      ];
       final transcript = Transcript(
-        format: TranscriptFormat.values.byName(json['format']! as String),
-        cues: [
-          for (final c in json['cues']! as List<Object?>)
-            TranscriptCue.fromJson(c! as Map<String, Object?>),
-        ],
+        format: format,
+        // Copies saved before word-by-word files were grouped.
+        cues: format == TranscriptFormat.json ? groupWordCues(cues) : cues,
         plainText: json['text'] as String?,
         language: json['language'] as String?,
       );
