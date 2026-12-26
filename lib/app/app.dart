@@ -16,6 +16,7 @@ import 'package:pod_cast_app/features/settings/data/settings_providers.dart';
 import 'package:pod_cast_app/features/sync/data/sync_providers.dart';
 import 'package:pod_cast_app/features/sync/domain/sync_repository.dart';
 import 'package:pod_cast_app/features/sync/presentation/account_switch_dialog.dart';
+import 'package:pod_cast_app/features/transcripts/data/transcript_providers.dart';
 
 /// App root: theme (brand or wallpaper colors), router.
 class PodcastApp extends ConsumerStatefulWidget {
@@ -146,6 +147,8 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
     ref.watch(syncRepositoryProvider);
     // Keeps AppHaptics.enabled synced with stored preference.
     ref.watch(appBehaviorSettingsProvider);
+    // Saves the transcripts of downloaded episodes for offline reading.
+    ref.watch(transcriptPrefetchProvider);
     final appearance = ref.watch(appearanceProvider);
     final router = ref.watch(routerProvider);
     final osDisableAnimations = WidgetsBinding

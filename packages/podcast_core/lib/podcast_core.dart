@@ -27,3 +27,4 @@ export 'src/result.dart';
 export 'src/search/episode_search.dart';
 export 'src/transcripts/transcript_client.dart';
 export 'src/transcripts/transcript_parser.dart';
+export 'src/transcripts/word_grouping.dart';

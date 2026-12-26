@@ -54,6 +54,7 @@ dependencies:
   logging: ^1.3.0
   package_info_plus: ^10.2.2
   workmanager: ^0.10.11
+  connectivity_plus: ^7.3.2
   flutter_local_notifications: ^23.2.0
 
 dev_dependencies:

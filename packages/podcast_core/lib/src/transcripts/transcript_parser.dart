@@ -4,6 +4,7 @@ import '../feed/html_text.dart';
 import '../models/transcript.dart';
 import '../result.dart';
 import 'html_depth.dart';
+import 'word_grouping.dart';
 
 /// Parser for Podcasting 2.0 transcript formats (JSON, WebVTT, SRT, HTML, and
 /// plain text).
@@ -72,20 +73,19 @@ final class TranscriptParser {
     }
     final cues = <TranscriptCue>[];
     for (final entry in segments) {
-      if (cues.length >= maxCues) break;
       if (entry is! Map<String, Object?>) continue;
       final rawBody = entry['body'];
       if (rawBody is! String) continue;
-      final body = rawBody.trim();
-      if (body.isEmpty) continue;
+      if (rawBody.trim().isEmpty) continue;
       final start = _secondsToDuration(entry['startTime']);
       if (start == null) continue;
       final rawEnd = _secondsToDuration(entry['endTime']);
       final end = (rawEnd != null && rawEnd >= start) ? rawEnd : null;
       final rawSpeaker = entry['speaker'];
       final speaker = rawSpeaker is String ? _cleanOptional(rawSpeaker) : null;
+      // Untrimmed: a leading space can mark where a word starts.
       cues.add(
-        TranscriptCue(start: start, end: end, text: body, speaker: speaker),
+        TranscriptCue(start: start, end: end, text: rawBody, speaker: speaker),
       );
     }
     if (cues.isEmpty) {
@@ -94,7 +94,10 @@ final class TranscriptParser {
     return Ok(
       Transcript(
         format: TranscriptFormat.json,
-        cues: _stableSortCues(cues),
+        // Grouped first, so the cap counts lines rather than single words.
+        cues: List.unmodifiable(
+          groupWordCues(_stableSortCues(cues)).take(maxCues),
+        ),
         language: _cleanOptional(language),
       ),
     );

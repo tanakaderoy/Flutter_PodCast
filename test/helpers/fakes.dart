@@ -19,6 +19,7 @@ import 'package:pod_cast_app/features/player/domain/progress_store.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 import 'package:pod_cast_app/features/queue/domain/queue_repository.dart';
 import 'package:pod_cast_app/features/sync/domain/sync_repository.dart';
+import 'package:pod_cast_app/features/transcripts/data/network_status.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 /// In-memory [ItunesApi].
@@ -413,6 +414,22 @@ class FakeSyncRepository implements SyncRepository {
 }
 
 /// In-memory [DownloadRepository].
+class FakeNetworkStatus implements NetworkStatus {
+  bool unmetered = true;
+  final _changes = StreamController<void>.broadcast(sync: true);
+
+  @override
+  Future<bool> isUnmetered() async => unmetered;
+
+  @override
+  Stream<void> get changes => _changes.stream;
+
+  void connect({required bool unmetered}) {
+    this.unmetered = unmetered;
+    _changes.add(null);
+  }
+}
+
 class FakeDownloadRepository implements DownloadRepository {
   final rows = <String, DownloadInfo>{};
   final feeds = <String, String>{}; // episodeId -> feedUrl
