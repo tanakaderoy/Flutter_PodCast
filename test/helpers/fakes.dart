@@ -20,6 +20,8 @@ import 'package:pod_cast_app/features/player/domain/playback_engine.dart';
 import 'package:pod_cast_app/features/player/domain/progress_store.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 import 'package:pod_cast_app/features/queue/domain/queue_repository.dart';
+import 'package:pod_cast_app/features/sync/domain/sync_repository.dart';
+import 'package:pod_cast_app/features/transcripts/data/network_status.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 /// In-memory [ItunesApi].
@@ -219,6 +221,10 @@ class FakePlaybackEngine implements PlaybackEngine {
   }
 
   @override
+  Future<void> adoptPosition(String episodeId, Duration position) async =>
+      calls.add('adopt:$episodeId:$position');
+
+  @override
   Future<void> play() async {
     calls.add('play');
     emit(_snapshot.copyWith(playing: true));
@@ -370,7 +376,62 @@ class FakeAuthRepository implements AuthRepository {
   }
 }
 
+/// Scriptable [SyncRepository].
+class FakeSyncRepository implements SyncRepository {
+  FakeSyncRepository([this._status = const SyncStatus(SyncPhase.idle)]);
+
+  SyncStatus _status;
+  final _changes = StreamController<void>.broadcast();
+  Result<void> deleteResult = const Ok(null);
+  int syncs = 0;
+  int deletes = 0;
+  int confirmations = 0;
+
+  set current(SyncStatus value) {
+    _status = value;
+    _changes.add(null);
+  }
+
+  @override
+  Stream<SyncStatus> get status =>
+      currentThen(() => _status, _changes.stream.map((_) => _status));
+
+  @override
+  Future<void> syncNow() async => syncs++;
+
+  @override
+  void scheduleSync() {}
+
+  @override
+  Future<void> confirmAccount() async {
+    confirmations++;
+    current = const SyncStatus(SyncPhase.idle);
+  }
+
+  @override
+  Future<Result<void>> deleteCloudData() async {
+    deletes++;
+    return deleteResult;
+  }
+}
+
 /// In-memory [DownloadRepository].
+class FakeNetworkStatus implements NetworkStatus {
+  bool unmetered = true;
+  final _changes = StreamController<void>.broadcast(sync: true);
+
+  @override
+  Future<bool> isUnmetered() async => unmetered;
+
+  @override
+  Stream<void> get changes => _changes.stream;
+
+  void connect({required bool unmetered}) {
+    this.unmetered = unmetered;
+    _changes.add(null);
+  }
+}
+
 class FakeDownloadRepository implements DownloadRepository {
   final rows = <String, DownloadInfo>{};
   final feeds = <String, String>{}; // episodeId -> feedUrl

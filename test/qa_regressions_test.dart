@@ -7,7 +7,6 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/app_shell.dart';
 import 'package:pod_cast_app/app/router.dart';
-import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/preferences/key_value_store.dart';
 import 'package:pod_cast_app/core/theme/app_theme.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
@@ -17,6 +16,7 @@ import 'package:pod_cast_app/features/account/domain/auth_repository.dart';
 import 'package:pod_cast_app/features/player/presentation/mini_player.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/podcast/presentation/podcast_screen.dart';
+import 'package:pod_cast_app/features/sync/data/sync_providers.dart';
 import 'package:pod_cast_app/l10n/gen/app_localizations.dart';
 import 'package:pod_cast_app/ui/components/episode_row.dart';
 import 'package:pod_cast_app/ui/components/podcast_card.dart';
@@ -140,6 +140,7 @@ void main() {
         overrides: [
           firebaseAvailableProvider.overrideWithValue(true),
           authRepositoryProvider.overrideWithValue(auth),
+          syncRepositoryProvider.overrideWithValue(FakeSyncRepository()),
         ],
       );
       await settle(tester);
@@ -378,7 +379,6 @@ void main() {
     () async {
       final google = _FakeGoogleSignIn();
       final repo = FirebaseAuthRepository(
-        AppPreferences(InMemoryKeyValueStore()),
         auth: _FakeFirebaseAuth(),
         google: google,
       );

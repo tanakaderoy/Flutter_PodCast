@@ -175,9 +175,110 @@
   "@accountSignedIn": {
     "description": "Fallback name for a signed-in user without a display name."
   },
-  "accountSyncNote": "Sync arrives in a later update. Signing out keeps everything on this device.",
+  "accountSyncNote": "Your subscriptions, playback positions and played episodes are backed up and kept in sync. Downloads and Up next stay on this device.",
   "@accountSyncNote": {
     "description": "Account note when signed in."
+  },
+  "accountSyncNow": "Sync now",
+  "@accountSyncNow": {
+    "description": "Button that syncs with the cloud right away."
+  },
+  "syncStatusSyncing": "Syncing…",
+  "@syncStatusSyncing": {
+    "description": "Sync status while a sync is running."
+  },
+  "syncStatusWaiting": "Not synced yet",
+  "@syncStatusWaiting": {
+    "description": "Sync status before the first sync."
+  },
+  "syncStatusOffline": "Offline. Will sync when connected",
+  "@syncStatusOffline": {
+    "description": "Sync status when there is no connection."
+  },
+  "syncStatusFailed": "Sync failed. Will try again",
+  "@syncStatusFailed": {
+    "description": "Sync status after an error other than a missing connection."
+  },
+  "syncStatusJustNow": "Synced just now",
+  "@syncStatusJustNow": {
+    "description": "Sync status less than a minute after a sync."
+  },
+  "syncStatusMinutesAgo": "{count, plural, =1{Synced 1 min ago} other{Synced {count} min ago}}",
+  "@syncStatusMinutesAgo": {
+    "description": "Sync status within an hour of the last sync.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncStatusHoursAgo": "{count, plural, =1{Synced 1 hr ago} other{Synced {count} hr ago}}",
+  "@syncStatusHoursAgo": {
+    "description": "Sync status within a day of the last sync.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncStatusOnDate": "Synced {date}",
+  "@syncStatusOnDate": {
+    "description": "Sync status more than a day after the last sync.",
+    "placeholders": {
+      "date": {
+        "type": "DateTime",
+        "format": "yMMMd"
+      }
+    }
+  },
+  "accountSignOutTitle": "Sign out?",
+  "@accountSignOutTitle": {
+    "description": "Title of the sign-out confirmation."
+  },
+  "accountSignOutMessage": "Syncing stops. Your subscriptions, progress and downloads stay on this device, and your backup stays in your account.",
+  "@accountSignOutMessage": {
+    "description": "Body of the sign-out confirmation."
+  },
+  "accountSwitchTitle": "Combine with this account?",
+  "@accountSwitchTitle": {
+    "description": "Title of the dialog shown when signing in with another account than before."
+  },
+  "accountSwitchMessage": "This device's library was last synced with a different account. If you continue, its subscriptions and progress are combined with this account and backed up there.\n\nCancel signs you out and changes nothing.",
+  "@accountSwitchMessage": {
+    "description": "Body of the account switch dialog."
+  },
+  "accountSwitchMessageWithEmail": "This device's library was last synced with a different account. If you continue, its subscriptions and progress are combined with {email} and backed up there.\n\nCancel signs you out and changes nothing.",
+  "@accountSwitchMessageWithEmail": {
+    "description": "Body of the account switch dialog when the new account's email is known.",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSwitchConfirm": "Combine",
+  "@accountSwitchConfirm": {
+    "description": "Button that combines this device's library with the new account."
+  },
+  "accountDeleteCloud": "Delete cloud data",
+  "@accountDeleteCloud": {
+    "description": "Button that deletes the user's cloud backup."
+  },
+  "accountDeleteCloudTitle": "Delete cloud data?",
+  "@accountDeleteCloudTitle": {
+    "description": "Title of the cloud data deletion confirmation."
+  },
+  "accountDeleteCloudMessage": "This deletes the subscriptions and progress backed up in your account, and signs you out. Everything on this device is kept.\n\nOther devices that stay signed in will back up their own library again.",
+  "@accountDeleteCloudMessage": {
+    "description": "Body of the cloud data deletion confirmation."
+  },
+  "accountDeleteCloudDone": "Cloud data deleted",
+  "@accountDeleteCloudDone": {
+    "description": "Snackbar after deleting the cloud backup."
+  },
+  "accountDeleteCloudFailed": "Couldn't delete all cloud data. Check your connection and try again.",
+  "@accountDeleteCloudFailed": {
+    "description": "Snackbar when deleting the cloud backup failed."
   },
   "accountSignOut": "Sign out",
   "@accountSignOut": {
@@ -1064,7 +1165,7 @@
   "@settingsAccountSignInTitle": {
     "description": "Title of the signed-out account card on Settings."
   },
-  "settingsAccountSignInSubtitle": "Back up subscriptions, progress and queue",
+  "settingsAccountSignInSubtitle": "Back up subscriptions and progress",
   "@settingsAccountSignInSubtitle": {
     "description": "Subtitle of the signed-out account card on Settings."
   },
@@ -1766,6 +1867,87 @@
     "description": "Confirmation dialog body before deleting all downloads of one show.",
     "placeholders": {
       "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chaptersTitle": "Chapters",
+  "@chaptersTitle": {
+    "description": "Title of the chapter list, and shown on Now Playing before the first chapter starts."
+  },
+  "chaptersShowList": "Show chapters",
+  "@chaptersShowList": {
+    "description": "Tooltip of the current chapter title, which opens the chapter list."
+  },
+  "chaptersPrevious": "Previous chapter",
+  "@chaptersPrevious": {
+    "description": "Tooltip of the button that jumps back a chapter."
+  },
+  "chaptersNext": "Next chapter",
+  "@chaptersNext": {
+    "description": "Tooltip of the button that jumps to the next chapter."
+  },
+  "chaptersLoading": "Loading chapters…",
+  "@chaptersLoading": {
+    "description": "Shown on Now Playing while the chapter file downloads."
+  },
+  "chaptersLoadFailed": "Couldn't load chapters",
+  "@chaptersLoadFailed": {
+    "description": "Shown on Now Playing when the chapter file cannot be fetched. Next to a Retry button."
+  },
+  "chapterNumbered": "Chapter {number}",
+  "@chapterNumbered": {
+    "description": "Name of a chapter that has no title.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "transcriptTitle": "Transcript",
+  "@transcriptTitle": {
+    "description": "Title of the transcript screen, and tooltip of the button on Now Playing that opens it."
+  },
+  "transcriptSearchHint": "Search transcript",
+  "@transcriptSearchHint": {
+    "description": "Hint of the search field on the transcript screen."
+  },
+  "transcriptSearchClear": "Clear search",
+  "@transcriptSearchClear": {
+    "description": "Tooltip of the button that empties the transcript search field."
+  },
+  "transcriptSearchPrevious": "Previous match",
+  "@transcriptSearchPrevious": {
+    "description": "Tooltip of the button that jumps to the previous search match in the transcript."
+  },
+  "transcriptSearchNext": "Next match",
+  "@transcriptSearchNext": {
+    "description": "Tooltip of the button that jumps to the next search match in the transcript."
+  },
+  "transcriptBackToCurrent": "Back to current",
+  "@transcriptBackToCurrent": {
+    "description": "Button that resumes scrolling the transcript along with playback."
+  },
+  "transcriptLoading": "Loading transcript…",
+  "@transcriptLoading": {
+    "description": "Shown on the transcript screen while the transcript downloads."
+  },
+  "transcriptLoadFailed": "Couldn't load the transcript",
+  "@transcriptLoadFailed": {
+    "description": "Shown when the transcript cannot be fetched and no copy is saved. Above a Retry button."
+  },
+  "transcriptUnavailable": "No transcript for this episode",
+  "@transcriptUnavailable": {
+    "description": "Shown on the transcript screen when the playing episode has no transcript."
+  },
+  "transcriptMatchCount": "{current}/{total}",
+  "@transcriptMatchCount": {
+    "description": "Position of the current search match among all matches in the transcript.",
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
         "type": "int"
       }
     }

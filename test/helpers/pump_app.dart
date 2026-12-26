@@ -16,6 +16,7 @@ import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/features/queue/data/queue_providers.dart';
+import 'package:pod_cast_app/features/transcripts/data/network_status.dart';
 
 import 'fake_chart_cache.dart';
 import 'fakes.dart';
@@ -40,6 +41,7 @@ Future<ProviderContainer> pumpApp(
   FakeContinueListeningRepository? continueListening,
   FakeInboxRepository? inbox,
   FakeEpisodeNotifier? notifier,
+  FakeNetworkStatus? network,
   Size size = const Size(412, 892),
 }) async {
   tester.view.physicalSize = size;
@@ -91,6 +93,7 @@ Future<ProviderContainer> pumpApp(
       episodeNotifierProvider.overrideWithValue(
         notifier ?? FakeEpisodeNotifier(),
       ),
+      networkStatusProvider.overrideWithValue(network ?? FakeNetworkStatus()),
       ...overrides,
     ],
   );
