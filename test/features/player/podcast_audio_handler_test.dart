@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
@@ -15,6 +16,7 @@ import 'package:pod_cast_app/features/chapters/presentation/chapter_providers.da
 import 'package:pod_cast_app/features/player/data/podcast_audio_handler.dart';
 import 'package:pod_cast_app/features/player/data/sqflite_progress_store.dart';
 import 'package:pod_cast_app/features/player/domain/now_playing.dart';
+import 'package:pod_cast_app/features/player/domain/sleep_timer.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/podcast/data/feed_fetcher.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_mappers.dart';
@@ -41,6 +43,7 @@ class _FakeAudioPlayer implements AudioPlayer {
 
   final calls = <String>[];
   final uris = <Uri>[];
+  final volumes = <double>[];
   Object? setAudioSourceError;
   bool failFileSources = false;
 
@@ -204,7 +207,11 @@ class _FakeAudioPlayer implements AudioPlayer {
   }
 
   @override
-  Future<void> setSkipSilenceEnabled(bool enabled) async {}
+  Future<void> setVolume(double volume) async => volumes.add(volume);
+
+  @override
+  Future<void> setSkipSilenceEnabled(bool enabled) async =>
+      calls.add('skipSilence:$enabled');
 
   @override
   Future<void> dispose() async {
@@ -247,6 +254,60 @@ class _OneEpisodeFeed implements FeedFetcher {
       '</item></channel></rss>',
     ),
   );
+}
+
+/// A handler with a sleep timer and Up next, running on fake time. Nothing
+/// draws or resumes the app: the timer only relies on the handler, as in the
+/// background.
+class _Sleeper {
+  _Sleeper(this.tester);
+
+  final WidgetTester tester;
+  final player = _FakeAudioPlayer();
+  final queue = FakeQueueRepository();
+  final store = FakeProgressStore();
+  var continuous = true;
+
+  /// Added to the clock without running timers, as while the app is frozen.
+  Duration frozen = Duration.zero;
+
+  late final handler = PodcastAudioHandler(
+    progressStore: store,
+    skipForward: () => const Duration(seconds: 30),
+    skipBack: () => const Duration(seconds: 10),
+    clock: () => tester.binding.clock.now().add(frozen),
+    player: player,
+    queue: queue,
+    continuousPlayback: () => continuous,
+  );
+
+  bool get playing => handler.currentSnapshot.playing;
+  String? get episodeId => handler.currentNowPlaying?.episode.id;
+  SleepTimer? timer;
+  double get volume => player.volumes.lastOrNull ?? 1;
+
+  /// Waits for [action]. Awaiting it directly can hang on fake time, where
+  /// only pumping makes progress.
+  Future<void> run(Future<void> action) async {
+    var done = false;
+    unawaited(action.whenComplete(() => done = true));
+    for (var i = 0; i < 20 && !done; i++) {
+      await tester.pump();
+    }
+    expect(done, isTrue);
+    await tester.pump();
+  }
+
+  Future<void> wait(Duration d) async {
+    await tester.pump(d);
+    await tester.pump();
+  }
+
+  Future<void> finishEpisode() async {
+    player.emitCompleted();
+    await tester.pump();
+    await tester.pump();
+  }
 }
 
 void main() {
@@ -331,6 +392,93 @@ void main() {
     expect(player.position, position);
     expect(handler.currentNowPlaying?.episode.id, ep.id);
     expect(handler.currentSnapshot.playing, isTrue);
+  });
+
+  group('speed per show', () {
+    const other = 'https://feeds.test/b.xml';
+    late Map<String, double> speeds;
+
+    setUp(() async {
+      speeds = {feed: 1.5, other: 2};
+      await handler.dispose();
+      player = _FakeAudioPlayer();
+      handler = PodcastAudioHandler(
+        progressStore: store,
+        skipForward: () => const Duration(seconds: 30),
+        skipBack: () => const Duration(seconds: 10),
+        clock: () => now,
+        player: player,
+        speedFor: (feedUrl) async => speeds[feedUrl] ?? 1,
+      );
+    });
+
+    test('each episode plays at the speed of its show', () async {
+      await handler.playEpisode(testEpisode(feed, 1));
+      expect(player.speed, 1.5);
+      await handler.playEpisode(testEpisode(other, 2));
+      expect(player.speed, 2);
+      await handler.playEpisode(testEpisode('https://feeds.test/c.xml', 3));
+      expect(player.speed, 1);
+    });
+
+    test('a restored episode shows its speed before it is loaded', () async {
+      handler.restoreEpisode(testEpisode(feed, 1));
+      await pumpEventQueue();
+      expect(handler.currentSnapshot.speed, 1.5);
+    });
+
+    test(
+      'a failed load goes back to the speed of the episode before',
+      () async {
+        await handler.playEpisode(testEpisode(feed, 1));
+        player.setAudioSourceError = PlayerException(1, 'offline', null);
+        await expectLater(
+          handler.playEpisode(testEpisode(other, 2)),
+          throwsA(isA<PlayerException>()),
+        );
+        await pumpEventQueue();
+        expect(player.speed, 1.5);
+      },
+    );
+
+    test('a speed picked while the episode loads wins', () async {
+      final gate = player.gates['1.mp3'] = Completer<void>();
+      final loading = handler.playEpisode(testEpisode(feed, 1));
+      await pumpEventQueue();
+      await handler.setSpeed(2.5);
+      gate.complete();
+      await loading;
+      expect(player.speed, 2.5);
+    });
+  });
+
+  test('skip silence and volume boost reach the player', () async {
+    final loudness = AndroidLoudnessEnhancer();
+    final player = _FakeAudioPlayer();
+    final handler = PodcastAudioHandler(
+      progressStore: store,
+      skipForward: () => const Duration(seconds: 30),
+      skipBack: () => const Duration(seconds: 10),
+      player: player,
+      loudness: loudness,
+    );
+    addTearDown(handler.dispose);
+
+    expect(handler.supportsAudioEffects, isTrue);
+    await handler.setSkipSilence(true);
+    expect(player.calls, ['skipSilence:true']);
+    await handler.setVolumeBoost(true);
+    expect(loudness.enabled, isTrue);
+    expect(loudness.targetGain, PodcastAudioHandler.volumeBoostGain);
+    await handler.setVolumeBoost(false);
+    expect(loudness.enabled, isFalse);
+  });
+
+  test('without audio effects, turning them on does nothing', () async {
+    expect(handler.supportsAudioEffects, isFalse);
+    await handler.setSkipSilence(true);
+    await handler.setVolumeBoost(true);
+    expect(player.calls, isEmpty);
   });
 
   test('the default speed survives restore, reload, retry and stop', () async {
@@ -1165,6 +1313,194 @@ void main() {
       resolved[ep.id] = '/data/episodes/x.mp3';
       await local.playEpisode(ep, autoplay: false);
       expect(player.uris.single, Uri.file('/data/episodes/x.mp3'));
+    });
+  });
+
+  group('Sleep timer', () {
+    final first = testEpisode(feed, 1);
+    final second = testEpisode(feed, 2);
+
+    void sleepTest(String name, Future<void> Function(_Sleeper s) body) {
+      testWidgets(name, (tester) async {
+        final s = _Sleeper(tester);
+        s.queue.seed([second]);
+        s.handler.sleepTimer.listen((t) => s.timer = t);
+        await s.run(s.handler.playEpisode(first));
+        await tester.pump();
+        await body(s);
+        s.handler.cancelSleepTimer();
+        await tester.pump();
+        unawaited(s.handler.dispose());
+        await tester.pump();
+      });
+    }
+
+    sleepTest('fades out, pauses in the background and restores the volume', (
+      s,
+    ) async {
+      s.tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      addTearDown(
+        () => s.tester.binding
+          ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+          ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+          ..handleAppLifecycleStateChanged(AppLifecycleState.resumed),
+      );
+      s.handler.setSleepTimer(const Duration(minutes: 5));
+      await s.wait(const Duration(minutes: 4, seconds: 50));
+      expect(s.player.volumes, isEmpty);
+      expect(s.playing, isTrue);
+
+      await s.wait(const Duration(seconds: 9));
+      expect(s.playing, isTrue);
+      final faded = [...s.player.volumes];
+      expect(faded.length, greaterThan(80));
+      expect(faded, faded.toList()..sort((a, b) => b.compareTo(a)));
+      expect(faded.last, lessThan(0.25));
+
+      s.player.tick(const Duration(minutes: 12));
+      await s.wait(const Duration(seconds: 1));
+      expect(s.playing, isFalse);
+      expect(s.volume, 1);
+      expect(s.timer, isNull);
+      expect(s.store.states[first.id]?.position, const Duration(minutes: 12));
+    });
+
+    sleepTest('playing again after it ended keeps playing', (s) async {
+      s.handler.setSleepTimer(const Duration(minutes: 5));
+      await s.wait(const Duration(minutes: 5));
+      expect(s.playing, isFalse);
+      await s.run(s.handler.play());
+      await s.wait(const Duration(minutes: 10));
+      expect(s.playing, isTrue);
+    });
+
+    sleepTest('extending or cancelling during the fade restores the volume', (
+      s,
+    ) async {
+      s.handler.setSleepTimer(const Duration(minutes: 5));
+      await s.wait(const Duration(minutes: 4, seconds: 55));
+      expect(s.volume, lessThan(1));
+      s.handler.extendSleepTimer(const Duration(minutes: 5));
+      expect(s.volume, 1);
+      await s.wait(const Duration(minutes: 5));
+      expect(s.playing, isTrue);
+
+      await s.wait(const Duration(seconds: 1));
+      expect(s.volume, lessThan(1));
+      s.handler.cancelSleepTimer();
+      expect(s.volume, 1);
+      await s.wait(const Duration(minutes: 5));
+      expect(s.playing, isTrue);
+    });
+
+    sleepTest('a timed timer runs on through auto-advance', (s) async {
+      s.handler.setSleepTimer(const Duration(minutes: 5));
+      await s.wait(const Duration(minutes: 2));
+      await s.finishEpisode();
+      expect(s.episodeId, second.id);
+      expect(s.playing, isTrue);
+      expect(s.timer?.remaining, const Duration(minutes: 3));
+
+      await s.wait(const Duration(minutes: 3));
+      expect(s.episodeId, second.id);
+      expect(s.playing, isFalse);
+    });
+
+    sleepTest('an episode that ends during the fade is the last', (s) async {
+      s.handler.setSleepTimer(const Duration(minutes: 5));
+      await s.wait(const Duration(minutes: 4, seconds: 55));
+      await s.finishEpisode();
+      expect(s.episodeId, first.id);
+      expect(s.playing, isFalse);
+      expect(s.queue.ids, [second.id]);
+      expect(s.timer, isNull);
+      expect(s.volume, 1);
+    });
+
+    sleepTest('ending while the next episode loads leaves it paused', (
+      s,
+    ) async {
+      final gate = s.player.gates['2.mp3'] = Completer<void>();
+      s.handler.setSleepTimer(const Duration(minutes: 5));
+      await s.finishEpisode();
+      expect(s.episodeId, second.id);
+      expect(s.playing, isTrue);
+      await s.wait(const Duration(minutes: 5));
+      expect(s.playing, isFalse);
+      gate.complete();
+      await s.wait(const Duration(seconds: 1));
+      expect(s.episodeId, second.id);
+      expect(s.playing, isFalse);
+    });
+
+    sleepTest('end of episode stops auto-advance once', (s) async {
+      s.handler.sleepAtEndOfEpisode();
+      await s.wait(const Duration(hours: 1));
+      expect(s.timer, const SleepTimer.endOfEpisode());
+      expect(s.playing, isTrue);
+      await s.finishEpisode();
+      expect(s.episodeId, first.id);
+      expect(s.playing, isFalse);
+      expect(s.queue.ids, [second.id]);
+      expect(s.store.states[first.id]?.played, isTrue);
+      expect(s.timer, isNull);
+
+      s.player._state = ProcessingState.ready;
+      await s.run(s.handler.play());
+      await s.finishEpisode();
+      expect(s.episodeId, second.id);
+    });
+
+    sleepTest('end of episode also ends without continuous playback', (
+      s,
+    ) async {
+      s
+        ..continuous = false
+        ..handler.sleepAtEndOfEpisode();
+      await s.finishEpisode();
+      expect(s.playing, isFalse);
+      expect(s.timer, isNull);
+    });
+
+    sleepTest('a timer that ran out while paused and frozen is dropped', (
+      s,
+    ) async {
+      s.handler.setSleepTimer(const Duration(minutes: 5));
+      await s.run(s.handler.pause());
+      s.frozen = const Duration(hours: 8);
+      await s.run(s.handler.play());
+      await s.wait(const Duration(minutes: 1));
+      expect(s.playing, isTrue);
+      expect(s.timer, isNull);
+      expect(s.volume, 1);
+    });
+
+    sleepTest('playback interrupted by a call does not resume after the end', (
+      s,
+    ) async {
+      s.handler.setSleepTimer(const Duration(minutes: 5));
+      // just_audio pauses and resumes by itself.
+      await s.run(s.player.pause());
+      await s.wait(const Duration(minutes: 6));
+      await s.run(s.player.play());
+      await s.wait(const Duration(seconds: 1));
+      expect(s.playing, isFalse);
+
+      await s.run(s.handler.play());
+      await s.wait(const Duration(seconds: 1));
+      expect(s.playing, isTrue);
+    });
+
+    sleepTest('stopping playback turns it off', (s) async {
+      s.handler.sleepAtEndOfEpisode();
+      await s.wait(const Duration(seconds: 1));
+      expect(s.timer, isNotNull);
+      unawaited(s.handler.stop());
+      await s.wait(const Duration(seconds: 1));
+      expect(s.timer, isNull);
     });
   });
 

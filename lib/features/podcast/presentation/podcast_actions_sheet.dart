@@ -39,7 +39,7 @@ Future<void> togglePodcastSubscription(
 
   try {
     if (subscribed) {
-      unawaited(AppHaptics.lightImpact());
+      unawaited(AppHaptics.destructive());
       final count = await downloads.downloadCountForFeed(feedUrl);
       bool deleteDownloads = false;
       if (count > 0) {
@@ -75,7 +75,7 @@ Future<void> togglePodcastSubscription(
         await downloadManager.removeForPodcast(feedUrl);
       }
     } else {
-      unawaited(AppHaptics.mediumImpact());
+      unawaited(AppHaptics.success());
       await library.subscribe(podcast);
       showAppSnackBar(
         messenger,

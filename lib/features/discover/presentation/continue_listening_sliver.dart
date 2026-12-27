@@ -15,6 +15,7 @@ import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/episode_row.dart';
+import 'package:pod_cast_app/ui/components/haptic_controls.dart';
 import 'package:pod_cast_app/ui/components/section_header.dart';
 
 /// Home's "Continue listening" row. Takes no space when nothing is in
@@ -172,7 +173,7 @@ class _ResumeCard extends ConsumerWidget {
               button: true,
               label: label,
               hint: l10n.episodeRowHint,
-              child: InkWell(
+              child: HapticInkWell(
                 onTap: () => openDetail(
                   context,
                   Routes.episode(item.episodeId, base: Routes.home),

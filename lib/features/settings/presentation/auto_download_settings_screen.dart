@@ -13,6 +13,7 @@ import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/features/settings/presentation/settings_section_card.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
+import 'package:pod_cast_app/ui/components/haptic_controls.dart';
 import 'package:pod_cast_app/ui/components/skeleton.dart';
 import 'package:podcast_core/podcast_core.dart';
 
@@ -48,13 +49,12 @@ class AutoDownloadSettingsScreen extends ConsumerWidget {
                 SettingsSectionCard(
                   compact: compact,
                   children: [
-                    SwitchListTile(
+                    HapticSwitchListTile(
                       secondary: const Icon(Icons.downloading_rounded),
                       title: Text(l10n.autoDownloadDefaultTitle),
                       subtitle: Text(l10n.autoDownloadDefaultSubtitle),
                       value: globalAuto,
                       onChanged: (value) {
-                        unawaited(AppHaptics.selectionClick());
                         unawaited(
                           ref
                               .read(autoDownloadDefaultProvider.notifier)

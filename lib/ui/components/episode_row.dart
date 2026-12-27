@@ -5,6 +5,7 @@ import 'package:pod_cast_app/core/theme/pod_colors.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/core/utils/format_duration.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
+import 'package:pod_cast_app/ui/components/haptic_controls.dart';
 
 /// Playback status shown by the play chip.
 enum EpisodePlayStatus {
@@ -171,7 +172,7 @@ class EpisodeRow extends StatelessWidget {
             ? context.podColors.nowPlayingRow
             : Colors.transparent,
         borderRadius: BorderRadius.circular(Radii.md),
-        child: InkWell(
+        child: HapticInkWell(
           onTap: onTap,
           onLongPress: onLongPress,
           borderRadius: BorderRadius.circular(Radii.md),

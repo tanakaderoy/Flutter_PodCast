@@ -17,6 +17,7 @@ import 'package:pod_cast_app/features/downloads/domain/podcast_download_settings
 import 'package:pod_cast_app/features/downloads/presentation/podcast_download_settings_sheet.dart';
 import 'package:pod_cast_app/features/library/data/library_providers.dart';
 import 'package:pod_cast_app/features/settings/presentation/settings_section_card.dart';
+import 'package:pod_cast_app/ui/components/haptic_controls.dart';
 
 /// Wi-Fi download preference, storage usage, and destructive cleanup actions.
 ///
@@ -169,13 +170,12 @@ class _DownloadsStorageSectionState
           ),
           onTap: () => unawaited(context.push(Routes.autoDownloadSettings)),
         ),
-        SwitchListTile(
+        HapticSwitchListTile(
           secondary: const Icon(Icons.wifi_rounded),
           title: Text(l10n.settingsDownloadWifiOnlyTitle),
           subtitle: Text(l10n.settingsDownloadWifiOnlySubtitle),
           value: wifiOnly,
           onChanged: (value) {
-            unawaited(AppHaptics.selectionClick());
             unawaited(ref.read(downloadWifiOnlyProvider.notifier).set(value));
           },
         ),
@@ -201,13 +201,12 @@ class _DownloadsStorageSectionState
           ),
           onTap: () => unawaited(showKeepLatestPickerSheet(context)),
         ),
-        SwitchListTile(
+        HapticSwitchListTile(
           secondary: const Icon(Icons.auto_delete_outlined),
           title: Text(l10n.settingsAutoDeletePlayedTitle),
           subtitle: Text(l10n.settingsAutoDeletePlayedSubtitle),
           value: autoDeletePlayed,
           onChanged: (value) {
-            unawaited(AppHaptics.selectionClick());
             unawaited(
               ref.read(autoDeletePlayedDownloadsProvider.notifier).set(value),
             );

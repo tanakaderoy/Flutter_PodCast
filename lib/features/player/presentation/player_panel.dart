@@ -21,6 +21,7 @@ import 'package:pod_cast_app/features/player/presentation/now_playing_screen.dar
 import 'package:pod_cast_app/features/player/presentation/playback_error.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
+import 'package:pod_cast_app/features/player/presentation/sleep_timer_button.dart';
 
 /// Key of the player panel surface (tests measure its geometry).
 const playerPanelKey = ValueKey('player-panel');
@@ -444,7 +445,7 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
     final expand = velocity.abs() >= _flingVelocity
         ? velocity < 0
         : _t.value > 0.5;
-    if (expand && _t.value < 1) unawaited(AppHaptics.lightImpact());
+    if (expand && _t.value < 1) unawaited(AppHaptics.tap());
     _animateTo(expand, velocity: -velocity / _travel, fromDrag: true);
   }
 
@@ -870,6 +871,17 @@ class _PlayerPanelHostState extends ConsumerState<PlayerPanelHost>
                         size: artBase,
                         radius: artRadius / artScale,
                       ),
+                    ),
+                  ),
+                ),
+              if (!_expanded && miniOpacity > 0)
+                Positioned.fromRect(
+                  key: const ValueKey('sleep-badge'),
+                  rect: miniArt,
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: miniOpacity,
+                      child: const SleepTimerBadge(),
                     ),
                   ),
                 ),

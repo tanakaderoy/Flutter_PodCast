@@ -9,12 +9,16 @@ import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/domain/playback_engine.dart';
 import 'package:pod_cast_app/features/player/domain/progress_policy.dart';
 import 'package:pod_cast_app/features/player/domain/progress_store.dart';
+import 'package:pod_cast_app/features/player/domain/sleep_timer.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 import 'package:pod_cast_app/features/queue/domain/queue_repository.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 /// Returns a local file for a downloaded episode (#8); foundation: none.
 typedef LocalFileResolver = Future<String?> Function(String episodeId);
+
+/// Returns the playback speed for a show.
+typedef SpeedResolver = Future<double> Function(String feedUrl);
 
 /// An episode paused at a position without its audio in the player.
 typedef _Held = ({NowPlaying now, Duration position, Duration? duration});
@@ -34,15 +38,28 @@ class PodcastAudioHandler extends BaseAudioHandler
     this._skipNextLabel,
     this._localFiles,
     this._queue,
+    this._sendSkipIntervals,
     bool Function()? continuousPlayback,
+    this._speedFor,
     DateTime Function()? clock,
     AudioPlayer? player,
+    this._loudness,
   }) : _store = progressStore,
        _continuousPlayback = continuousPlayback ?? (() => true),
        _clock = clock ?? DateTime.now,
        _player = player ?? AudioPlayer() {
     _subs.add(_player.playbackEventStream.listen(_onEvent, onError: _onError));
-    _subs.add(_player.playingStream.listen((_) => _onEvent(null)));
+    _subs.add(
+      _player.playingStream.listen((_) {
+        _onEvent(null);
+        if (_asleep && _player.playing) {
+          // A call or another app that had paused playback is over, but the
+          // sleep timer ended meanwhile. just_audio may still be firing.
+          _asleep = false;
+          scheduleMicrotask(() => unawaited(_quietly(pause)));
+        }
+      }),
+    );
     _subs.add(_player.speedStream.listen((_) => _onEvent(null)));
     _subs.add(_player.durationStream.listen(_onDuration));
     _subs.add(
@@ -78,6 +95,9 @@ class PodcastAudioHandler extends BaseAudioHandler
   final String Function(int seconds)? _skipForwardLabel;
   final String Function(int seconds)? _skipBackLabel;
   final String? Function()? _skipNextLabel;
+
+  /// Set where the OS keeps its own copy of the skip intervals (iOS).
+  final Future<void> Function()? _sendSkipIntervals;
   final LocalFileResolver? _localFiles;
 
   /// Up next (#7). The database drives the order; this only follows it.
@@ -86,8 +106,19 @@ class PodcastAudioHandler extends BaseAudioHandler
   /// Whether the next queued episode starts when one ends.
   final bool Function() _continuousPlayback;
   List<QueuedEpisode> _queued = const [];
+
+  /// Applied to every episode that is loaded, so that a change of show gets
+  /// the right speed in the background too.
+  final SpeedResolver? _speedFor;
   final DateTime Function() _clock;
   final AudioPlayer _player;
+
+  /// Volume boost, part of [_player]'s pipeline. Null where the platform has
+  /// no audio effects.
+  final AndroidLoudnessEnhancer? _loudness;
+
+  /// How much louder volume boost is, in decibels.
+  static const volumeBoostGain = 8.0;
   final _subs = <StreamSubscription<Object?>>[];
 
   final _snapshots = StreamController<PlayerSnapshot>.broadcast();
@@ -124,6 +155,21 @@ class PodcastAudioHandler extends BaseAudioHandler
   int _pauses = 0;
   int _seeks = 0;
 
+  /// The sleep timer (#11).
+  late final _sleep = SleepCountdown(
+    clock: _clock,
+    onVolume: _setVolume,
+    onElapsed: () => unawaited(_onSleepTimerElapsed()),
+  );
+  double _volume = 1;
+
+  /// The sleep timer ended while playback was paused: only [play] may start it
+  /// again.
+  bool _asleep = false;
+
+  /// Counts speed changes, so that a slow lookup never undoes a newer one.
+  int _speedChanges = 0;
+
   /// The request being loaded; older loads that finish late are ignored.
   int _activeLoad = 0;
   bool _loading = false;
@@ -152,6 +198,9 @@ class PodcastAudioHandler extends BaseAudioHandler
     }
     return _lastPosition;
   }
+
+  bool get _playing =>
+      _sourceLoaded ? _player.playing : _loading && _playWhenLoaded;
 
   Duration? get _duration => _sourceLoaded
       ? _player.duration ?? _current?.episode.duration
@@ -200,6 +249,7 @@ class PodcastAudioHandler extends BaseAudioHandler
     _current = NowPlaying(episode: episode, podcast: podcast);
     _lastPosition = position;
     _heldDuration = duration ?? episode.duration;
+    unawaited(_applySpeed());
     _publishEpisode();
     _publish();
   }
@@ -217,6 +267,7 @@ class PodcastAudioHandler extends BaseAudioHandler
     bool holdOnFailure = false,
     bool Function()? abandon,
   }) async {
+    _checkSleepTimer();
     final request = ++_requests;
     final episode = next.episode;
     final String? local;
@@ -258,6 +309,7 @@ class PodcastAudioHandler extends BaseAudioHandler
     // Playback starts again only once the new source is ready.
     if (_player.playing) unawaited(_quietly(_player.pause));
     _publish();
+    final speed = _applySpeed();
     await saving;
 
     try {
@@ -266,6 +318,7 @@ class PodcastAudioHandler extends BaseAudioHandler
       if (superseding) await _quietly(_player.stop);
       if (request != _activeLoad) return;
       await _setSource(request, local, streamUri, start);
+      await speed;
     } on Object catch (e) {
       if (request != _activeLoad) return;
       _log.warning('Could not load episode audio', e);
@@ -278,6 +331,7 @@ class PodcastAudioHandler extends BaseAudioHandler
         _current = fallback?.now;
         _lastPosition = fallback?.position ?? Duration.zero;
         _heldDuration = fallback?.duration;
+        unawaited(_applySpeed());
         _publishEpisode();
       }
       _publish();
@@ -296,7 +350,7 @@ class PodcastAudioHandler extends BaseAudioHandler
     _updateItemDuration(_player.duration);
     // No publishing before this: a moment of "paused" would drop the service
     // out of the foreground.
-    if (_playWhenLoaded) await play();
+    if (_playWhenLoaded) _start();
     _publish();
   }
 
@@ -344,6 +398,7 @@ class PodcastAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> play() async {
+    _checkSleepTimer();
     if (_loading) {
       _playWhenLoaded = true;
       _publish();
@@ -369,8 +424,14 @@ class PodcastAudioHandler extends BaseAudioHandler
       _lastPosition = Duration.zero;
       unawaited(_quietly(() => _player.seek(Duration.zero)));
     }
+    _start();
+  }
+
+  void _start() {
     _completed = false;
     _lastSave = _clock();
+    _asleep = false;
+    _setVolume(_sleep.volume);
     unawaited(_player.play());
   }
 
@@ -404,6 +465,7 @@ class PodcastAudioHandler extends BaseAudioHandler
     _publish();
     await saving;
     await _player.stop();
+    _sleep.cancel();
     await super.stop();
   }
 
@@ -440,18 +502,108 @@ class PodcastAudioHandler extends BaseAudioHandler
   Future<void> rewind() => seekBy(-_skipBack());
 
   @override
-  void refreshControls() => _onEvent(null);
+  void refreshControls() {
+    final send = _sendSkipIntervals;
+    if (send == null) return _publish();
+    unawaited(_resendSkipControls(send));
+  }
+
+  Future<void> _resendSkipControls(Future<void> Function() send) async {
+    try {
+      await send();
+    } on Object catch (e) {
+      _log.warning('Sending the skip intervals failed', e);
+    }
+    if (_snapshots.isClosed) return;
+    // iOS reads an interval only when its skip command is switched on, so
+    // switch both off and publish them again.
+    const skips = {MediaAction.rewind, MediaAction.fastForward};
+    playbackState.add(
+      playbackState.value.copyWith(
+        controls: [
+          for (final c in playbackState.value.controls)
+            if (!skips.contains(c.action)) c,
+        ],
+      ),
+    );
+    _publish();
+  }
 
   @override
-  Future<void> setSpeed(double speed) => _player.setSpeed(speed);
+  Future<void> setSpeed(double speed) {
+    _speedChanges++;
+    return _player.setSpeed(speed);
+  }
+
+  /// Sets the speed for the show of [_current].
+  Future<void> _applySpeed() async {
+    final resolve = _speedFor;
+    final now = _current;
+    if (resolve == null || now == null) return;
+    final change = ++_speedChanges;
+    await _quietly(() async {
+      final speed = await resolve(now.episode.feedUrl);
+      if (change != _speedChanges || speed == _player.speed) return;
+      await _player.setSpeed(speed);
+    });
+  }
 
   @override
-  Future<void> setSkipSilence(bool enabled) =>
-      _player.setSkipSilenceEnabled(enabled);
+  bool get supportsAudioEffects => _loudness != null;
+
+  @override
+  Future<void> setSkipSilence(bool enabled) async {
+    if (!supportsAudioEffects) return;
+    await _quietly(() => _player.setSkipSilenceEnabled(enabled));
+  }
 
   @override
   Future<void> setVolumeBoost(bool enabled) async {
-    // Needs an AndroidLoudnessEnhancer pipeline; arrives with #10.
+    final loudness = _loudness;
+    if (loudness == null) return;
+    await _quietly(() async {
+      await loudness.setTargetGain(enabled ? volumeBoostGain : 0);
+      await loudness.setEnabled(enabled);
+    });
+  }
+
+  // ---- Sleep timer ----------------------------------------------------------
+
+  @override
+  Stream<SleepTimer?> get sleepTimer =>
+      currentThen(() => _sleep.current, _sleep.changes);
+
+  @override
+  void setSleepTimer(Duration duration) => _sleep.start(duration);
+
+  @override
+  void sleepAtEndOfEpisode() => _sleep.startEndOfEpisode();
+
+  @override
+  void extendSleepTimer(Duration by) => _sleep.extend(by);
+
+  @override
+  void cancelSleepTimer() => _sleep.cancel();
+
+  /// Before playback starts: a timer that ran out while the paused app was
+  /// frozen must not stop it.
+  void _checkSleepTimer() {
+    if (!_playing) _sleep.check();
+  }
+
+  Future<void> _onSleepTimerElapsed() async {
+    if (_playing) {
+      await _quietly(pause);
+    } else {
+      _asleep = true;
+    }
+    _setVolume(_sleep.volume);
+  }
+
+  void _setVolume(double volume) {
+    if (volume == _volume) return;
+    _volume = volume;
+    unawaited(_quietly(() => _player.setVolume(volume)));
   }
 
   @override
@@ -554,8 +706,12 @@ class PodcastAudioHandler extends BaseAudioHandler
     // Finished, so it must not come up again.
     await _dequeue(now.episode.id);
     if (replaced) return;
-    if (requests == _requests && !interrupted() && _continuousPlayback()) {
-      await _advance(requests, abandon: interrupted);
+    if (requests == _requests && !interrupted()) {
+      if (_sleep.stopsWithEpisode) {
+        _sleep.cancel();
+      } else if (_continuousPlayback()) {
+        await _advance(requests, abandon: interrupted);
+      }
     }
     // Something else took over, or the user went back into this episode.
     if (_current != now || !_sourceLoaded || !_completed || _starting > 0) {
@@ -793,7 +949,7 @@ class PodcastAudioHandler extends BaseAudioHandler
   void _publish() {
     if (_snapshots.isClosed) return;
     final live = _sourceLoaded;
-    final playing = live ? _player.playing : _loading && _playWhenLoaded;
+    final playing = _playing;
     final processing = live
         ? switch (_player.processingState) {
             ProcessingState.idle => PlayerProcessing.idle,
@@ -891,6 +1047,7 @@ class PodcastAudioHandler extends BaseAudioHandler
     for (final s in _subs) {
       await s.cancel();
     }
+    await _sleep.dispose();
     await _snapshots.close();
     await _nowPlaying.close();
     await _positions.close();

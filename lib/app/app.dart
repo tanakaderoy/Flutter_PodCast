@@ -12,6 +12,7 @@ import 'package:pod_cast_app/features/inbox/data/feed_refresh_controller.dart';
 import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
+import 'package:pod_cast_app/features/player/presentation/speed_providers.dart';
 import 'package:pod_cast_app/features/settings/data/settings_providers.dart';
 import 'package:pod_cast_app/features/sync/data/sync_providers.dart';
 import 'package:pod_cast_app/features/sync/domain/sync_repository.dart';
@@ -62,7 +63,17 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
     // Applies the default speed at launch and whenever the setting changes.
     ref.listenManual(
       playbackSettingsProvider.select((s) => s.playbackSpeed),
-      (_, speed) => unawaited(ref.read(playbackEngineProvider).setSpeed(speed)),
+      (_, _) => unawaited(ref.read(speedControllerProvider).apply()),
+      fireImmediately: true,
+    );
+    ref.listenManual(
+      playbackSettingsProvider.select((s) => s.skipSilence),
+      (_, on) => unawaited(ref.read(playbackEngineProvider).setSkipSilence(on)),
+      fireImmediately: true,
+    );
+    ref.listenManual(
+      playbackSettingsProvider.select((s) => s.volumeBoost),
+      (_, on) => unawaited(ref.read(playbackEngineProvider).setVolumeBoost(on)),
       fireImmediately: true,
     );
     ref.listenManual(syncStatusProvider.select((s) => s.value?.phase), (
@@ -146,7 +157,7 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
     // Syncs signed-in users' libraries for as long as the app runs.
     ref.watch(syncRepositoryProvider);
     // Keeps AppHaptics.enabled synced with stored preference.
-    ref.watch(appBehaviorSettingsProvider);
+    final behavior = ref.watch(appBehaviorSettingsProvider);
     // Saves the transcripts of downloaded episodes for offline reading.
     ref.watch(transcriptPrefetchProvider);
     final appearance = ref.watch(appearanceProvider);
@@ -190,12 +201,17 @@ class _PodcastAppState extends ConsumerState<PodcastApp>
       // above the router (which would rebuild it).
       builder: (context, child) {
         final media = MediaQuery.of(context);
-        return MediaQuery(
-          data: media.copyWith(
-            disableAnimations:
-                media.disableAnimations || appearance.reduceAnimations,
+        return TooltipTheme(
+          // A long press on a tooltip vibrates unless switched off here.
+          data: TooltipTheme.of(context)
+              .copyWith(enableFeedback: behavior.hapticFeedback),
+          child: MediaQuery(
+            data: media.copyWith(
+              disableAnimations:
+                  media.disableAnimations || appearance.reduceAnimations,
+            ),
+            child: child ?? const SizedBox.shrink(),
           ),
-          child: child ?? const SizedBox.shrink(),
         );
       },
       routerConfig: router,

@@ -96,7 +96,7 @@ class _SwipeActionRowState extends State<SwipeActionRow>
     final past = _side(next).length == 1 && next.abs() >= _threshold;
     if (past != _past) {
       _past = past;
-      if (past) unawaited(AppHaptics.selectionClick());
+      if (past) unawaited(AppHaptics.tick());
     }
   }
 
@@ -115,7 +115,7 @@ class _SwipeActionRowState extends State<SwipeActionRow>
   }
 
   void _invoke(SwipeAction action) {
-    unawaited(AppHaptics.lightImpact());
+    unawaited(AppHaptics.tap());
     _settle(0);
     action.onInvoke();
   }

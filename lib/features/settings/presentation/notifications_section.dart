@@ -63,7 +63,7 @@ class _NotificationsSectionState extends ConsumerState<NotificationsSection> {
     final accessible = MediaQuery.accessibleNavigationOf(context);
     final bottomOffset = AppSnackBarScope.readBottomOffset(context);
     final denied = context.l10n.settingsNotificationsDenied;
-    unawaited(AppHaptics.selectionClick());
+    unawaited(AppHaptics.toggle());
     setState(() => _busy = true);
     var allowed = true;
     if (value) {

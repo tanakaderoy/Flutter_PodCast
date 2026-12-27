@@ -13,6 +13,7 @@ import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
 import 'package:pod_cast_app/features/downloads/presentation/download_button.dart';
+import 'package:pod_cast_app/features/downloads/presentation/user_downloads.dart';
 import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
 import 'package:pod_cast_app/features/inbox/domain/inbox_repository.dart';
 import 'package:pod_cast_app/features/inbox/presentation/played_actions.dart';
@@ -123,6 +124,7 @@ class _InboxEpisodeRowState extends ConsumerState<InboxEpisodeRow>
       final snack = queueSnackbar(context);
       final manager = ref.read(downloadManagerProvider);
       try {
+        ref.read(userDownloadsProvider).started(e.id);
         await manager.download(e);
         snack(l10n.inboxDownloadStarted, onUndo: () => manager.cancel(e.id));
       } on Object catch (error, stack) {

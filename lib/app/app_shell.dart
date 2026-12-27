@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,6 +24,7 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell> {
   void _onSelect(int index) {
+    unawaited(AppHaptics.tick());
     final navigationShell = widget.navigationShell;
     // A destination tap (rail layouts keep the rail usable) collapses the
     // player panel.

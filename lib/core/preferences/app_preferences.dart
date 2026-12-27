@@ -15,7 +15,14 @@ const kSkipForwardOptions = <int>[10, 15, 30, 45, 60];
 /// Bounds and preset chips for default playback speed.
 const kMinPlaybackSpeed = 0.5;
 const kMaxPlaybackSpeed = 3.0;
+const kPlaybackSpeedStep = 0.1;
 const kPlaybackSpeedPresets = <double>[0.8, 1.0, 1.2, 1.5, 1.8, 2.0];
+
+/// [speed] within the supported range, without rounding noise.
+double normalizePlaybackSpeed(double speed) {
+  final clamped = speed.clamp(kMinPlaybackSpeed, kMaxPlaybackSpeed);
+  return (clamped * 100).round() / 100;
+}
 
 /// Typed app settings over a [KeyValueStore].
 final class AppPreferences {
@@ -29,6 +36,8 @@ final class AppPreferences {
   static const _skipForward = 'skip_forward_seconds';
   static const _skipBack = 'skip_back_seconds';
   static const _speed = 'playback_speed';
+  static const _skipSilence = 'skip_silence';
+  static const _volumeBoost = 'volume_boost';
   static const _continuousPlayback = 'continuous_playback';
   static const _downloadWifiOnly = 'download_wifi_only';
   static const _autoDownloadDefault = 'auto_download_default';
@@ -72,6 +81,16 @@ final class AppPreferences {
   double get playbackSpeed => _store.getDouble(_speed) ?? 1.0;
   Future<void> setPlaybackSpeed(double value) =>
       _store.setDouble(_speed, value);
+
+  /// Shorten silent parts (default off; Android only).
+  bool get skipSilence => _store.getBool(_skipSilence) ?? false;
+  Future<void> setSkipSilence(bool value) =>
+      _store.setBool(_skipSilence, value);
+
+  /// Play louder than the source (default off; Android only).
+  bool get volumeBoost => _store.getBool(_volumeBoost) ?? false;
+  Future<void> setVolumeBoost(bool value) =>
+      _store.setBool(_volumeBoost, value);
 
   /// The next episode in Up next starts when one ends (default on).
   bool get continuousPlayback => _store.getBool(_continuousPlayback) ?? true;
@@ -257,12 +276,32 @@ final class PlaybackSettings {
     required this.skipForwardSeconds,
     required this.playbackSpeed,
     this.continuousPlayback = true,
+    this.skipSilence = false,
+    this.volumeBoost = false,
   });
 
   final int skipBackSeconds;
   final int skipForwardSeconds;
   final double playbackSpeed;
   final bool continuousPlayback;
+  final bool skipSilence;
+  final bool volumeBoost;
+
+  PlaybackSettings copyWith({
+    int? skipBackSeconds,
+    int? skipForwardSeconds,
+    double? playbackSpeed,
+    bool? continuousPlayback,
+    bool? skipSilence,
+    bool? volumeBoost,
+  }) => PlaybackSettings(
+    skipBackSeconds: skipBackSeconds ?? this.skipBackSeconds,
+    skipForwardSeconds: skipForwardSeconds ?? this.skipForwardSeconds,
+    playbackSpeed: playbackSpeed ?? this.playbackSpeed,
+    continuousPlayback: continuousPlayback ?? this.continuousPlayback,
+    skipSilence: skipSilence ?? this.skipSilence,
+    volumeBoost: volumeBoost ?? this.volumeBoost,
+  );
 }
 
 final playbackSettingsProvider =
@@ -277,19 +316,26 @@ class PlaybackSettingsController extends Notifier<PlaybackSettings> {
     return PlaybackSettings(
       skipBackSeconds: prefs.skipBackSeconds,
       skipForwardSeconds: prefs.skipForwardSeconds,
-      playbackSpeed: _normalizeSpeed(prefs.playbackSpeed),
+      playbackSpeed: normalizePlaybackSpeed(prefs.playbackSpeed),
       continuousPlayback: prefs.continuousPlayback,
+      skipSilence: prefs.skipSilence,
+      volumeBoost: prefs.volumeBoost,
     );
   }
 
   Future<void> setContinuousPlayback(bool value) async {
     await ref.read(appPreferencesProvider).setContinuousPlayback(value);
-    state = PlaybackSettings(
-      skipBackSeconds: state.skipBackSeconds,
-      skipForwardSeconds: state.skipForwardSeconds,
-      playbackSpeed: state.playbackSpeed,
-      continuousPlayback: value,
-    );
+    state = state.copyWith(continuousPlayback: value);
+  }
+
+  Future<void> setSkipSilence(bool value) async {
+    await ref.read(appPreferencesProvider).setSkipSilence(value);
+    state = state.copyWith(skipSilence: value);
+  }
+
+  Future<void> setVolumeBoost(bool value) async {
+    await ref.read(appPreferencesProvider).setVolumeBoost(value);
+    state = state.copyWith(volumeBoost: value);
   }
 
   Future<void> setSkipBackSeconds(int seconds) async {
@@ -301,12 +347,7 @@ class PlaybackSettingsController extends Notifier<PlaybackSettings> {
       );
     }
     await ref.read(appPreferencesProvider).setSkipBackSeconds(seconds);
-    state = PlaybackSettings(
-      skipBackSeconds: seconds,
-      skipForwardSeconds: state.skipForwardSeconds,
-      playbackSpeed: state.playbackSpeed,
-      continuousPlayback: state.continuousPlayback,
-    );
+    state = state.copyWith(skipBackSeconds: seconds);
   }
 
   Future<void> setSkipForwardSeconds(int seconds) async {
@@ -318,28 +359,13 @@ class PlaybackSettingsController extends Notifier<PlaybackSettings> {
       );
     }
     await ref.read(appPreferencesProvider).setSkipForwardSeconds(seconds);
-    state = PlaybackSettings(
-      skipBackSeconds: state.skipBackSeconds,
-      skipForwardSeconds: seconds,
-      playbackSpeed: state.playbackSpeed,
-      continuousPlayback: state.continuousPlayback,
-    );
+    state = state.copyWith(skipForwardSeconds: seconds);
   }
 
   Future<void> setPlaybackSpeed(double speed) async {
-    final normalized = _normalizeSpeed(speed);
+    final normalized = normalizePlaybackSpeed(speed);
     await ref.read(appPreferencesProvider).setPlaybackSpeed(normalized);
-    state = PlaybackSettings(
-      skipBackSeconds: state.skipBackSeconds,
-      skipForwardSeconds: state.skipForwardSeconds,
-      playbackSpeed: normalized,
-      continuousPlayback: state.continuousPlayback,
-    );
-  }
-
-  static double _normalizeSpeed(double speed) {
-    final clamped = speed.clamp(kMinPlaybackSpeed, kMaxPlaybackSpeed);
-    return (clamped * 100).round() / 100;
+    state = state.copyWith(playbackSpeed: normalized);
   }
 }
 

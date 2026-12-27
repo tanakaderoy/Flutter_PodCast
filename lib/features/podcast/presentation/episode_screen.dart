@@ -158,7 +158,7 @@ class _EpisodeBody extends ConsumerWidget {
                   style: context.text.bodyLarge,
                   maxPosition: loadedDuration ?? e.duration,
                   onTimestamp: (position) {
-                    unawaited(AppHaptics.selectionClick());
+                    unawaited(AppHaptics.tick());
                     unawaited(playAtPosition(context, ref, e.id, position));
                   },
                 ),

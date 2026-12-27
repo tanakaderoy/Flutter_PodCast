@@ -68,7 +68,7 @@ class _NotesText extends ConsumerWidget {
     style: context.text.bodyLarge,
     maxPosition: episode.duration,
     onTimestamp: (position) {
-      unawaited(AppHaptics.selectionClick());
+      unawaited(AppHaptics.tick());
       unawaited(playAtPosition(context, ref, episode.id, position));
     },
   );

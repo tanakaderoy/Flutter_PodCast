@@ -6,6 +6,7 @@ import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/domain/playback_engine.dart';
 import 'package:pod_cast_app/features/player/domain/progress_policy.dart';
 import 'package:pod_cast_app/features/player/domain/progress_store.dart';
+import 'package:pod_cast_app/features/player/domain/sleep_timer.dart';
 import 'package:pod_cast_app/features/podcast/data/podcast_providers.dart';
 import 'package:pod_cast_app/ui/components/episode_row.dart';
 
@@ -31,6 +32,11 @@ final nowPlayingProvider = StreamProvider<NowPlaying?>(
 
 final positionProvider = StreamProvider<Duration>(
   (ref) => ref.watch(playbackEngineProvider).position,
+);
+
+/// The running sleep timer; null when it is off.
+final sleepTimerProvider = StreamProvider<SleepTimer?>(
+  (ref) => ref.watch(playbackEngineProvider).sleepTimer,
 );
 
 /// Playback of the current episode stopped because of an error.

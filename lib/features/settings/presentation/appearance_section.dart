@@ -7,6 +7,7 @@ import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/settings/data/settings_providers.dart';
 import 'package:pod_cast_app/features/settings/presentation/settings_section_card.dart';
+import 'package:pod_cast_app/ui/components/haptic_controls.dart';
 
 /// Theme mode and optional dynamic wallpaper colors.
 class AppearanceSection extends ConsumerWidget {
@@ -27,7 +28,6 @@ class AppearanceSection extends ConsumerWidget {
 
     void setTheme(ThemeMode mode) {
       if (mode == appearance.themeMode) return;
-      unawaited(AppHaptics.selectionClick());
       unawaited(ref.read(appearanceProvider.notifier).setThemeMode(mode));
     }
 
@@ -47,7 +47,7 @@ class AppearanceSection extends ConsumerWidget {
               container: true,
               label: l10n.settingsThemeTitle,
               child: largeText
-                  ? RadioGroup<ThemeMode>(
+                  ? HapticRadioGroup<ThemeMode>(
                       groupValue: appearance.themeMode,
                       onChanged: (mode) {
                         if (mode != null) setTheme(mode);
@@ -79,7 +79,7 @@ class AppearanceSection extends ConsumerWidget {
                       ),
                       child: SizedBox(
                         width: double.infinity,
-                        child: SegmentedButton<ThemeMode>(
+                        child: HapticSegmentedButton<ThemeMode>(
                           segments: [
                             ButtonSegment(
                               value: ThemeMode.system,
@@ -103,13 +103,12 @@ class AppearanceSection extends ConsumerWidget {
           ],
         ),
         if (wallpaperSupported)
-          SwitchListTile(
+          HapticSwitchListTile(
             secondary: const Icon(Icons.palette_outlined),
             title: Text(l10n.settingsWallpaperColorsTitle),
             subtitle: Text(l10n.settingsWallpaperColorsSubtitle),
             value: appearance.useWallpaperColors,
             onChanged: (value) {
-              unawaited(AppHaptics.selectionClick());
               unawaited(
                 ref
                     .read(appearanceProvider.notifier)

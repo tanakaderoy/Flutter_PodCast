@@ -362,7 +362,7 @@ domain/playback_engine.dart        abstract interface class PlaybackEngine      
 domain/now_playing.dart            NowPlaying { Episode episode; Podcast? podcast; }  PlayerSnapshot { playing, processing, position, buffered, duration, speed }
 data/podcast_audio_handler.dart    class PodcastAudioHandler extends BaseAudioHandler with SeekHandler implements PlaybackEngine
 data/progress_store.dart           abstract interface class ProgressStore { load(id); save(EpisodeState) }  (impl over episode_state table)
-presentation/player_controller.dart     PlayerController (Notifier) - play(episodeId), toggle, seekBy, speed, sleep timer (#11)
+presentation/player_controller.dart     PlayerController (Notifier) - play(episodeId), toggle, seekBy, speed
 presentation/mini_player.dart           MiniPlayer (shown by AppShell when nowPlaying != null)
 presentation/now_playing_screen.dart    full player
 ```
@@ -375,9 +375,10 @@ abstract interface class PlaybackEngine {
   Future<void> playEpisode(Episode e, {Podcast? podcast, Duration? startAt, bool autoplay = true});
   Future<void> play(); Future<void> pause(); Future<void> stop();
   Future<void> seek(Duration to); Future<void> seekBy(Duration delta);
-  Future<void> setSpeed(double speed);             // #10
-  Future<void> setSkipSilence(bool enabled);       // #10 (Android only; no-op on iOS)
-  Future<void> setVolumeBoost(bool enabled);       // #10 (AndroidLoudnessEnhancer; added in #10)
+  Future<void> setSpeed(double speed);
+  bool get supportsAudioEffects;                   // Android only; the UI hides the two controls elsewhere
+  Future<void> setSkipSilence(bool enabled);
+  Future<void> setVolumeBoost(bool enabled);       // AndroidLoudnessEnhancer
 }
 ```
 
@@ -386,9 +387,10 @@ audio_service `PlaybackState` (controls: rewind, play/pause, fastForward; `syste
 seekBackward}`; `androidCompactActionIndices: [0, 1, 2]`) and sets `mediaItem` from the `Episode`
 (`MediaItem(id: episode.id, title, album: podcast title, artist: author, artUri, duration, extras: {'feedUrl': ...})`).
 `fastForward`/`rewind` use skip intervals from preferences (default +30 s / -10 s; configurable in Settings).
-A changed interval applies to the next skip and, on Android, to the control labels at once. `AudioServiceConfig`'s
-`fastForwardInterval`/`rewindInterval` are read only at startup, so the numbers on the iOS lock screen stay as they
-were until the app restarts.
+A changed interval applies to the next skip and to the system controls at once. The iOS lock screen has its own copy of
+`AudioServiceConfig`'s `fastForwardInterval`/`rewindInterval` and reads it only when a skip command is switched on, so
+on a change the handler sends the intervals again (`sendSkipIntervals`, through `audio_service_platform_interface`)
+and publishes its controls once without the two skips.
 The source is `AudioSource.uri(Uri.parse(audioUrl))` or `AudioSource.file(path)` when a completed download exists
 (#8: `PlaybackEngine.playEpisode` asks a `LocalFileResolver` injected into the handler; foundation passes a resolver
 that returns null).
@@ -438,9 +440,13 @@ final handler = await AudioService.init(
   loaded episode is dropped so it cannot replay. A pause, seek or new choice that arrives as an episode ends wins over
   auto-advance. Rationale: works while the UI is detached (the Dart isolate stays
   alive with the foreground service).
-- Sleep timer: `SleepTimerController` (Notifier, app-lifetime) holds a `Timer`/"end of episode" mode and calls
-  `engine.pause()` with a short volume fade; lives in `features/player`.
-- Speed: per-app default in preferences, optional per-podcast override (#10 adds `podcast_settings` via migration v2).
+- Sleep timer: `SleepCountdown` (`domain/sleep_timer.dart`) runs inside the handler, so it works in the background. It
+  counts wall-clock time, also while paused, fades the volume over the last 10 s, then the handler pauses and restores
+  the volume. "End of episode" stops auto-advance once; so does an episode that ends during the fade. A timer that ran
+  out while the paused app was frozen is dropped at the next `play()`. The timer is not stored.
+- Speed: per-app default in preferences, optional per-podcast override in `podcast_speeds` (schema v7). The handler
+  resolves the speed of the show each time it loads or restores an episode, before playing, so auto-advance gets it
+  right in the background. `SpeedController` applies changes made in the UI. Skip silence and volume boost are global.
 
 ### 8.5 Android service config
 
@@ -726,8 +732,8 @@ Dependabot: add `directory: /packages/podcast_core` for `pub`.
 | #7 Up Next | `features/queue`: `QueueRepository` on `queue_entries`; inject `nextInQueue` into handler. |
 | #8 Downloads | `features/downloads`: add `background_downloader`; implement `LocalFileResolver`. |
 | #9 Inbox + background refresh | `features/inbox`: `episodes.inbox_state/first_seen_at`; add `workmanager`; Inbox branch exists as placeholder. |
-| #10 Speed / skip silence / boost | `PlaybackEngine.setSpeed/setSkipSilence/setVolumeBoost`; migration v2 `podcast_settings`. |
-| #11 Sleep timer | `SleepTimerController` in `features/player`. |
+| #10 Speed / skip silence / boost | `PlaybackEngine.setSpeed/setSkipSilence/setVolumeBoost`; `podcast_speeds` table (schema v7). |
+| #11 Sleep timer | `SleepCountdown` inside the audio handler; button and sheet in `features/player`. |
 | #12 Settings | `features/settings` + `AppPreferences`; `/settings` route exists (Account + About). |
 | #13 Auto-download/cleanup | Runs as part of the #9 refresh (in the app isolate) + `downloads` table. |
 | #14 OPML | `podcast_core/src/opml` (pure Dart, local tests) + `file_picker` ^13.6.3 / `share_plus` ^13.3.1 in that PR. |

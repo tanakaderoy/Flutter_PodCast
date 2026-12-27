@@ -6,6 +6,7 @@ import 'package:pod_cast_app/core/l10n/l10n.dart';
 import 'package:pod_cast_app/core/preferences/app_preferences.dart';
 import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/settings/presentation/settings_section_card.dart';
+import 'package:pod_cast_app/ui/components/haptic_controls.dart';
 
 /// Motion and haptic feedback preferences.
 class AccessibilitySection extends ConsumerWidget {
@@ -23,13 +24,12 @@ class AccessibilitySection extends ConsumerWidget {
       title: l10n.settingsSectionAccessibility,
       compact: compact,
       children: [
-        SwitchListTile(
+        HapticSwitchListTile(
           secondary: const Icon(Icons.motion_photos_off_outlined),
           title: Text(l10n.settingsReduceAnimationsTitle),
           subtitle: Text(l10n.settingsReduceAnimationsSubtitle),
           value: appearance.reduceAnimations,
           onChanged: (value) {
-            unawaited(AppHaptics.selectionClick());
             unawaited(
               ref.read(appearanceProvider.notifier).setReduceAnimations(value),
             );
@@ -44,7 +44,8 @@ class AccessibilitySection extends ConsumerWidget {
             await ref
                 .read(appBehaviorSettingsProvider.notifier)
                 .setHapticFeedback(value);
-            if (value) unawaited(AppHaptics.selectionClick());
+            // Not a HapticSwitchListTile: feedback only once it is back on.
+            if (value) unawaited(AppHaptics.toggle());
           },
         ),
       ],

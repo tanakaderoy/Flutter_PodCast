@@ -23,7 +23,9 @@ import 'package:pod_cast_app/features/player/presentation/play_pause_button.dart
 import 'package:pod_cast_app/features/player/presentation/playback_error.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
-import 'package:pod_cast_app/features/player/presentation/skip_icon.dart';
+import 'package:pod_cast_app/features/player/presentation/skip_button.dart';
+import 'package:pod_cast_app/features/player/presentation/sleep_timer_button.dart';
+import 'package:pod_cast_app/features/player/presentation/speed_button.dart';
 import 'package:pod_cast_app/features/podcast/presentation/share_button.dart';
 import 'package:pod_cast_app/features/queue/presentation/queue_button.dart';
 import 'package:pod_cast_app/features/transcripts/presentation/transcript_button.dart';
@@ -456,7 +458,7 @@ class _PortraitBody extends StatelessWidget {
             gap: Space.xl,
           ),
           const SizedBox(height: Space.md),
-          const UpNextButton(),
+          const _SecondaryRow(),
           SizedBox(
             width: double.infinity,
             child: _BlockPanelDrag(
@@ -526,7 +528,7 @@ class _LandscapeBody extends StatelessWidget {
                   ),
                   if (barBelow) const ChapterBar(),
                   SizedBox(height: veryShort ? 0 : Space.sm),
-                  const UpNextButton(),
+                  const _SecondaryRow(),
                   SizedBox(
                     width: double.infinity,
                     child: _BlockPanelDrag(
@@ -646,12 +648,8 @@ class _TabletopBodyState extends ConsumerState<_TabletopBody> {
                   ),
                 ),
                 const SizedBox(height: Space.md),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: Space.sm,
+                _SecondaryRow(
                   children: [
-                    const UpNextButton(),
                     if (hasTranscript)
                       IconButton(
                         tooltip: context.l10n.transcriptTitle,
@@ -721,6 +719,37 @@ class _TabletopBodyState extends ConsumerState<_TabletopBody> {
   }
 }
 
+/// Speed, sleep timer, Up next and what else [children] adds, below the transport controls.
+class _SecondaryRow extends StatelessWidget {
+  const _SecondaryRow({this.children = const []});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => FilledButtonTheme(
+    // Narrower than usual, so the three buttons share a line on most phones.
+    data: FilledButtonThemeData(
+      style: (FilledButtonTheme.of(context).style ?? const ButtonStyle())
+          .copyWith(
+            padding: const WidgetStatePropertyAll(
+              EdgeInsets.symmetric(horizontal: Space.md),
+            ),
+          ),
+    ),
+    child: Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: Space.sm,
+      children: [
+        const SpeedButton(),
+        const SleepTimerButton(),
+        const UpNextButton(),
+        ...children,
+      ],
+    ),
+  );
+}
+
 class _TransportRow extends StatelessWidget {
   const _TransportRow({
     required this.playback,
@@ -740,40 +769,24 @@ class _TransportRow extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
       children: [
-        IconButton(
-          tooltip: context.l10n.playerSkipBackTooltip(playback.skipBackSeconds),
+        SkipButton(
+          forward: false,
+          seconds: playback.skipBackSeconds,
           iconSize: 32,
-          icon: skipIcon(
-            forward: false,
-            seconds: playback.skipBackSeconds,
-            size: 32,
+          onSkip: () => unawaited(
+            controller.seekBy(Duration(seconds: -playback.skipBackSeconds)),
           ),
-          onPressed: () {
-            unawaited(AppHaptics.selectionClick());
-            unawaited(
-              controller.seekBy(Duration(seconds: -playback.skipBackSeconds)),
-            );
-          },
         ),
         SizedBox(width: gap),
         PlayPauseButton(size: playSize, large: true),
         SizedBox(width: gap),
-        IconButton(
-          tooltip: context.l10n.playerSkipForwardTooltip(
-            playback.skipForwardSeconds,
-          ),
+        SkipButton(
+          forward: true,
+          seconds: playback.skipForwardSeconds,
           iconSize: 32,
-          icon: skipIcon(
-            forward: true,
-            seconds: playback.skipForwardSeconds,
-            size: 32,
+          onSkip: () => unawaited(
+            controller.seekBy(Duration(seconds: playback.skipForwardSeconds)),
           ),
-          onPressed: () {
-            unawaited(AppHaptics.selectionClick());
-            unawaited(
-              controller.seekBy(Duration(seconds: playback.skipForwardSeconds)),
-            );
-          },
         ),
       ],
     );
@@ -923,7 +936,7 @@ class _ScrubberState extends ConsumerState<_Scrubber> {
                     onChangeStart: totalMs <= 0
                         ? null
                         : (v) {
-                            unawaited(AppHaptics.selectionClick());
+                            unawaited(AppHaptics.tick());
                             _dragChapter = chapters?.chapterAt(
                               Duration(milliseconds: v.round()),
                               tocOnly: true,
@@ -939,7 +952,7 @@ class _ScrubberState extends ConsumerState<_Scrubber> {
                             );
                             if (chapter != _dragChapter) {
                               _dragChapter = chapter;
-                              unawaited(AppHaptics.selectionClick());
+                              unawaited(AppHaptics.tick());
                             }
                             setState(() => _dragValue = v);
                           },

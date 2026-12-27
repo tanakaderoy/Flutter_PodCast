@@ -10,6 +10,7 @@ import 'package:pod_cast_app/core/theme/tokens.dart';
 import 'package:pod_cast_app/features/downloads/data/download_providers.dart';
 import 'package:pod_cast_app/features/downloads/domain/download_models.dart';
 import 'package:pod_cast_app/features/downloads/presentation/download_messages.dart';
+import 'package:pod_cast_app/features/downloads/presentation/user_downloads.dart';
 import 'package:podcast_core/podcast_core.dart';
 
 final _log = Logger('DownloadButton');
@@ -40,7 +41,10 @@ Future<void> confirmDeleteDownload(
       ],
     ),
   );
-  if (ok ?? false) await _run(() => manager.remove(episodeId));
+  if (ok ?? false) {
+    unawaited(AppHaptics.destructive());
+    await _run(() => manager.remove(episodeId));
+  }
 }
 
 Future<void> _run(Future<void> Function() action) async {
@@ -49,6 +53,15 @@ Future<void> _run(Future<void> Function() action) async {
   } on Object catch (e, s) {
     _log.warning('Download command failed', e, s);
   }
+}
+
+/// Whether the user can see [context]'s widget right now: no haptic for
+/// hidden tabs, covered pages or a backgrounded app.
+bool _onScreen(BuildContext context) {
+  final lifecycle = WidgetsBinding.instance.lifecycleState;
+  return (lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
+      TickerMode.valuesOf(context).enabled &&
+      (ModalRoute.of(context)?.isCurrent ?? true);
 }
 
 /// Download control of one episode: download, progress with cancel, resume,
@@ -77,13 +90,30 @@ class DownloadButton extends ConsumerWidget {
     final fraction = info?.fraction;
     final percent = fraction == null ? null : (fraction * 100).round();
 
-    void download() => unawaited(
-      _run(() async {
-        await onBeforeDownload?.call();
-        await manager.download(episode);
-      }),
-    );
-    void cancel() => unawaited(_run(() => manager.cancel(episode.id)));
+    ref.listen(downloadInfoProvider(episode.id), (previous, next) {
+      if (previous?.status != DownloadStatus.complete &&
+          (next?.isComplete ?? false) &&
+          _onScreen(context) &&
+          ref.read(userDownloadsProvider).takeRecent(episode.id)) {
+        unawaited(AppHaptics.success());
+      }
+    });
+
+    void download() {
+      unawaited(AppHaptics.tap());
+      unawaited(
+        _run(() async {
+          await onBeforeDownload?.call();
+          ref.read(userDownloadsProvider).started(episode.id);
+          await manager.download(episode);
+        }),
+      );
+    }
+
+    void cancel() {
+      unawaited(AppHaptics.tap());
+      unawaited(_run(() => manager.cancel(episode.id)));
+    }
 
     final Widget icon;
     final String label;

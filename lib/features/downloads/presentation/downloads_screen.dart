@@ -15,6 +15,7 @@ import 'package:pod_cast_app/features/player/presentation/play_actions.dart';
 import 'package:pod_cast_app/features/queue/presentation/queue_button.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
+import 'package:pod_cast_app/ui/components/haptic_controls.dart';
 
 /// Downloaded and in-flight episodes, storage used, and the Wi-Fi switch.
 class DownloadsScreen extends ConsumerWidget {
@@ -56,7 +57,7 @@ class _WifiSwitch extends ConsumerWidget {
   const _WifiSwitch();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => SwitchListTile(
+  Widget build(BuildContext context, WidgetRef ref) => HapticSwitchListTile(
     value: ref.watch(downloadWifiOnlyProvider),
     onChanged: (v) =>
         unawaited(ref.read(downloadWifiOnlyProvider.notifier).set(v)),

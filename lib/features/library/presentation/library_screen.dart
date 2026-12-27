@@ -31,6 +31,7 @@ import 'package:pod_cast_app/features/queue/presentation/queue_screen.dart';
 import 'package:pod_cast_app/ui/components/artwork_image.dart';
 import 'package:pod_cast_app/ui/components/empty_state.dart';
 import 'package:pod_cast_app/ui/components/episode_row.dart';
+import 'package:pod_cast_app/ui/components/haptic_controls.dart';
 import 'package:pod_cast_app/ui/components/podcast_card.dart';
 import 'package:pod_cast_app/ui/components/swipe_action_row.dart';
 
@@ -223,7 +224,6 @@ class _ShowsTab extends ConsumerWidget {
     final accessible = MediaQuery.accessibleNavigationOf(context);
     final bottomOffset = AppSnackBarScope.readBottomOffset(context);
     final l10n = context.l10n;
-    unawaited(AppHaptics.lightImpact());
     final summary = await ref.read(feedRefreshProvider.notifier).refresh();
     if (summary.newEpisodes.isEmpty) return;
     showAppSnackBar(
@@ -238,7 +238,7 @@ class _ShowsTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final shows = ref.watch(libraryShowsProvider);
     final unplayed = ref.watch(unplayedCountsProvider).value ?? const {};
-    return RefreshIndicator(
+    return HapticRefreshIndicator(
       onRefresh: () => _pull(context, ref),
       child: AsyncValueView(
         value: shows,
