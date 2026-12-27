@@ -1241,6 +1241,56 @@
       }
     }
   },
+  "sleepTimerTitle": "Sleep timer",
+  "@sleepTimerTitle": {
+    "description": "Title of the sleep timer sheet."
+  },
+  "sleepTimerButton": "Sleep",
+  "@sleepTimerButton": {
+    "description": "Sleep timer button on Now Playing while no timer runs. Keep it short."
+  },
+  "sleepTimerButtonEnd": "End",
+  "@sleepTimerButtonEnd": {
+    "description": "Sleep timer button on Now Playing while playback will stop at the end of the episode. Keep it short."
+  },
+  "sleepTimerRemainingLabel": "Sleep timer, {time} left",
+  "@sleepTimerRemainingLabel": {
+    "description": "Screen reader label of the sleep timer button while a timer runs. {time} is a duration such as 14 min.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "sleepTimerEndOfEpisodeLabel": "Sleep timer, end of episode",
+  "@sleepTimerEndOfEpisodeLabel": {
+    "description": "Screen reader label of the sleep timer button while playback will stop at the end of the episode."
+  },
+  "sleepTimerOff": "Off",
+  "@sleepTimerOff": {
+    "description": "Large text in the sleep timer sheet while no timer runs."
+  },
+  "sleepTimerEndOfEpisode": "End of episode",
+  "@sleepTimerEndOfEpisode": {
+    "description": "Sleep timer option: stop when the current episode ends."
+  },
+  "sleepTimerCustom": "Custom",
+  "@sleepTimerCustom": {
+    "description": "Label of the slider that sets the sleep timer to any length."
+  },
+  "sleepTimerExtend": "Extend {minutes} min",
+  "@sleepTimerExtend": {
+    "description": "Button that adds minutes to the running sleep timer.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "sleepTimerTurnOff": "Turn off",
+  "@sleepTimerTurnOff": {
+    "description": "Button that cancels the running sleep timer."
+  },
   "speedScopeShow": "This show",
   "@speedScopeShow": {
     "description": "Speed sheet option: the chosen speed is only for this show."

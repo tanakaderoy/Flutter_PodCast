@@ -24,6 +24,7 @@ import 'package:pod_cast_app/features/player/presentation/playback_error.dart';
 import 'package:pod_cast_app/features/player/presentation/player_panel_controller.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/player/presentation/skip_button.dart';
+import 'package:pod_cast_app/features/player/presentation/sleep_timer_button.dart';
 import 'package:pod_cast_app/features/player/presentation/speed_button.dart';
 import 'package:pod_cast_app/features/podcast/presentation/share_button.dart';
 import 'package:pod_cast_app/features/queue/presentation/queue_button.dart';
@@ -718,18 +719,34 @@ class _TabletopBodyState extends ConsumerState<_TabletopBody> {
   }
 }
 
-/// Speed, Up next and what else [children] adds, below the transport controls.
+/// Speed, sleep timer, Up next and what else [children] adds, below the transport controls.
 class _SecondaryRow extends StatelessWidget {
   const _SecondaryRow({this.children = const []});
 
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    alignment: WrapAlignment.center,
-    crossAxisAlignment: WrapCrossAlignment.center,
-    spacing: Space.sm,
-    children: [const SpeedButton(), const UpNextButton(), ...children],
+  Widget build(BuildContext context) => FilledButtonTheme(
+    // Narrower than usual, so the three buttons share a line on most phones.
+    data: FilledButtonThemeData(
+      style: (FilledButtonTheme.of(context).style ?? const ButtonStyle())
+          .copyWith(
+            padding: const WidgetStatePropertyAll(
+              EdgeInsets.symmetric(horizontal: Space.md),
+            ),
+          ),
+    ),
+    child: Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: Space.sm,
+      children: [
+        const SpeedButton(),
+        const SleepTimerButton(),
+        const UpNextButton(),
+        ...children,
+      ],
+    ),
   );
 }
 

@@ -19,6 +19,7 @@ import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/domain/playback_engine.dart';
 import 'package:pod_cast_app/features/player/domain/playback_speed.dart';
 import 'package:pod_cast_app/features/player/domain/progress_store.dart';
+import 'package:pod_cast_app/features/player/domain/sleep_timer.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 import 'package:pod_cast_app/features/queue/domain/queue_repository.dart';
 import 'package:pod_cast_app/features/sync/domain/sync_repository.dart';
@@ -291,6 +292,32 @@ class FakePlaybackEngine implements PlaybackEngine {
 
   @override
   Future<void> setVolumeBoost(bool enabled) async => volumeBoost = enabled;
+
+  final _sleepTimers = StreamController<SleepTimer?>.broadcast();
+  SleepTimer? currentSleepTimer;
+
+  void emitSleepTimer(SleepTimer? timer) {
+    currentSleepTimer = timer;
+    _sleepTimers.add(timer);
+  }
+
+  @override
+  Stream<SleepTimer?> get sleepTimer =>
+      currentThen(() => currentSleepTimer, _sleepTimers.stream);
+
+  @override
+  void setSleepTimer(Duration duration) =>
+      emitSleepTimer(SleepTimer(remaining: duration, total: duration));
+
+  @override
+  void sleepAtEndOfEpisode() => emitSleepTimer(const SleepTimer.endOfEpisode());
+
+  @override
+  void extendSleepTimer(Duration by) =>
+      setSleepTimer(currentSleepTimer!.remaining! + by);
+
+  @override
+  void cancelSleepTimer() => emitSleepTimer(null);
 }
 
 /// In-memory [ShowSpeedStore].
