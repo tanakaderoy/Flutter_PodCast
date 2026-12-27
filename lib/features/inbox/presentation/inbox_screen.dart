@@ -114,6 +114,10 @@ class _InboxBodyState extends ConsumerState<_InboxBody>
   /// Whether any list has arrived, so a later load is a change of filter.
   bool _hadData = false;
 
+  /// The rows on screen, kept while a newly picked filter runs its first
+  /// query. Never stands in for a result: see `stale` in [build].
+  List<InboxItem> _shown = const [];
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -193,7 +197,11 @@ class _InboxBodyState extends ConsumerState<_InboxBody>
     final refresh = ref.watch(feedRefreshProvider);
     final limit = ref.watch(inboxLimitProvider);
     final now = ref.watch(clockProvider)();
-    final items = inbox.value ?? const <InboxItem>[];
+    // The previous filter's rows, until this one answers. An empty result
+    // or a failure is its own, and replaces them.
+    final stale = !inbox.hasValue && !inbox.hasError && _shown.isNotEmpty;
+    final items = inbox.value ?? (stale ? _shown : const <InboxItem>[]);
+    _shown = items;
     _hadData = _hadData || inbox.hasValue;
 
     void retry() => unawaited(ref.read(feedRefreshProvider.notifier).refresh());
@@ -217,11 +225,15 @@ class _InboxBodyState extends ConsumerState<_InboxBody>
           ),
         ),
       ];
-    } else if (!inbox.hasValue && _hadData && subscriptions.hasValue) {
-      // A new filter's first query: keep the chips, with no skeleton flash.
+    } else if (!stale &&
+        !inbox.hasValue &&
+        _hadData &&
+        subscriptions.hasValue) {
+      // A new filter's first query with no rows to keep: just the chips,
+      // with no skeleton flash.
       showHeader = true;
       buildBodySlivers = (inset) => const [];
-    } else if (!inbox.hasValue || !subscriptions.hasValue) {
+    } else if ((!inbox.hasValue && !stale) || !subscriptions.hasValue) {
       _sawSkeleton = true;
       buildBodySlivers = (inset) => [
         SliverPadding(
@@ -323,7 +335,10 @@ class _InboxBodyState extends ConsumerState<_InboxBody>
                       itemBuilder: (context, i) {
                         final item = sectionItems[i];
                         final globalIndex = sectionStart + i;
-                        if (globalIndex == items.length - 1 &&
+                        // Kept rows say nothing about where the new
+                        // filter's list ends.
+                        if (!stale &&
+                            globalIndex == items.length - 1 &&
                             items.length == limit) {
                           WidgetsBinding.instance.addPostFrameCallback((_) {
                             if (context.mounted &&
