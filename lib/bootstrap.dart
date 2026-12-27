@@ -7,6 +7,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pod_cast_app/app/app.dart';
@@ -30,6 +31,8 @@ import 'package:pod_cast_app/features/inbox/data/inbox_providers.dart';
 import 'package:pod_cast_app/features/player/data/podcast_audio_handler.dart';
 import 'package:pod_cast_app/features/player/data/skip_intervals.dart';
 import 'package:pod_cast_app/features/player/data/sqflite_progress_store.dart';
+import 'package:pod_cast_app/features/player/data/sqflite_show_speed_store.dart';
+import 'package:pod_cast_app/features/player/domain/playback_speed.dart';
 import 'package:pod_cast_app/features/player/domain/progress_store.dart';
 import 'package:pod_cast_app/features/player/presentation/player_providers.dart';
 import 'package:pod_cast_app/features/queue/data/queue_providers.dart';
@@ -69,6 +72,10 @@ Future<void> bootstrap() async {
     queue,
     appPrefs,
     downloads,
+    PlaybackSpeeds(
+      defaultSpeed: () => appPrefs.playbackSpeed,
+      shows: SqfliteShowSpeedStore(db, bus),
+    ),
   );
   downloads.onBeforeFileRemoval = (id) => leaveDownloadedFile(engine, id);
   unawaited(_startDownloads(downloads));
@@ -120,21 +127,34 @@ Future<PodcastAudioHandler> _initAudio(
   QueueRepository queue,
   AppPreferences prefs,
   DownloadManager downloads,
+  PlaybackSpeeds speeds,
 ) async {
-  PodcastAudioHandler create() => PodcastAudioHandler(
-    progressStore: store,
-    localFiles: downloads.localFile,
-    queue: queue,
-    sendSkipIntervals: defaultTargetPlatform == TargetPlatform.iOS
-        ? () => sendSkipIntervals(prefs)
-        : null,
-    continuousPlayback: () => prefs.continuousPlayback,
-    skipNextLabel: () => deviceL10n().playerNextEpisode,
-    skipForward: () => Duration(seconds: prefs.skipForwardSeconds),
-    skipBack: () => Duration(seconds: prefs.skipBackSeconds),
-    skipForwardLabel: (s) => deviceL10n().playerSkipForwardTooltip(s),
-    skipBackLabel: (s) => deviceL10n().playerSkipBackTooltip(s),
-  );
+  PodcastAudioHandler create() {
+    // Audio effects exist on Android only.
+    final loudness = !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+        ? AndroidLoudnessEnhancer()
+        : null;
+    return PodcastAudioHandler(
+      player: AudioPlayer(
+        audioPipeline: AudioPipeline(androidAudioEffects: [?loudness]),
+      ),
+      loudness: loudness,
+      speedFor: speeds.forShow,
+      progressStore: store,
+      localFiles: downloads.localFile,
+      queue: queue,
+      sendSkipIntervals: defaultTargetPlatform == TargetPlatform.iOS
+          ? () => sendSkipIntervals(prefs)
+          : null,
+      continuousPlayback: () => prefs.continuousPlayback,
+      skipNextLabel: () => deviceL10n().playerNextEpisode,
+      skipForward: () => Duration(seconds: prefs.skipForwardSeconds),
+      skipBack: () => Duration(seconds: prefs.skipBackSeconds),
+      skipForwardLabel: (s) => deviceL10n().playerSkipForwardTooltip(s),
+      skipBackLabel: (s) => deviceL10n().playerSkipBackTooltip(s),
+    );
+  }
+
   try {
     final session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration.speech());

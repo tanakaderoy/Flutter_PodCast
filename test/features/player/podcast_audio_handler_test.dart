@@ -204,7 +204,8 @@ class _FakeAudioPlayer implements AudioPlayer {
   }
 
   @override
-  Future<void> setSkipSilenceEnabled(bool enabled) async {}
+  Future<void> setSkipSilenceEnabled(bool enabled) async =>
+      calls.add('skipSilence:$enabled');
 
   @override
   Future<void> dispose() async {
@@ -331,6 +332,93 @@ void main() {
     expect(player.position, position);
     expect(handler.currentNowPlaying?.episode.id, ep.id);
     expect(handler.currentSnapshot.playing, isTrue);
+  });
+
+  group('speed per show', () {
+    const other = 'https://feeds.test/b.xml';
+    late Map<String, double> speeds;
+
+    setUp(() async {
+      speeds = {feed: 1.5, other: 2};
+      await handler.dispose();
+      player = _FakeAudioPlayer();
+      handler = PodcastAudioHandler(
+        progressStore: store,
+        skipForward: () => const Duration(seconds: 30),
+        skipBack: () => const Duration(seconds: 10),
+        clock: () => now,
+        player: player,
+        speedFor: (feedUrl) async => speeds[feedUrl] ?? 1,
+      );
+    });
+
+    test('each episode plays at the speed of its show', () async {
+      await handler.playEpisode(testEpisode(feed, 1));
+      expect(player.speed, 1.5);
+      await handler.playEpisode(testEpisode(other, 2));
+      expect(player.speed, 2);
+      await handler.playEpisode(testEpisode('https://feeds.test/c.xml', 3));
+      expect(player.speed, 1);
+    });
+
+    test('a restored episode shows its speed before it is loaded', () async {
+      handler.restoreEpisode(testEpisode(feed, 1));
+      await pumpEventQueue();
+      expect(handler.currentSnapshot.speed, 1.5);
+    });
+
+    test(
+      'a failed load goes back to the speed of the episode before',
+      () async {
+        await handler.playEpisode(testEpisode(feed, 1));
+        player.setAudioSourceError = PlayerException(1, 'offline', null);
+        await expectLater(
+          handler.playEpisode(testEpisode(other, 2)),
+          throwsA(isA<PlayerException>()),
+        );
+        await pumpEventQueue();
+        expect(player.speed, 1.5);
+      },
+    );
+
+    test('a speed picked while the episode loads wins', () async {
+      final gate = player.gates['1.mp3'] = Completer<void>();
+      final loading = handler.playEpisode(testEpisode(feed, 1));
+      await pumpEventQueue();
+      await handler.setSpeed(2.5);
+      gate.complete();
+      await loading;
+      expect(player.speed, 2.5);
+    });
+  });
+
+  test('skip silence and volume boost reach the player', () async {
+    final loudness = AndroidLoudnessEnhancer();
+    final player = _FakeAudioPlayer();
+    final handler = PodcastAudioHandler(
+      progressStore: store,
+      skipForward: () => const Duration(seconds: 30),
+      skipBack: () => const Duration(seconds: 10),
+      player: player,
+      loudness: loudness,
+    );
+    addTearDown(handler.dispose);
+
+    expect(handler.supportsAudioEffects, isTrue);
+    await handler.setSkipSilence(true);
+    expect(player.calls, ['skipSilence:true']);
+    await handler.setVolumeBoost(true);
+    expect(loudness.enabled, isTrue);
+    expect(loudness.targetGain, PodcastAudioHandler.volumeBoostGain);
+    await handler.setVolumeBoost(false);
+    expect(loudness.enabled, isFalse);
+  });
+
+  test('without audio effects, turning them on does nothing', () async {
+    expect(handler.supportsAudioEffects, isFalse);
+    await handler.setSkipSilence(true);
+    await handler.setVolumeBoost(true);
+    expect(player.calls, isEmpty);
   });
 
   test('the default speed survives restore, reload, retry and stop', () async {

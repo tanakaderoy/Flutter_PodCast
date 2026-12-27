@@ -34,12 +34,6 @@ abstract final class AppHaptics {
   /// A long press opened actions.
   static Future<void> longPress() => _play(_Strength.heavy);
 
-  // Older names, kept for work started before the methods above. Do not use
-  // them in new code.
-  static Future<void> selectionClick() => tick();
-  static Future<void> lightImpact() => tap();
-  static Future<void> mediumImpact() => success();
-
   static Future<void> _play(_Strength strength) {
     if (!enabled || kIsWeb) return Future.value();
     return switch (defaultTargetPlatform) {

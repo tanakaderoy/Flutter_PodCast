@@ -15,6 +15,8 @@ void main() {
     expect(p.skipForwardSeconds, 30);
     expect(p.skipBackSeconds, 10);
     expect(p.playbackSpeed, 1.0);
+    expect(p.skipSilence, isFalse);
+    expect(p.volumeBoost, isFalse);
     expect(p.continuousPlayback, isTrue);
     expect(p.newEpisodeNotifications, isFalse);
     expect(p.downloadWifiOnly, isTrue);
@@ -34,6 +36,8 @@ void main() {
     await p.setSkipBackSeconds(15);
     await p.setSkipForwardSeconds(45);
     await p.setPlaybackSpeed(1.25);
+    await p.setSkipSilence(true);
+    await p.setVolumeBoost(true);
     await p.setContinuousPlayback(false);
     await p.setNewEpisodeNotifications(true);
     await p.setDownloadWifiOnly(false);
@@ -48,6 +52,8 @@ void main() {
     expect(p.skipBackSeconds, 15);
     expect(p.skipForwardSeconds, 45);
     expect(p.playbackSpeed, 1.25);
+    expect(p.skipSilence, isTrue);
+    expect(p.volumeBoost, isTrue);
     expect(p.continuousPlayback, isFalse);
     expect(p.newEpisodeNotifications, isTrue);
     expect(p.downloadWifiOnly, isFalse);

@@ -17,6 +17,7 @@ import 'package:pod_cast_app/features/inbox/domain/inbox_repository.dart';
 import 'package:pod_cast_app/features/library/domain/library_repository.dart';
 import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/domain/playback_engine.dart';
+import 'package:pod_cast_app/features/player/domain/playback_speed.dart';
 import 'package:pod_cast_app/features/player/domain/progress_store.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 import 'package:pod_cast_app/features/queue/domain/queue_repository.dart';
@@ -275,13 +276,46 @@ class FakePlaybackEngine implements PlaybackEngine {
   void refreshControls() => calls.add('refreshControls');
 
   @override
-  Future<void> setSpeed(double speed) async => speeds.add(speed);
+  Future<void> setSpeed(double speed) async {
+    speeds.add(speed);
+    emit(_snapshot.copyWith(speed: speed));
+  }
 
   @override
-  Future<void> setSkipSilence(bool enabled) async {}
+  bool supportsAudioEffects = true;
+  bool? skipSilence;
+  bool? volumeBoost;
 
   @override
-  Future<void> setVolumeBoost(bool enabled) async {}
+  Future<void> setSkipSilence(bool enabled) async => skipSilence = enabled;
+
+  @override
+  Future<void> setVolumeBoost(bool enabled) async => volumeBoost = enabled;
+}
+
+/// In-memory [ShowSpeedStore].
+class FakeShowSpeedStore implements ShowSpeedStore {
+  final speeds = <String, double>{};
+  final _changes = StreamController<void>.broadcast(sync: true);
+
+  @override
+  Future<double?> load(String feedUrl) async => speeds[feedUrl];
+
+  @override
+  Stream<double?> watch(String feedUrl) => currentThen(
+    () => speeds[feedUrl],
+    _changes.stream.map((_) => speeds[feedUrl]),
+  );
+
+  @override
+  Future<void> save(String feedUrl, double? speed) async {
+    if (speed == null) {
+      speeds.remove(feedUrl);
+    } else {
+      speeds[feedUrl] = speed;
+    }
+    _changes.add(null);
+  }
 }
 
 /// In-memory [ProgressStore].

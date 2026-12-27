@@ -49,7 +49,11 @@ abstract interface class PlaybackEngine {
   /// intervals.
   void refreshControls();
 
-  Future<void> setSpeed(double speed); // #10
-  Future<void> setSkipSilence(bool enabled); // #10
-  Future<void> setVolumeBoost(bool enabled); // #10
+  /// Sets the speed of the loaded episode; the pitch stays the same.
+  Future<void> setSpeed(double speed);
+
+  /// Whether [setSkipSilence] and [setVolumeBoost] do anything (Android).
+  bool get supportsAudioEffects;
+  Future<void> setSkipSilence(bool enabled);
+  Future<void> setVolumeBoost(bool enabled);
 }

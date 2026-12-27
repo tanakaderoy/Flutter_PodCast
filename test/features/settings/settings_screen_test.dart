@@ -761,8 +761,8 @@ void main() {
       matchesSemantics(
         label: 'Playback speed',
         value: '1.0×',
-        increasedValue: '1.05×',
-        decreasedValue: '0.95×',
+        increasedValue: '1.1×',
+        decreasedValue: '0.9×',
         isSlider: true,
         isFocusable: true,
         hasEnabledState: true,
