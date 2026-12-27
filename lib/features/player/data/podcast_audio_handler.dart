@@ -9,6 +9,7 @@ import 'package:pod_cast_app/features/player/domain/now_playing.dart';
 import 'package:pod_cast_app/features/player/domain/playback_engine.dart';
 import 'package:pod_cast_app/features/player/domain/progress_policy.dart';
 import 'package:pod_cast_app/features/player/domain/progress_store.dart';
+import 'package:pod_cast_app/features/player/domain/sleep_timer.dart';
 import 'package:pod_cast_app/features/podcast/domain/podcast_repository.dart';
 import 'package:pod_cast_app/features/queue/domain/queue_repository.dart';
 import 'package:podcast_core/podcast_core.dart';
@@ -48,7 +49,17 @@ class PodcastAudioHandler extends BaseAudioHandler
        _clock = clock ?? DateTime.now,
        _player = player ?? AudioPlayer() {
     _subs.add(_player.playbackEventStream.listen(_onEvent, onError: _onError));
-    _subs.add(_player.playingStream.listen((_) => _onEvent(null)));
+    _subs.add(
+      _player.playingStream.listen((_) {
+        _onEvent(null);
+        if (_asleep && _player.playing) {
+          // A call or another app that had paused playback is over, but the
+          // sleep timer ended meanwhile. just_audio may still be firing.
+          _asleep = false;
+          scheduleMicrotask(() => unawaited(_quietly(pause)));
+        }
+      }),
+    );
     _subs.add(_player.speedStream.listen((_) => _onEvent(null)));
     _subs.add(_player.durationStream.listen(_onDuration));
     _subs.add(
@@ -144,6 +155,18 @@ class PodcastAudioHandler extends BaseAudioHandler
   int _pauses = 0;
   int _seeks = 0;
 
+  /// The sleep timer (#11).
+  late final _sleep = SleepCountdown(
+    clock: _clock,
+    onVolume: _setVolume,
+    onElapsed: () => unawaited(_onSleepTimerElapsed()),
+  );
+  double _volume = 1;
+
+  /// The sleep timer ended while playback was paused: only [play] may start it
+  /// again.
+  bool _asleep = false;
+
   /// Counts speed changes, so that a slow lookup never undoes a newer one.
   int _speedChanges = 0;
 
@@ -175,6 +198,9 @@ class PodcastAudioHandler extends BaseAudioHandler
     }
     return _lastPosition;
   }
+
+  bool get _playing =>
+      _sourceLoaded ? _player.playing : _loading && _playWhenLoaded;
 
   Duration? get _duration => _sourceLoaded
       ? _player.duration ?? _current?.episode.duration
@@ -241,6 +267,7 @@ class PodcastAudioHandler extends BaseAudioHandler
     bool holdOnFailure = false,
     bool Function()? abandon,
   }) async {
+    _checkSleepTimer();
     final request = ++_requests;
     final episode = next.episode;
     final String? local;
@@ -323,7 +350,7 @@ class PodcastAudioHandler extends BaseAudioHandler
     _updateItemDuration(_player.duration);
     // No publishing before this: a moment of "paused" would drop the service
     // out of the foreground.
-    if (_playWhenLoaded) await play();
+    if (_playWhenLoaded) _start();
     _publish();
   }
 
@@ -371,6 +398,7 @@ class PodcastAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> play() async {
+    _checkSleepTimer();
     if (_loading) {
       _playWhenLoaded = true;
       _publish();
@@ -396,8 +424,14 @@ class PodcastAudioHandler extends BaseAudioHandler
       _lastPosition = Duration.zero;
       unawaited(_quietly(() => _player.seek(Duration.zero)));
     }
+    _start();
+  }
+
+  void _start() {
     _completed = false;
     _lastSave = _clock();
+    _asleep = false;
+    _setVolume(_sleep.volume);
     unawaited(_player.play());
   }
 
@@ -431,6 +465,7 @@ class PodcastAudioHandler extends BaseAudioHandler
     _publish();
     await saving;
     await _player.stop();
+    _sleep.cancel();
     await super.stop();
   }
 
@@ -530,6 +565,45 @@ class PodcastAudioHandler extends BaseAudioHandler
       await loudness.setTargetGain(enabled ? volumeBoostGain : 0);
       await loudness.setEnabled(enabled);
     });
+  }
+
+  // ---- Sleep timer ----------------------------------------------------------
+
+  @override
+  Stream<SleepTimer?> get sleepTimer =>
+      currentThen(() => _sleep.current, _sleep.changes);
+
+  @override
+  void setSleepTimer(Duration duration) => _sleep.start(duration);
+
+  @override
+  void sleepAtEndOfEpisode() => _sleep.startEndOfEpisode();
+
+  @override
+  void extendSleepTimer(Duration by) => _sleep.extend(by);
+
+  @override
+  void cancelSleepTimer() => _sleep.cancel();
+
+  /// Before playback starts: a timer that ran out while the paused app was
+  /// frozen must not stop it.
+  void _checkSleepTimer() {
+    if (!_playing) _sleep.check();
+  }
+
+  Future<void> _onSleepTimerElapsed() async {
+    if (_playing) {
+      await _quietly(pause);
+    } else {
+      _asleep = true;
+    }
+    _setVolume(_sleep.volume);
+  }
+
+  void _setVolume(double volume) {
+    if (volume == _volume) return;
+    _volume = volume;
+    unawaited(_quietly(() => _player.setVolume(volume)));
   }
 
   @override
@@ -632,8 +706,12 @@ class PodcastAudioHandler extends BaseAudioHandler
     // Finished, so it must not come up again.
     await _dequeue(now.episode.id);
     if (replaced) return;
-    if (requests == _requests && !interrupted() && _continuousPlayback()) {
-      await _advance(requests, abandon: interrupted);
+    if (requests == _requests && !interrupted()) {
+      if (_sleep.stopsWithEpisode) {
+        _sleep.cancel();
+      } else if (_continuousPlayback()) {
+        await _advance(requests, abandon: interrupted);
+      }
     }
     // Something else took over, or the user went back into this episode.
     if (_current != now || !_sourceLoaded || !_completed || _starting > 0) {
@@ -871,7 +949,7 @@ class PodcastAudioHandler extends BaseAudioHandler
   void _publish() {
     if (_snapshots.isClosed) return;
     final live = _sourceLoaded;
-    final playing = live ? _player.playing : _loading && _playWhenLoaded;
+    final playing = _playing;
     final processing = live
         ? switch (_player.processingState) {
             ProcessingState.idle => PlayerProcessing.idle,
@@ -969,6 +1047,7 @@ class PodcastAudioHandler extends BaseAudioHandler
     for (final s in _subs) {
       await s.cancel();
     }
+    await _sleep.dispose();
     await _snapshots.close();
     await _nowPlaying.close();
     await _positions.close();
