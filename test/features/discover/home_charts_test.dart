@@ -64,6 +64,64 @@ void main() {
     expect(find.text('Chart 50'), findsNothing);
   });
 
+  for (final (name, result) in [
+    ('arrives', Ok([for (var i = 50; i < 100; i++) chartEntry(i)])),
+    // Not a network failure: the offline banner would move the whole page.
+    ('fails', const Err<List<ChartEntry>>(ParseFailure('bad chart'))),
+    ('is empty', const Ok<List<ChartEntry>>([])),
+  ]) {
+    testWidgets('the page stays put when a category $name', (tester) async {
+      final api = FakeItunesApi(
+        charts: Ok([for (var i = 1; i <= 50; i++) chartEntry(i)]),
+      )..genreCharts[ChartGenre.comedy.id] = result;
+      // Wide, so six placeholder cards make only two rows.
+      await pumpApp(tester, itunes: api, size: const Size(1280, 800));
+      await settle(tester);
+      final chip = find.widgetWithText(FilterChip, 'Comedy');
+      final scroll = tester
+          .widget<CustomScrollView>(find.byType(CustomScrollView).first)
+          .controller!;
+      scroll.jumpTo(390);
+      await tester.pump();
+      final at = tester.getTopLeft(chip);
+
+      api.chartGate = Completer<void>();
+      await tester.tap(chip);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(LoadingSkeleton), findsOneWidget);
+      expect(scroll.offset, 390);
+      expect(tester.getTopLeft(chip), at);
+
+      api.chartGate!.complete();
+      await settle(tester);
+      expect(find.byType(LoadingSkeleton), findsNothing);
+      expect(scroll.offset, 390);
+      expect(tester.getTopLeft(chip), at);
+    });
+  }
+
+  testWidgets('picking a category does not move the other chips', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      itunes: FakeItunesApi(charts: overall()),
+      size: const Size(1280, 1400),
+    );
+    await settle(tester);
+    List<Rect> chips() => [
+      for (final chip in find.byType(FilterChip).evaluate())
+        tester.getRect(find.byWidget(chip.widget)),
+    ];
+    final before = chips();
+
+    // A tap alone: scrolling the chip into view would move them all.
+    await tester.tap(find.widgetWithText(FilterChip, 'Comedy'));
+    await settle(tester);
+    expect(chips(), before);
+  });
+
   testWidgets('a category that fails can be retried', (tester) async {
     final api = FakeItunesApi(charts: overall())
       ..genreCharts[ChartGenre.news.id] = _offline;
@@ -182,6 +240,12 @@ void main() {
     await settle(tester);
     expect(find.text('Retry'), findsNothing);
     expect(find.byType(LoadingSkeleton), findsOneWidget);
+    // Revealing Retry scrolled the chips off, so go back up to them.
+    tester
+        .widget<CustomScrollView>(find.byType(CustomScrollView).first)
+        .controller!
+        .jumpTo(0);
+    await tester.pump();
     await pick(tester, 'News');
     expect(api.chartRequests, [ChartGenre.news.id]);
 

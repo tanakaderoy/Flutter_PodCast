@@ -172,6 +172,22 @@ void main() {
       expect(find.text('Episode 1'), findsOneWidget);
     });
 
+    testWidgets('picking a filter does not move the chips', (tester) async {
+      final ep = _datedEpisode(1, DateTime(2026, 6, 15, 10));
+      await _open(tester, inbox: FakeInboxRepository()..items = [_item(ep)]);
+      List<Rect> chips() => [
+        for (final label in ['All', 'Unplayed', 'Downloaded'])
+          tester.getRect(find.widgetWithText(FilterChip, label)),
+      ];
+      final before = chips();
+
+      for (final label in ['Unplayed', 'Downloaded', 'All']) {
+        await tester.tap(find.widgetWithText(FilterChip, label));
+        await settle(tester);
+        expect(chips(), before, reason: label);
+      }
+    });
+
     testWidgets('chips have 48dp targets and expose semantics', (tester) async {
       final handle = tester.ensureSemantics();
       final ep = _datedEpisode(1, DateTime(2026, 6, 15, 10));

@@ -316,7 +316,7 @@ _ChartSlivers _chartDataSlivers(
                 child: _StaleNotice(busy: busy, onRetry: retry),
               ),
             if (picked.entries.isEmpty)
-              SliverToBoxAdapter(child: _EmptyChart(onRetry: retry)),
+              _holdScroll(context, _EmptyChart(onRetry: retry)),
             _rankedGrid(
               context,
               ref,
@@ -326,13 +326,12 @@ _ChartSlivers _chartDataSlivers(
             ),
           ],
           AsyncValue<Charts>(:final error?) => [
-            SliverToBoxAdapter(
-              child: ErrorState(error: error, onRetry: retry),
-            ),
+            _holdScroll(context, ErrorState(error: error, onRetry: retry)),
           ],
           _ => [
-            SliverToBoxAdapter(
-              child: LoadingSkeleton(child: _ChartSkeleton(maxWidth: maxWidth)),
+            _holdScroll(
+              context,
+              LoadingSkeleton(child: _ChartSkeleton(maxWidth: maxWidth)),
             ),
           ],
         },
@@ -340,6 +339,15 @@ _ChartSlivers _chartDataSlivers(
     ],
   );
 }
+
+/// Stands in for a category's chart. It is at least a screen tall: anything
+/// shorter would pull the scroll position back, moving the chips just tapped.
+Widget _holdScroll(BuildContext context, Widget child) => SliverToBoxAdapter(
+  child: ConstrainedBox(
+    constraints: BoxConstraints(minHeight: MediaQuery.sizeOf(context).height),
+    child: Align(alignment: Alignment.topCenter, child: child),
+  ),
+);
 
 double _carouselHeight(BuildContext context) {
   final wide = MediaQuery.sizeOf(context).width >= Breakpoints.medium;
